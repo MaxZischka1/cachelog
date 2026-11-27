@@ -76,6 +76,9 @@ export default function MeshScreen() {
   const { localId, peerId, peerKey } = pairFields;
   const [devices, setDevices] = useState<ScannedRadio[]>([]);
   const [selected, setSelected] = useState<ScannedRadio | null>(null);
+  const rememberedRadio = pairMatches && savedPair?.radioId
+    ? { id: savedPair.radioId, name: savedPair.radioName || 'Saved crew radio' } : null;
+  const chosenRadio = selected ?? rememberedRadio;
   const [state, setState] = useState<LinkState>('idle');
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -139,7 +142,7 @@ export default function MeshScreen() {
     const local = nodeNumber(localId);
     const peer = nodeNumber(peerId);
     const key = keyBytes(peerKey);
-    if (!selected || local === null || peer === null || !key || local === peer) {
+    if (!chosenRadio || local === null || peer === null || !key || local === peer) {
       setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified 64-character public key.');
       setState('error');
       return;
@@ -161,7 +164,9 @@ export default function MeshScreen() {
       scanStop.current = undefined;
       setState('connecting');
       setMessage('');
-      const link = await connectRadio(selected.id, failLink);
+      if (!(await requestBlePermissions())) throw new Error('Bluetooth permission is required to connect.');
+      if (connectionAttempt.current !== attempt) return;
+      const link = await connectRadio(chosenRadio.id, failLink);
       if (connectionAttempt.current !== attempt) {
         await link.close();
         return;
@@ -223,9 +228,9 @@ export default function MeshScreen() {
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
       if (!isBoss && blockId && planterId &&
-          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey)) {
+          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== chosenRadio.id)) {
         try {
-          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey } });
+          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey, radioId: chosenRadio.id, radioName: chosenRadio.name } });
         } catch {
           if (connectionAttempt.current !== attempt) return;
           setMessage('Connected, but Cachelog could not remember the radio settings.');
@@ -347,7 +352,7 @@ export default function MeshScreen() {
       <Stack.Screen options={{ title: 'Crew radio' }} />
       <Card title={block?.name || 'Crew radio'}>
         <InfoRow label="Plan on this phone" value={latest ? `v${latest.version}` : 'No plan loaded'} />
-        {radioConnected ? <InfoRow label="Connected radio" value={selected?.name ?? 'Crew radio'} /> : null}
+        {radioConnected ? <InfoRow label="Connected radio" value={chosenRadio?.name ?? 'Crew radio'} /> : null}
         {!radioConnected ? <Muted>Connect a radio to {isBoss ? 'send assignment changes' : 'receive assignment changes'} without cell service.</Muted> : null}
       </Card>
 
@@ -359,7 +364,7 @@ export default function MeshScreen() {
             <Text style={styles.radioName}>{radio.name}</Text><Text style={styles.radioId}>{radio.id}</Text>
           </Pressable>
         ))}
-        {selected ? <InfoRow label="Selected radio" value={selected.name} /> : null}
+        {chosenRadio ? <InfoRow label="Selected radio" value={chosenRadio.name} /> : null}
         <Text style={styles.label}>This radio’s node ID (hex)</Text>
         <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, localId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer node ID (hex)</Text>
@@ -371,12 +376,13 @@ export default function MeshScreen() {
             try {
               await update({ planterRadioPair: undefined });
               setPairDraft(undefined);
+              setSelected(null);
             } catch {
               setMessage('Cachelog could not clear the saved radio settings.');
             }
           }} />
         ) : null}
-        <Button title={state === 'connecting' ? 'Connecting…' : 'Connect radio'} size="big" busy={state === 'connecting'} onPress={() => { void startLink(); }} />
+        <Button title={state === 'connecting' ? 'Connecting…' : !selected && rememberedRadio ? 'Reconnect saved radio' : 'Connect radio'} size="big" busy={state === 'connecting'} onPress={() => { void startLink(); }} />
       </Card> : null}
 
       {isBoss ? (

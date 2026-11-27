@@ -311,6 +311,8 @@ export interface PlanterRadioPair {
   localId: string;
   peerId: string;
   peerPublicKey: string;
+  radioId?: string;
+  radioName?: string;
 }
 
 export interface RadioAssignmentReceipt {
