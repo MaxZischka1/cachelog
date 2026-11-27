@@ -5,7 +5,7 @@ import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { shareTextFile } from '../../../ui/files';
-import { readersFor } from '../../../core/tally/receipts';
+import { radioReadersFor, readersFor } from '../../../core/tally/receipts';
 import { pinEntriesForSharing } from '../../../core/tally';
 import { attachImages } from '../../../ui/planFileImages';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
@@ -35,9 +35,7 @@ export default function ShareScreen() {
   }
 
   const readers = readersFor(latest, log.data ?? []);
-  const radioReaders = new Set((settings?.radioAssignmentReceipts ?? [])
-    .filter(receipt => receipt.blockId === blockId && receipt.version === latest.version && receipt.publishedAt === latest.publishedAt)
-    .map(receipt => receipt.planterId));
+  const radioReaders = radioReadersFor(latest, settings?.radioAssignmentReceipts ?? []);
   const roster = latest.content.planters;
   const confirmed = roster.filter((p) => readers.has(p.id)).length;
 
