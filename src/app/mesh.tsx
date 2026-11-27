@@ -76,6 +76,7 @@ export default function MeshScreen() {
   const sentFrameRef = useRef<MeshAssignment | null>(null);
   const confirmedIncoming = useRef<string | null>(null);
   const confirmedOutgoing = useRef(false);
+  const assignmentContext = useRef<string | null>(null);
 
   const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
 
@@ -84,10 +85,6 @@ export default function MeshScreen() {
     scanStop.current = undefined;
     session.current?.stop();
     session.current = undefined;
-    confirmedIncoming.current = null;
-    confirmedOutgoing.current = false;
-    sentFrameRef.current = null;
-    setIncoming(null);
     const old = connection.current;
     connection.current = undefined;
     await old?.close();
@@ -131,6 +128,14 @@ export default function MeshScreen() {
       setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified 64-character public key.');
       setState('error');
       return;
+    }
+    const context = JSON.stringify([isBoss, local, peer, Array.from(key), blockId, planterId, latest?.version]);
+    if (assignmentContext.current !== context) {
+      assignmentContext.current = context;
+      confirmedIncoming.current = null;
+      confirmedOutgoing.current = false;
+      sentFrameRef.current = null;
+      setIncoming(null);
     }
     try {
       scanStop.current?.();
@@ -176,8 +181,15 @@ export default function MeshScreen() {
       });
       session.current = radioSession;
       await radioSession.start();
-      setState('ready');
-      setMessage('Radio handshake complete.');
+      if (sentFrameRef.current) {
+        setState(confirmedOutgoing.current ? 'confirmed' : 'pending');
+        setMessage(confirmedOutgoing.current
+          ? 'The paired planter confirmed this exact assignment revision.'
+          : 'Radio reconnected. Retry the same assignment to recover its acknowledgment.');
+      } else {
+        setState('ready');
+        setMessage('Radio handshake complete.');
+      }
     } catch (error) {
       await closeLink();
       setMessage(error instanceof Error ? error.message : String(error));
@@ -259,7 +271,7 @@ export default function MeshScreen() {
         <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={setPeerId} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer public key (64 hex characters)</Text>
         <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={setPeerKey} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
-        <Button title={state === 'connecting' ? 'Connecting…' : state === 'ready' || state === 'pending' || state === 'delivered' || state === 'confirmed' ? 'Disconnect radio' : 'Connect and verify IDs'} size="big" busy={state === 'connecting'} onPress={() => { if (connection.current) void closeLink(); else void startLink(); }} />
+        <Button title={state === 'connecting' ? 'Connecting…' : connection.current ? 'Disconnect radio' : 'Connect and verify IDs'} size="big" busy={state === 'connecting'} onPress={() => { if (connection.current) void closeLink(); else void startLink(); }} />
       </Card>
 
       {isBoss ? (
