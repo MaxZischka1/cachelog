@@ -86,21 +86,25 @@ export default function MeshScreen() {
   const confirmedIncoming = useRef<string | null>(null);
   const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
+  const connectionAttempt = useRef(0);
 
   const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
 
-  const closeLink = async () => {
+  const closeLink = async (error?: Error) => {
+    connectionAttempt.current++;
     scanStop.current?.();
     scanStop.current = undefined;
     session.current?.stop();
     session.current = undefined;
     const old = connection.current;
     connection.current = undefined;
+    setState(error ? 'error' : 'idle');
+    if (error) setMessage(error.message);
     await old?.close();
-    setState('idle');
   };
 
   useEffect(() => () => {
+    connectionAttempt.current++;
     scanStop.current?.();
     session.current?.stop();
     void connection.current?.close();
@@ -146,16 +150,20 @@ export default function MeshScreen() {
       sentFrameRef.current = null;
       setIncoming(null);
     }
+    const attempt = ++connectionAttempt.current;
+    const failLink = (error: Error) => {
+      if (connectionAttempt.current === attempt) void closeLink(error);
+    };
     try {
       scanStop.current?.();
       scanStop.current = undefined;
       setState('connecting');
       setMessage('');
-      const link = await connectRadio(selected.id, (error) => {
-        session.current?.stop();
-        setMessage(error.message);
-        setState('error');
-      });
+      const link = await connectRadio(selected.id, failLink);
+      if (connectionAttempt.current !== attempt) {
+        await link.close();
+        return;
+      }
       connection.current = link;
       const radioSession = new MeshSession(link.gatt, {
         local,
@@ -190,20 +198,23 @@ export default function MeshScreen() {
               : 'Delivered to the paired phone. Waiting for the planter to confirm.');
           }
         },
-        onError: (error) => { setMessage(error.message); setState('error'); },
+        onError: failLink,
       });
       session.current = radioSession;
       await radioSession.start();
+      if (connectionAttempt.current !== attempt) return;
       if (!isBoss && blockId && planterId &&
           (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey)) {
         try {
           await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey } });
         } catch {
+          if (connectionAttempt.current !== attempt) return;
           setMessage('Connected, but Cachelog could not remember the radio settings.');
           setState('ready');
           return;
         }
       }
+      if (connectionAttempt.current !== attempt) return;
       if (sentFrameRef.current) {
         setState(outgoingStatus.current);
         setMessage(outgoingStatus.current === 'confirmed'
@@ -214,9 +225,7 @@ export default function MeshScreen() {
         setMessage('Radio handshake complete.');
       }
     } catch (error) {
-      await closeLink();
-      setMessage(error instanceof Error ? error.message : String(error));
-      setState('error');
+      failLink(error instanceof Error ? error : new Error(String(error)));
     }
   };
 
