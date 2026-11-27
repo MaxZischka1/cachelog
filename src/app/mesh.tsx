@@ -163,6 +163,7 @@ export default function MeshScreen() {
         configId: packetId(),
         onFrame: async (frame) => {
           if (frame.kind === 'plan') {
+            if (isBoss) return;
             if (!blockId || !planterId || !latest || !canAcceptAssignmentFrame(frame, latest, planterId)) {
               setMessage('Incoming assignment references an unknown plan, piece, cache, or revision. It was ignored.');
               return;
@@ -178,7 +179,7 @@ export default function MeshScreen() {
             await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
             if (alreadyConfirmed) return;
             setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
-          } else if (sentFrameRef.current) {
+          } else if (isBoss && sentFrameRef.current) {
             const next = applyAssignmentReceipt(sentFrameRef.current, outgoingStatus.current, frame);
             if (next === outgoingStatus.current) return;
             outgoingStatus.current = next;
@@ -257,7 +258,7 @@ export default function MeshScreen() {
   const acceptIncoming = async () => {
     const frame = incoming;
     const radioSession = session.current;
-    if (!frame || !radioSession || !blockId || !planterId || !latest ||
+    if (isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
         !canAcceptAssignmentFrame(frame, latest, planterId)) return;
     try {
       const digest = digestFor(frame);
