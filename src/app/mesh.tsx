@@ -202,6 +202,12 @@ export default function MeshScreen() {
         throw new Error('This planter has not confirmed the baseline plan on this phone. Import their confirmation first.');
       }
       const frame = assignmentFrameFor(latest, baseline, targetPlanterId);
+      if (sentFrameRef.current && digestFor(sentFrameRef.current) === digestFor(frame)) {
+        setMessage(outgoingStatus.current === 'confirmed'
+          ? 'The planter already confirmed this assignment.'
+          : 'Use Retry to resend this assignment without resetting its delivery status.');
+        return;
+      }
       outgoingStatus.current = 'pending';
       sentFrameRef.current = frame;
       setIncoming(null);
