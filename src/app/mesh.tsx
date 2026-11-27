@@ -347,8 +347,13 @@ export default function MeshScreen() {
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
+  const canReviewIncoming = !isBoss && !!incoming && !!latest && !!planterId &&
+    canAcceptAssignmentFrame(incoming, latest, planterId);
+
   return (
-    <Screen>
+    <Screen footer={canReviewIncoming && radioConnected ? (
+      <Button title="Confirm this assignment" size="big" busy={confirming} onPress={() => { void acceptIncoming(); }} />
+    ) : undefined}>
       <Stack.Screen options={{ title: 'Crew radio' }} />
       <Card title={block?.name || 'Crew radio'}>
         <InfoRow label="Plan on this phone" value={latest ? `v${latest.version}` : 'No plan loaded'} />
@@ -407,16 +412,18 @@ export default function MeshScreen() {
           <Muted>If a boundary, cache location, or hazard changed, share the full plan file.</Muted>
         </Card>
       ) : (
-        <Card title="Confirm an incoming assignment">
-          {incoming ? (
+        <Card title={canReviewIncoming ? 'New assignment' : radioConnected ? 'Listening for assignments' : 'Receive an assignment'}>
+          {canReviewIncoming && incoming ? (
             <>
               <InfoRow label="Revision" value={`v${incoming.revision}`} />
               <InfoRow label="Planter" value={settings?.userName || planterId || 'Unknown'} />
               <InfoRow label="Piece" value={incomingPiece?.name ?? incoming.pieceId} />
               <InfoRow label="Cache" value={incomingCache?.name ?? incoming.cacheId} />
-              <Button title="Confirm this assignment" size="big" busy={confirming} disabled={!radioConnected} onPress={() => { void acceptIncoming(); }} />
+              {!radioConnected ? <Muted>Reconnect your radio to confirm this assignment.</Muted> : null}
             </>
-          ) : <Muted>Connect with the verified crew boss radio and keep this screen open while they send.</Muted>}
+          ) : <Muted>{radioConnected
+            ? 'Keep this screen open while your crew boss sends the change.'
+            : 'Connect your crew radio to receive changes from your crew boss.'}</Muted>}
         </Card>
       )}
       {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
