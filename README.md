@@ -43,4 +43,4 @@ See `docs/GAP-REVIEW.md` for what changed in v0.2 and why.
 - GeoPDFs: their position is read but they can't be displayed yet. Convert to GeoTIFF first (QGIS: Raster → Conversion → Translate, or `gdal_translate in.pdf out.tif`).
 - Map label font and the OpenFreeMap basemap style are unverified (the build machine couldn't reach them).
 - Opening `.cachelog` files from AirDrop is wired up (file type registered, `/open` route) but untested on a device.
-- Sharing is still file passing. No camp Wi-Fi / phone-to-phone sync, contractor web dashboard, quality plots or radio-tag integration yet (see SPEC.md v2/later).
+- Share complete plans and crew updates as files. The foreground radio lab in a native development build can send an assignment-only revision for a map already on both phones and distinguish delivery from human confirmation. The lab keeps the new assignment in its review screen. Import the full plan file for map changes.
