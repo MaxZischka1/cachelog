@@ -11,7 +11,7 @@ import { Screen } from '../ui/Screen';
 import { Body, InfoRow, Muted } from '../ui/Section';
 import { useBlock, useLatestVersion, useLog, useSettings, useStore, useVersions } from '../ui/store';
 import { colors, font, radius, spacing, touch } from '../ui/theme';
-import { readersFor } from '../core/tally/receipts';
+import { radioReadersFor, readersFor } from '../core/tally/receipts';
 import type { PlanVersion } from '../core/types';
 
 type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'pending' | 'delivered' | 'confirmed' | 'error';
@@ -322,8 +322,12 @@ export default function MeshScreen() {
   };
 
   const selectedPlanter = latest?.content.planters.find((planter) => planter.id === targetPlanterId);
+  const radioReaders = latest ? radioReadersFor(latest, settings?.radioAssignmentReceipts ?? []) : new Set<string>();
   const sendPreview = ((): { frame?: MeshAssignment; reason?: string } => {
     if (!isBoss || !selectedPlanter || !latest) return {};
+    if (radioReaders.has(selectedPlanter.id)) {
+      return { reason: `${selectedPlanter.name} already confirmed this assignment by radio.` };
+    }
     if (!baseline) return { reason: 'Publish a revision of the shared plan before sending an update.' };
     if (!readersFor(baseline, log).has(selectedPlanter.id)) {
       return { reason: `Import ${selectedPlanter.name}’s confirmation of plan v${baseline.version} first.` };
@@ -384,6 +388,7 @@ export default function MeshScreen() {
             return (
               <Pressable key={planter.id} accessibilityRole="button" accessibilityState={{ selected: targetPlanterId === planter.id }} onPress={() => setSelectedPlanterId(planter.id)} style={[styles.radio, targetPlanterId === planter.id && styles.radioSelected]}>
                 <Text style={styles.radioName}>{planter.name}</Text>
+                {radioReaders.has(planter.id) ? <Text style={styles.radioId}>Radio assignment confirmed</Text> : null}
                 <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Not assigned'}</Text>
               </Pressable>
             );
