@@ -7,7 +7,7 @@ import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
 import { pickFile, readTextFile } from '../files';
 import { fmtDateTime } from '../format';
-import { extractImages } from '../planFileImages';
+import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
 import { useBump, useStore } from '../store';
 
@@ -37,6 +37,17 @@ export function useImportFlow() {
         if (file.pins?.length && (decision.action === 'import' || local)) await store.appendLog(file.pins);
         const home = isBoss ? `/boss/${file.block.id}` : '/planter';
         if (decision.action === 'skip') {
+          if (decision.reason === 'same' && local?.publishedAt === file.version.publishedAt) {
+            const saved = await store.getBlock(file.block.id);
+            const repair = saved && await restoreMissingMaps(file, saved);
+            if (repair) {
+              await store.saveBlock(repair.block);
+              if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+              bump();
+              Alert.alert('Offline maps restored', `Restored ${repair.count} map(s) for ${file.block.name} v${local.version}.`);
+              return;
+            }
+          }
           if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
           bump();
           Alert.alert(
@@ -47,7 +58,7 @@ export function useImportFlow() {
           );
           return;
         }
-        const { block, dropped } = await extractImages(file);
+        const { block, dropped } = await extractImages(file, await store.getBlock(file.block.id));
         await store.saveBlock(block);
         await store.addVersion(file.version);
         if (settings) {

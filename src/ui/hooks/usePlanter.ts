@@ -5,8 +5,11 @@ import { useBlock, useLatestVersion, useSettings } from '../store';
 export function usePlanterData() {
   const { settings, loading: settingsLoading, update } = useSettings();
   const blockId = settings?.activeBlockId;
-  const { data: block } = useBlock(blockId);
-  const { data: latest } = useLatestVersion(blockId);
+  const blockQuery = useBlock(blockId);
+  const versionQuery = useLatestVersion(blockId);
+  // Queries retain their previous result while refreshing. Never use another block’s plan.
+  const block = blockQuery.data?.id === blockId ? blockQuery.data : null;
+  const latest = versionQuery.data?.blockId === blockId ? versionQuery.data : null;
 
   const plan = latest?.content ?? null;
   const planter = plan && settings?.planterId ? plan.planters.find((p) => p.id === settings.planterId) ?? null : null;
@@ -14,6 +17,6 @@ export function usePlanterData() {
   const piece = plan && assignment ? plan.pieces.find((p) => p.id === assignment.pieceId) ?? null : null;
   const cache = plan && assignment?.cacheId ? plan.caches.find((c) => c.id === assignment.cacheId) ?? null : null;
 
-  const loading = settingsLoading || (!!blockId && (block === undefined || latest === undefined));
+  const loading = settingsLoading || (!!blockId && ((!block && blockQuery.loading) || (!latest && versionQuery.loading)));
   return { settings, update, blockId, block: block ?? null, latest: latest ?? null, plan, planter, assignment, piece, cache, loading };
 }

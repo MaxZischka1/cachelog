@@ -58,7 +58,8 @@ function rings(fc: FC): { ring: LngLat[]; props: Record<string, any> }[] {
 export function ImageMap(props: BlockMapProps): JSX.Element {
   const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, mode = { kind: 'view' }, showUserLocation, onSelect, pins, style } = props;
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
-  const loc = useUserLocationInternal(!!showUserLocation);
+  const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
+  const loc = props.userLocation ?? ownLocation;
   const [view, setView] = useState<{ w: number; h: number } | null>(null);
   const [draft, setDraft] = useState<LngLat[]>([]);
   /** Lasso being dragged, in picture points. */

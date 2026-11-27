@@ -36,7 +36,7 @@ export function makeLogFile(blockId: ID, deviceId: string, author: string, entri
   };
 }
 
-const TYPES = new Set(['cache-drop', 'bagup', 'tally', 'piece-status', 'void', 'pin', 'pin-resolved']);
+const TYPES = new Set(['cache-drop', 'bagup', 'tally', 'piece-status', 'void', 'pin', 'pin-resolved', 'plan-read']);
 const PIN_KINDS = new Set(['hazard', 'cache-low', 'need-trees', 'unplantable', 'access', 'done', 'question', 'note']);
 const DAMAGED = "This crew update file is damaged and can't be read. Ask for it to be sent again.";
 
@@ -62,12 +62,19 @@ export function isValidLogEntry(e: unknown, blockId: ID): e is LogEntry {
     if (!(Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90)) return false;
     if (o.note !== undefined && typeof o.note !== 'string') return false;
   }
+  if (o.type === 'plan-read') {
+    if (typeof o.planterId !== 'string' || !o.planterId || typeof o.publishedAt !== 'string' || !o.publishedAt) return false;
+    if (typeof o.version !== 'number' || !Number.isSafeInteger(o.version) || o.version < 1) return false;
+  }
   if (o.type === 'pin-resolved' && (typeof o.pinId !== 'string' || !o.pinId)) return false;
   return true;
 }
 
 export function serializeLogFile(f: LogFile): string {
-  return JSON.stringify(f);
+  // Older apps can import the tallies even when the same file carries confirmations.
+  const receipts = f.entries.filter((e) => e.type === 'plan-read');
+  if (!receipts.length) return JSON.stringify(f);
+  return JSON.stringify({ ...f, entries: f.entries.filter((e) => e.type !== 'plan-read'), receipts });
 }
 
 /** Validates the file; entries that fail validation make the whole file fail (no partial imports). */
@@ -88,5 +95,9 @@ export function parseLogFile(text: string): LogFile {
   if (typeof o.blockId !== 'string' || !Array.isArray(o.entries)) throw new LogFileError(DAMAGED);
   const blockId = o.blockId;
   if (!o.entries.every((e) => isValidLogEntry(e, blockId))) throw new LogFileError(DAMAGED);
-  return raw as LogFile;
+  if (o.receipts === undefined) return raw as LogFile;
+  if (!Array.isArray(o.receipts) || !o.receipts.every((e) => isValidLogEntry(e, blockId) && e.type === 'plan-read')) {
+    throw new LogFileError(DAMAGED);
+  }
+  return { ...(raw as LogFile), entries: [...o.entries, ...o.receipts] };
 }

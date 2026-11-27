@@ -267,7 +267,14 @@ export interface PinResolvedEntry extends LogBase {
   note?: string;
 }
 
-export type LogEntry = CacheDropEntry | BagUpEntry | TallyEntry | PieceStatusEntry | VoidEntry | PinEntry | PinResolvedEntry;
+export interface PlanReadEntry extends LogBase {
+  type: 'plan-read';
+  planterId: ID;
+  version: number;
+  publishedAt: Timestamp;
+}
+
+export type LogEntry = PlanReadEntry | CacheDropEntry | BagUpEntry | TallyEntry | PieceStatusEntry | VoidEntry | PinEntry | PinResolvedEntry;
 
 // ---------- Minimal GeoJSON ----------
 

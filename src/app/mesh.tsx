@@ -1,0 +1,281 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, TextInput, PermissionsAndroid } from 'react-native';
+import { digestFor, type Assignment as MeshAssignment } from '../mesh/codec';
+import { MeshSession } from '../mesh/session';
+import { assignmentFrameFor, canAcceptAssignmentFrame } from '../ui/meshAssignment';
+import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from '../ui/meshBle';
+import { Button } from '../ui/Button';
+import { Card } from '../ui/Card';
+import { Screen } from '../ui/Screen';
+import { Body, InfoRow, Muted } from '../ui/Section';
+import { useBlock, useLatestVersion, useLog, useSettings, useVersions } from '../ui/store';
+import { colors, font, radius, spacing, touch } from '../ui/theme';
+import { readersFor } from '../core/tally/receipts';
+import type { PlanVersion } from '../core/types';
+
+type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'pending' | 'delivered' | 'confirmed' | 'error';
+
+function nodeNumber(value: string): number | null {
+  const hex = value.trim().replace(/^!/, '').replace(/^0x/i, '');
+  if (!/^[0-9a-f]{1,8}$/i.test(hex)) return null;
+  const n = Number.parseInt(hex, 16);
+  return n > 0 && n < 0xffffffff ? n : null;
+}
+
+function keyBytes(value: string): Uint8Array | null {
+  const hex = value.trim().replace(/\s/g, '').replace(/^0x/i, '');
+  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
+  return new Uint8Array(hex.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
+}
+
+function packetId() {
+  return Math.floor(Math.random() * 0xfffffffe) + 1;
+}
+
+async function requestBlePermissions() {
+  if (Platform.OS !== 'android') return true;
+  const api = Number(Platform.Version);
+  const permissions = api >= 31
+    ? [PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN, PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT]
+    : [PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+  const result = await PermissionsAndroid.requestMultiple(permissions);
+  return permissions.every((permission) => result[permission] === PermissionsAndroid.RESULTS.GRANTED);
+}
+
+function findBaseline(versions: PlanVersion[], latest: PlanVersion | null) {
+  if (!latest || latest.parentVersion === null) return null;
+  return versions.find((version) => version.version === latest.parentVersion) ?? null;
+}
+
+/** Foreground-only lab screen for assignment-only Meshtastic updates and authenticated acknowledgements. */
+export default function MeshScreen() {
+  const { blockId: routeBlockId } = useLocalSearchParams<{ blockId?: string }>();
+  const { settings } = useSettings();
+  const blockId = routeBlockId || settings?.activeBlockId;
+  const { data: block } = useBlock(blockId);
+  const { data: latest } = useLatestVersion(blockId);
+  const { data: versions = [] } = useVersions(blockId);
+  const { data: log = [] } = useLog(blockId);
+
+  const baseline = findBaseline(versions, latest ?? null);
+  const isBoss = settings?.role === 'crew-boss';
+  const planterId = settings?.planterId;
+  const [selectedPlanterId, setSelectedPlanterId] = useState('');
+  const [localId, setLocalId] = useState('');
+  const [peerId, setPeerId] = useState('');
+  const [peerKey, setPeerKey] = useState('');
+  const [devices, setDevices] = useState<ScannedRadio[]>([]);
+  const [selected, setSelected] = useState<ScannedRadio | null>(null);
+  const [state, setState] = useState<LinkState>('idle');
+  const [message, setMessage] = useState('');
+  const [incoming, setIncoming] = useState<MeshAssignment | null>(null);
+  const scanStop = useRef<(() => void) | undefined>(undefined);
+  const connection = useRef<RadioConnection | undefined>(undefined);
+  const session = useRef<MeshSession | undefined>(undefined);
+  const sentFrameRef = useRef<MeshAssignment | null>(null);
+
+  const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
+
+  const closeLink = async () => {
+    scanStop.current?.();
+    scanStop.current = undefined;
+    session.current?.stop();
+    session.current = undefined;
+    const old = connection.current;
+    connection.current = undefined;
+    await old?.close();
+    setState('idle');
+  };
+
+  useEffect(() => () => {
+    scanStop.current?.();
+    session.current?.stop();
+    void connection.current?.close();
+  }, []);
+
+  const scan = async () => {
+    setDevices([]);
+    setSelected(null);
+    setMessage('');
+    try {
+      if (!(await requestBlePermissions())) throw new Error('Bluetooth permission is required to find nearby radios');
+      setState('scanning');
+      scanStop.current = await scanRadios((radio) => setDevices((current) => current.some((item) => item.id === radio.id) ? current : [...current, radio]), (error) => {
+        setMessage(error.message);
+        setState('error');
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+      setState('error');
+    }
+  };
+
+  const stopScan = () => {
+    scanStop.current?.();
+    scanStop.current = undefined;
+    setState('idle');
+  };
+
+  const startLink = async () => {
+    const local = nodeNumber(localId);
+    const peer = nodeNumber(peerId);
+    const key = keyBytes(peerKey);
+    if (!selected || local === null || peer === null || !key || local === peer) {
+      setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified 64-character public key.');
+      setState('error');
+      return;
+    }
+    try {
+      scanStop.current?.();
+      scanStop.current = undefined;
+      setState('connecting');
+      setMessage('');
+      const link = await connectRadio(selected.id, (error) => {
+        session.current?.stop();
+        setMessage(error.message);
+        setState('error');
+      });
+      connection.current = link;
+      const radioSession = new MeshSession(link.gatt, {
+        local,
+        peer,
+        peerKey: key,
+        configId: packetId(),
+        onFrame: async (frame) => {
+          if (frame.kind === 'plan') {
+            if (!blockId || !planterId || !latest || !canAcceptAssignmentFrame(frame, latest, planterId)) {
+              setMessage('Incoming assignment references an unknown plan, piece, cache, or revision. It was ignored.');
+              return;
+            }
+            setIncoming(frame);
+            await radioSession.send({ kind: 'received', scope: frame.scope, revision: frame.revision, digest: digestFor(frame) }, packetId());
+            setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
+          } else if (sentFrameRef.current && frame.scope === sentFrameRef.current.scope && frame.revision === sentFrameRef.current.revision && frame.digest === digestFor(sentFrameRef.current)) {
+            if (frame.kind === 'received') {
+              setState('delivered');
+              setMessage('Delivered to the paired radio. Waiting for the planter to confirm on their phone.');
+            } else {
+              setState('confirmed');
+              setMessage('The paired planter confirmed this exact assignment revision.');
+            }
+          }
+        },
+        onError: (error) => { setMessage(error.message); setState('error'); },
+      });
+      session.current = radioSession;
+      await radioSession.start();
+      setState('ready');
+      setMessage('Radio handshake complete.');
+    } catch (error) {
+      await closeLink();
+      setMessage(error instanceof Error ? error.message : String(error));
+      setState('error');
+    }
+  };
+
+  const sendAssignment = async () => {
+    if (!latest || !baseline || !targetPlanterId || !session.current) return;
+    try {
+      if (!readersFor(baseline, log).has(targetPlanterId)) {
+        throw new Error('This planter has not confirmed the baseline plan on this phone. Import their confirmation first.');
+      }
+      const frame = assignmentFrameFor(latest, baseline, targetPlanterId);
+      sentFrameRef.current = frame;
+      setIncoming(null);
+      setState('pending');
+      setMessage('Assignment sent. Waiting for the paired phone to receive and confirm it.');
+      await session.current.send(frame, packetId());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+      setState('error');
+    }
+  };
+
+  const acceptIncoming = async () => {
+    const frame = incoming;
+    if (!frame || !session.current) return;
+    try {
+      await session.current.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest: digestFor(frame) }, packetId());
+      setState('confirmed');
+      setMessage('Confirmation sent to the paired radio. The new assignment is shown here for this lab session; the map was not changed.');
+      setIncoming(null);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+      setState('error');
+    }
+  };
+
+  const selectedAssignment = latest?.content.assignments.find((assignment) => assignment.planterId === targetPlanterId);
+  const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
+  const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: 'Meshtastic lab' }} />
+      <Card title={block?.name || 'Radio assignment'}>
+        <Body>Send one assignment-only revision between already paired radios. The receiving phone checks its known plan IDs and must confirm on-device.</Body>
+        {latest ? <InfoRow label="Published plan" value={`v${latest.version} · ${latest.publishedAt}`} /> : <Muted>No published plan is loaded.</Muted>}
+        <InfoRow label="Mode" value={isBoss ? 'Crew boss · send' : 'Planter · receive'} />
+      </Card>
+
+      <Card title="1 · Pair the known radios">
+        <Muted>Verify the node IDs and peer public key from the radios themselves before connecting. This app does not discover or trust keys automatically.</Muted>
+        <Button title={state === 'scanning' ? 'Stop scanning' : 'Find nearby Meshtastic radios'} variant="secondary" onPress={() => { if (state === 'scanning') stopScan(); else void scan(); }} />
+        {devices.map((radio) => (
+          <Pressable key={radio.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === radio.id }} onPress={() => setSelected(radio)} style={[styles.radio, selected?.id === radio.id && styles.radioSelected]}>
+            <Text style={styles.radioName}>{radio.name}</Text><Text style={styles.radioId}>{radio.id}</Text>
+          </Pressable>
+        ))}
+        {selected ? <InfoRow label="Selected radio" value={selected.name} /> : null}
+        <Text style={styles.label}>This radio’s node ID (hex)</Text>
+        <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={setLocalId} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <Text style={styles.label}>Peer node ID (hex)</Text>
+        <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={setPeerId} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <Text style={styles.label}>Peer public key (64 hex characters)</Text>
+        <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={setPeerKey} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <Button title={state === 'connecting' ? 'Connecting…' : state === 'ready' || state === 'pending' || state === 'delivered' || state === 'confirmed' ? 'Disconnect radio' : 'Connect and verify IDs'} size="big" busy={state === 'connecting'} onPress={() => { if (connection.current) void closeLink(); else void startLink(); }} />
+      </Card>
+
+      {isBoss ? (
+        <Card title="2 · Send an assignment">
+          {!baseline ? <Muted>Publish a revision after a known baseline to send an assignment.</Muted> : null}
+          {latest?.content.planters.map((planter) => {
+            const assignment = latest.content.assignments.find((item) => item.planterId === planter.id);
+            return (
+              <Pressable key={planter.id} accessibilityRole="button" accessibilityState={{ selected: targetPlanterId === planter.id }} onPress={() => setSelectedPlanterId(planter.id)} style={[styles.radio, targetPlanterId === planter.id && styles.radioSelected]}>
+                <Text style={styles.radioName}>{planter.name}</Text>
+                <Text style={styles.radioId}>{assignment ? `Piece ${assignment.pieceId} · Cache ${assignment.cacheId ?? 'not set'}` : 'Not assigned'}</Text>
+              </Pressable>
+            );
+          })}
+          <Button title="Send assignment-only revision" size="big" disabled={!latest || !baseline || !selectedAssignment || !targetPlanterId || state !== 'ready' && state !== 'delivered' && state !== 'confirmed'} onPress={() => { void sendAssignment(); }} />
+          <Muted>Send is blocked if geometry, caches, hazards, or other plan data changed since the confirmed baseline.</Muted>
+        </Card>
+      ) : (
+        <Card title="2 · Confirm an incoming assignment">
+          {incoming ? (
+            <>
+              <InfoRow label="Revision" value={`v${incoming.revision}`} />
+              <InfoRow label="Planter" value={settings?.userName || planterId || 'Unknown'} />
+              <InfoRow label="Piece" value={incomingPiece?.name ?? incoming.pieceId} />
+              <InfoRow label="Cache" value={incomingCache?.name ?? incoming.cacheId} />
+              <Button title="Confirm this assignment" size="big" onPress={() => { void acceptIncoming(); }} />
+            </>
+          ) : <Muted>Connect with the verified crew boss radio and keep this screen open while they send.</Muted>}
+        </Card>
+      )}
+      {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
+      <Muted>Lab mode: assignments are not applied to the map. A confirmation is accepted only when it arrives from the paired radio with the matching revision and digest.</Muted>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  radio: { minHeight: touch.min, padding: spacing.md, borderRadius: radius, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 3 },
+  radioSelected: { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
+  radioName: { color: colors.text, fontSize: font.body, fontWeight: '700' },
+  radioId: { color: colors.textMuted, fontSize: font.small },
+  label: { color: colors.text, fontSize: font.body, fontWeight: '600' },
+  input: { minHeight: touch.min, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius, backgroundColor: colors.surface, color: colors.text, fontSize: font.body },
+});

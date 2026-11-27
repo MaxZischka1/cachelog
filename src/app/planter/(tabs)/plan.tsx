@@ -1,6 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { planterChanges } from '../../../core/plan/planterChanges';
+import { useVersions } from '../../../ui/store';
+import { readersFor } from '../../../core/tally/receipts';
+import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { polygonAreaHa, today } from '../../../core/plan';
 import { formatCount, pieceStatuses } from '../../../core/tally';
@@ -29,6 +33,12 @@ export default function Plan() {
   const d = usePlanterData();
   const pins = usePins(d.blockId);
   const flow = useImportFlow();
+  const { data: versions } = useVersions(d.blockId);
+  const previous = versions?.filter((v) => v.blockId === d.blockId && v.version < (d.latest?.version ?? 0)).at(-1);
+  const changes = useMemo(() => previous && d.plan && d.planter
+    ? planterChanges(previous.content, d.plan, d.planter.id) : [], [previous, d.plan, d.planter]);
+  const updates = useSendUpdates(d.blockId);
+  const [saving, setSaving] = useState(false);
   const { add } = useLogWriter(d.blockId, today());
 
   if (d.loading) return <View style={styles.screen} />;
@@ -67,7 +77,7 @@ export default function Plan() {
         {oldDay ? (
           <View style={styles.warn}>
             <Ionicons name="alert-circle" size={22} color={colors.warning} />
-            <Text style={styles.warnText}>This plan is for {fmtDay(plan.day)}, not today. Get today's plan from your crew boss.</Text>
+            <Text style={styles.warnText}>This plan is for {fmtDay(plan.day)}, not today. Get today’s plan from your crew boss.</Text>
           </View>
         ) : null}
 
@@ -75,6 +85,13 @@ export default function Plan() {
           <Text style={styles.pieceName}>{piece ? piece.name : 'No piece assigned'}</Text>
           <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
         </View>
+
+        {previous && changes.length > 0 ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Changes since v{previous.version}</Text>
+            {changes.map((change, i) => <Text key={i} style={styles.note}>{change.text}</Text>)}
+          </View>
+        ) : null}
 
         {rx && (rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
           <View style={styles.spec}>
@@ -157,10 +174,34 @@ export default function Plan() {
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
         </Pressable>
 
+        {d.planter && !oldDay && !pins.loading ? (
+          <View style={styles.card}>
+            {readersFor(d.latest, pins.log).has(d.planter.id) ? (
+              <>
+                <Text style={styles.rowTitle}>You confirmed v{d.latest.version}</Text>
+                <Text style={styles.muted}>Share your updates so the crew boss can see your confirmation.</Text>
+                <Button title="Share my updates" variant="secondary" busy={updates.sending} onPress={updates.send} />
+              </>
+            ) : (
+              <Button title={`I’ve read plan v${d.latest.version}`} busy={saving} onPress={async () => {
+                if (!d.planter || !d.latest) return;
+                setSaving(true);
+                try {
+                  await add('plan-read', { planterId: d.planter.id, version: d.latest.version, publishedAt: d.latest.publishedAt });
+                } catch (error) {
+                  showError('Could not save confirmation', error);
+                } finally {
+                  setSaving(false);
+                }
+              }} />
+            )}
+          </View>
+        ) : null}
         <View style={styles.footer}>
           <Text style={styles.meta}>
             Plan v{d.latest.version} · published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}
           </Text>
+          <Button title="Meshtastic assignment (lab)" variant="secondary" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
           <Button title="Import new plan" variant="secondary" busy={flow.busy} onPress={flow.pick} />
           <Button title={d.planter ? `Not ${d.planter.name}? Change` : 'Which planter am I?'} variant="ghost" size="small" onPress={() => router.push('/planter/who')} />
         </View>

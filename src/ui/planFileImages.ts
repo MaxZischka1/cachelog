@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
-import type { Block, PlanFile } from '../core/types';
+import { newId } from '../core/plan/ids';
+import type { Block, MapLayer, PlanFile, RasterLayer } from '../core/types';
 
 /**
  * Raster layers point at image files on the crew boss's phone. When sharing, pack each image into
@@ -23,7 +24,7 @@ export async function attachImages(file: PlanFile): Promise<{ file: PlanFile; mi
   return { file: Object.keys(images).length ? { ...file, images } : file, missing };
 }
 
-export async function extractImages(file: PlanFile): Promise<{ block: Block; dropped: string[] }> {
+export async function extractImages(file: PlanFile, previous?: Block | null): Promise<{ block: Block; dropped: string[] }> {
   const dir = new Directory(Paths.document, 'maps');
   if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
   const dropped: string[] = [];
@@ -39,11 +40,40 @@ export async function extractImages(file: PlanFile): Promise<{ block: Block; dro
       continue;
     }
     const ext = /\.jpe?g$/i.test(layer.imageUri) ? 'jpg' : 'png';
-    const out = new File(dir, `${file.block.id}-${layer.id}.${ext}`);
-    if (out.exists) out.delete();
+    const existing = previous?.layers.find((l): l is RasterLayer => l.id === layer.id && l.kind === 'raster');
+    if (existing) {
+      const local = new File(existing.imageUri);
+      if (local.exists && await local.base64() === data) {
+        layers.push({ ...layer, imageUri: local.uri });
+        continue;
+      }
+    }
+    // Write to a fresh local name so an interrupted import preserves the active map.
+    const out = new File(dir, `${newId()}.${ext}`);
     out.create();
-    await out.write(data, { encoding: 'base64' });
+    try {
+      await out.write(data, { encoding: 'base64' });
+    } catch (error) {
+      if (out.exists) out.delete();
+      throw error;
+    }
     layers.push({ ...layer, imageUri: out.uri });
   }
   return { block: { ...file.block, layers }, dropped };
+}
+
+/** Restore missing raster images on reimport of the same publication, preserving local edits. */
+export async function restoreMissingMaps(file: PlanFile, local: Block) {
+  const existing = new Map(local.layers.map((layer) => [layer.id, layer]));
+  const missing = file.block.layers.filter((layer) => {
+    if (layer.kind !== 'raster' || !file.images?.[layer.id]) return false;
+    const saved = existing.get(layer.id);
+    return !saved || (saved.kind === 'raster' && !new File(saved.imageUri).exists);
+  });
+  if (!missing.length) return null;
+  const restored = await extractImages({ ...file, block: { ...file.block, layers: missing } });
+  const byId = new Map(restored.block.layers.map((layer) => [layer.id, layer]));
+  const layers: MapLayer[] = local.layers.map((layer) => byId.get(layer.id) ?? layer);
+  layers.push(...restored.block.layers.filter((layer) => !existing.has(layer.id)));
+  return { block: { ...local, layers }, count: restored.block.layers.length };
 }

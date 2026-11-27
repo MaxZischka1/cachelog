@@ -16,7 +16,7 @@ import type { Block, ID, LngLat, PieceStatus, PlanContent } from '../core/types'
 import { buildDraftFeatures, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin } from './features';
 import { blockBounds, ensureMinSize, padBounds, toLngLatBounds } from './geo';
 import { BASEMAP_STYLE_URL, COLORS, FALLBACK_STYLE, LABEL_FONT } from './style';
-import { useUserLocationInternal } from './useUserLocation';
+import { useUserLocationInternal, type UserLocationState } from './useUserLocation';
 
 export type MapMode =
   | { kind: 'view' }
@@ -35,6 +35,7 @@ export interface BlockMapProps {
   cacheLabels?: Record<ID, string>;
   mode?: MapMode;
   showUserLocation?: boolean;
+  userLocation?: UserLocationState;
   onSelect?: (sel: { type: 'cache' | 'piece' | 'hazard' | 'pin'; id: ID } | null) => void;
   /** Crew pins drawn above everything in the plan. */
   pins?: MapPin[];
@@ -85,7 +86,8 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
   const cameraRef = useRef<CameraRef>(null);
   const [mapStyle, setMapStyle] = useState<string | StyleSpecification>(BASEMAP_STYLE_URL);
   const [draft, setDraft] = useState<LngLat[]>([]);
-  const loc = useUserLocationInternal(showUserLocation);
+  const ownLocation = useUserLocationInternal(showUserLocation && !props.userLocation);
+  const loc = props.userLocation ?? ownLocation;
 
   // ---- data ----
   const effectiveHighlights = useMemo(() => {

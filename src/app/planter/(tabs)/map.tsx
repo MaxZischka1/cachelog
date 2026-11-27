@@ -14,7 +14,7 @@ import { colors, font, radii, spacing } from '../../../ui/theme';
 /** Offline map with my piece and cache highlighted, caches labelled with counts, and where I am. */
 export default function PlanterMap() {
   const d = usePlanterData();
-  // BlockMap runs its own watch for the blue dot; this second one gives us numbers for the distance card.
+  // The distance card and map use the same foreground location fix.
   const loc = useUserLocation();
   const pins = usePins(d.blockId);
   const insets = useSafeAreaInsets();
@@ -47,7 +47,7 @@ export default function PlanterMap() {
 
   return (
     <View style={styles.flex}>
-      <BlockMap block={d.block} plan={d.plan} highlightIds={highlightIds} cacheLabels={cacheLabels} pins={pins.mapPins} showUserLocation style={styles.flex} />
+      <BlockMap block={d.block} plan={d.plan} highlightIds={highlightIds} cacheLabels={cacheLabels} pins={pins.mapPins} showUserLocation userLocation={loc} style={styles.flex} />
       <View style={[styles.card, { top: insets.top + spacing.sm }]} pointerEvents="none">
         <Text style={styles.cardTitle}>{d.piece ? d.piece.name : d.block.name}</Text>
         {lines.map((l, i) => (

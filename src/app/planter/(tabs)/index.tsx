@@ -43,8 +43,10 @@ export default function Today() {
     return [...new Set(all)];
   }, [d.cache, d.piece, d.block, d.plan]);
 
-  const [species, setSpecies] = useState<string | undefined>();
-  const [cacheId, setCacheId] = useState<ID | undefined>();
+  const publication = JSON.stringify([d.blockId, d.planter?.id, d.latest?.version, d.latest?.publishedAt]);
+  const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string }>();
+  const current = selection?.publication === publication ? selection : undefined;
+  const cacheId = current?.cacheId ?? d.cache?.id ?? d.plan?.caches[0]?.id;
   const [undo, setUndo] = useState<BagUpEntry | null>(null);
   const [custom, setCustom] = useState(false);
   const [customCount, setCustomCount] = useState<number | undefined>();
@@ -52,12 +54,8 @@ export default function Today() {
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const last = my.data?.last ?? null;
-  useEffect(() => {
-    if (!species && speciesOptions.length) setSpecies(last?.trees[0]?.species ?? speciesOptions[0]);
-  }, [species, speciesOptions, last]);
-  useEffect(() => {
-    if (!cacheId && d.plan) setCacheId(d.cache?.id ?? d.plan.caches[0]?.id);
-  }, [cacheId, d.plan, d.cache]);
+  const recentSpecies = last?.trees[0]?.species;
+  const species = current?.species ?? (recentSpecies && speciesOptions.includes(recentSpecies) ? recentSpecies : speciesOptions[0]);
   useEffect(() => () => {
     if (undoTimer.current) clearTimeout(undoTimer.current);
   }, []);
@@ -120,19 +118,26 @@ export default function Today() {
       undefined,
       d.plan!.caches.map((c) => ({ label: c.id === d.cache?.id ? `${c.name} (yours)` : c.name, value: c.id })),
     );
-    if (id) setCacheId(id);
+    if (id) setSelection({ ...current, publication, cacheId: id });
   };
 
   const day$ = my.data ? formatCents(my.data.cents) : '$0.00';
   const trees = my.data?.trees ?? 0;
   const vs = my.data?.yesterday != null ? trees - my.data.yesterday : null;
-  const lastTrees = last?.trees[0];
+  const lastTrees = last?.blockId === d.blockId && last?.trees[0] && speciesOptions.includes(last.trees[0].species) ? last.trees[0] : undefined;
   const subtitle = [fmtDay(day), d.piece?.name, d.block.name].filter(Boolean).join(' · ');
 
   return (
     <View style={styles.screen}>
       <TopBar title="Today" subtitle={subtitle} blockId={d.blockId} />
       <ScrollView contentContainerStyle={styles.content}>
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/plan')}
+          style={({ pressed }) => [styles.panel, pressed && styles.pressed]}>
+          <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · v{d.latest?.version}</Text>
+          <Text style={styles.panelTitle}>{d.piece?.name ?? 'Piece unassigned'} · {d.cache?.name ?? 'Cache unassigned'}</Text>
+          {d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
+          <Text style={styles.link}>Review plan</Text>
+        </Pressable>
         <View style={styles.hero}>
           <Text style={styles.heroNumber} accessibilityLabel={`${trees} trees today`}>
             {formatCount(trees)}
@@ -184,7 +189,7 @@ export default function Today() {
                 key={s}
                 accessibilityRole="button"
                 accessibilityState={{ selected: s === species }}
-                onPress={() => setSpecies(s)}
+                onPress={() => setSelection({ ...current, publication, species: s })}
                 style={[styles.chip, s === species && styles.chipOn]}
               >
                 <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
