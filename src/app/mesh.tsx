@@ -9,7 +9,7 @@ import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { Screen } from '../ui/Screen';
 import { Body, InfoRow, Muted } from '../ui/Section';
-import { useBlock, useLatestVersion, useLog, useSettings, useVersions } from '../ui/store';
+import { useBlock, useLatestVersion, useLog, useSettings, useStore, useVersions } from '../ui/store';
 import { colors, font, radius, spacing, touch } from '../ui/theme';
 import { readersFor } from '../core/tally/receipts';
 import type { PlanVersion } from '../core/types';
@@ -52,6 +52,7 @@ function findBaseline(versions: PlanVersion[], latest: PlanVersion | null) {
 export default function MeshScreen() {
   const { blockId: routeBlockId } = useLocalSearchParams<{ blockId?: string }>();
   const { settings, update } = useSettings();
+  const store = useStore();
   const blockId = routeBlockId || settings?.activeBlockId;
   const { data: block } = useBlock(blockId);
   const { data: latest } = useLatestVersion(blockId);
@@ -261,10 +262,18 @@ export default function MeshScreen() {
     if (isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
         !canAcceptAssignmentFrame(frame, latest, planterId)) return;
     try {
+      const [current, currentSettings] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
+      if (session.current !== radioSession || !current || currentSettings?.role !== 'planter' ||
+          currentSettings.activeBlockId !== blockId || currentSettings.planterId !== planterId ||
+          !canAcceptAssignmentFrame(frame, current, planterId)) {
+        setIncoming(null);
+        setMessage('Your plan or radio changed. Review the current assignment before confirming.');
+        return;
+      }
       const digest = digestFor(frame);
       await update({
         confirmedRadioAssignment: {
-          blockId, planterId, baselinePublishedAt: latest.publishedAt,
+          blockId, planterId, baselinePublishedAt: current.publishedAt,
           version: frame.revision, pieceId: frame.pieceId, cacheId: frame.cacheId, digest,
         },
       });
