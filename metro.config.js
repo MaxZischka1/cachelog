@@ -13,6 +13,9 @@ const STUBBED = new Set(['web-worker', 'fs', 'http', 'https', 'url']);
 const upstream = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (STUBBED.has(moduleName)) return { type: 'sourceFile', filePath: EMPTY };
+  if (platform === "web" && moduleName === "tslib") {
+    return { type: "sourceFile", filePath: require.resolve("tslib") };
+  }
   return upstream ? upstream(context, moduleName, platform) : context.resolveRequest(context, moduleName, platform);
 };
 

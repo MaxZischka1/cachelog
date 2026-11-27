@@ -1,6 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 
 /** Write text to a cache file and open the share sheet (AirDrop, Files, Mail...). */
 export async function shareTextFile(fileName: string, content: string, opts: { mimeType: string; UTI?: string; dialogTitle?: string }): Promise<void> {
@@ -28,5 +29,10 @@ export async function pickFile(): Promise<PickedFile | null> {
 }
 
 export async function readTextFile(uri: string): Promise<string> {
+  if (Platform.OS === 'web') {
+    const response = await fetch(uri);
+    if (!response.ok) throw new Error('Could not read the selected file.');
+    return response.text();
+  }
   return new File(uri).text();
 }

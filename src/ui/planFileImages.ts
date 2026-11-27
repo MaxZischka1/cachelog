@@ -25,8 +25,7 @@ export async function attachImages(file: PlanFile): Promise<{ file: PlanFile; mi
 }
 
 export async function extractImages(file: PlanFile, previous?: Block | null): Promise<{ block: Block; dropped: string[] }> {
-  const dir = new Directory(Paths.document, 'maps');
-  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  let dir: Directory | undefined;
   const dropped: string[] = [];
   const layers: Block['layers'] = [];
   for (const layer of file.block.layers) {
@@ -49,6 +48,10 @@ export async function extractImages(file: PlanFile, previous?: Block | null): Pr
       }
     }
     // Write to a fresh local name so an interrupted import preserves the active map.
+    if (!dir) {
+      dir = new Directory(Paths.document, 'maps');
+      if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    }
     const out = new File(dir, `${newId()}.${ext}`);
     out.create();
     try {
