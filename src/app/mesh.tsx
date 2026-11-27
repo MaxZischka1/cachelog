@@ -12,6 +12,7 @@ import { Body, InfoRow, Muted } from '../ui/Section';
 import { useBlock, useLatestVersion, useLog, useSettings, useStore, useVersions } from '../ui/store';
 import { colors, font, radius, spacing, touch } from '../ui/theme';
 import { radioReadersFor, readersFor } from '../core/tally/receipts';
+import { assignmentFor } from '../core/plan/content';
 import type { PlanVersion } from '../core/types';
 
 type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'pending' | 'delivered' | 'confirmed' | 'error';
@@ -347,6 +348,9 @@ export default function MeshScreen() {
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
+  const previousAssignment = latest && planterId ? assignmentFor(latest.content, planterId) : undefined;
+  const previousPiece = latest?.content.pieces.find(piece => piece.id === previousAssignment?.pieceId);
+  const previousCache = latest?.content.caches.find(cache => cache.id === previousAssignment?.cacheId);
   const canReviewIncoming = !isBoss && !!incoming && !!latest && !!planterId &&
     canAcceptAssignmentFrame(incoming, latest, planterId);
 
@@ -415,10 +419,11 @@ export default function MeshScreen() {
         <Card title={canReviewIncoming ? 'New assignment' : radioConnected ? 'Listening for assignments' : 'Receive an assignment'}>
           {canReviewIncoming && incoming ? (
             <>
-              <InfoRow label="Revision" value={`v${incoming.revision}`} />
-              <InfoRow label="Planter" value={settings?.userName || planterId || 'Unknown'} />
-              <InfoRow label="Piece" value={incomingPiece?.name ?? incoming.pieceId} />
-              <InfoRow label="Cache" value={incomingCache?.name ?? incoming.cacheId} />
+              <InfoRow label="Next piece" value={incomingPiece?.name ?? incoming.pieceId} />
+              <InfoRow label="Next cache" value={incomingCache?.name ?? incoming.cacheId} />
+              {previousPiece && previousPiece.id !== incoming.pieceId ? <InfoRow label="Previous piece" value={previousPiece.name} /> : null}
+              {previousCache && previousCache.id !== incoming.cacheId ? <InfoRow label="Previous cache" value={previousCache.name} /> : null}
+              <Muted>Revision {incoming.revision} · Changes apply when you confirm.</Muted>
               {!radioConnected ? <Muted>Reconnect your radio to confirm this assignment.</Muted> : null}
             </>
           ) : <Muted>{radioConnected
