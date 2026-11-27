@@ -138,6 +138,13 @@ export default function Today() {
           {!d.radioAssignment && d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
           <Text style={styles.link}>Review plan</Text>
         </Pressable>
+        <Button
+          title="Crew radio"
+          subtitle={d.settings?.planterRadioPair?.blockId === d.blockId &&
+            d.settings?.planterRadioPair?.planterId === d.planter.id ? 'Reconnect or check for an assignment' : 'Connect to receive assignment changes'}
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
+        />
         <View style={styles.hero}>
           <Text style={styles.heroNumber} accessibilityLabel={`${trees} trees today`}>
             {formatCount(trees)}

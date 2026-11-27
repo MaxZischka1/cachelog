@@ -303,7 +303,7 @@ export default function MeshScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Meshtastic lab' }} />
+      <Stack.Screen options={{ title: 'Crew radio' }} />
       <Card title={block?.name || 'Radio assignment'}>
         <Body>Send one assignment-only revision between already paired radios. The receiving phone checks its known plan IDs and must confirm on-device.</Body>
         {latest ? <InfoRow label="Published plan" value={`v${latest.version} · ${latest.publishedAt}`} /> : <Muted>No published plan is loaded.</Muted>}
@@ -343,10 +343,12 @@ export default function MeshScreen() {
           {!baseline ? <Muted>Publish a revision after a known baseline to send an assignment.</Muted> : null}
           {latest?.content.planters.map((planter) => {
             const assignment = latest.content.assignments.find((item) => item.planterId === planter.id);
+            const piece = latest.content.pieces.find((item) => item.id === assignment?.pieceId);
+            const cache = latest.content.caches.find((item) => item.id === assignment?.cacheId);
             return (
               <Pressable key={planter.id} accessibilityRole="button" accessibilityState={{ selected: targetPlanterId === planter.id }} onPress={() => setSelectedPlanterId(planter.id)} style={[styles.radio, targetPlanterId === planter.id && styles.radioSelected]}>
                 <Text style={styles.radioName}>{planter.name}</Text>
-                <Text style={styles.radioId}>{assignment ? `Piece ${assignment.pieceId} · Cache ${assignment.cacheId ?? 'not set'}` : 'Not assigned'}</Text>
+                <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Not assigned'}</Text>
               </Pressable>
             );
           })}

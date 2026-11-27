@@ -203,7 +203,7 @@ export default function Plan() {
           <Text style={styles.meta}>
             Plan v{d.latest.version} · published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}
           </Text>
-          <Button title="Meshtastic assignment (lab)" variant="secondary" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
+          <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
           <Button title="Import new plan" variant="secondary" busy={flow.busy} onPress={flow.pick} />
           <Button title={d.planter ? `Not ${d.planter.name}? Change` : 'Which planter am I?'} variant="ghost" size="small" onPress={() => router.push('/planter/who')} />
         </View>
