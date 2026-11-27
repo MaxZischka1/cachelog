@@ -17,6 +17,7 @@ describe('CL1 wire compatibility', () => {
 
   it('matches Python scope, plan and receipt vectors byte for byte', () => {
     expect(scopeFor('A', 'P1')).toBe('39c8752c1a46c08d');
+    expect(scopeFor('A', 'P1', '2026-11-26T13:45:00Z')).toBe('c532fffcb1ca6a14');
     expect(text(encodeFrame(plan))).toBe(planWire);
     expect(digestFor(plan)).toBe('4272963e049a60a4');
     expect(text(encodeFrame({

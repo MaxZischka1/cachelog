@@ -20,9 +20,12 @@ function shortDigest(bytes: Uint8Array): string {
   return bytesToHex(sha256(bytes).slice(0, 8));
 }
 
-export function scopeFor(blockId: string, planterId: string): string {
+export function scopeFor(blockId: string, planterId: string, baselinePublishedAt?: string): string {
   if (!isId(blockId) || !isId(planterId)) throw new Error('Invalid block or planter ID');
-  return shortDigest(wire([blockId, planterId]));
+  if (baselinePublishedAt !== undefined && !isId(baselinePublishedAt)) throw new Error('Invalid baseline publication time');
+  return shortDigest(wire(baselinePublishedAt === undefined
+    ? [blockId, planterId]
+    : [blockId, planterId, baselinePublishedAt]));
 }
 
 export function encodeFrame(frame: Frame): Uint8Array {

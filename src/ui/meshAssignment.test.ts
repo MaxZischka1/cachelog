@@ -70,3 +70,10 @@ test('a confirmed radio assignment only overlays its original planter and baseli
   expect(activeRadioAssignment(saved, { ...base, publishedAt: next().publishedAt }, 'p1')).toBeUndefined();
   expect(activeRadioAssignment({ ...saved, cacheId: 'unknown' }, base, 'p1')).toBeUndefined();
 });
+
+test('rejects a sibling publication with the same revision and map IDs', () => {
+  const frame = assignmentFrameFor(next(), base, 'p1');
+  const sibling = { ...base, publishedAt: '2026-05-12T13:59:59.000Z' };
+  expect(canAcceptAssignmentFrame(frame, base, 'p1')).toBe(true);
+  expect(canAcceptAssignmentFrame(frame, sibling, 'p1')).toBe(false);
+});

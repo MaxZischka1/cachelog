@@ -137,7 +137,7 @@ export default function MeshScreen() {
       setState('error');
       return;
     }
-    const context = JSON.stringify([isBoss, local, peer, Array.from(key), blockId, planterId, latest?.version]);
+    const context = JSON.stringify([isBoss, local, peer, Array.from(key), blockId, planterId, latest?.version, latest?.publishedAt]);
     if (assignmentContext.current !== context) {
       assignmentContext.current = context;
       confirmedIncoming.current = null;

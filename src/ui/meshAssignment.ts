@@ -32,7 +32,7 @@ export function assignmentFrameFor(
   if (!pieceKnown || !cacheKnown) throw new Error('Assignment references map data absent from the known plan');
   return {
     kind: 'plan',
-    scope: scopeFor(version.blockId, planterId),
+    scope: scopeFor(version.blockId, planterId, baseline.publishedAt),
     revision: version.version,
     publishedAt: version.publishedAt,
     pieceId: assignment.pieceId,
@@ -46,7 +46,7 @@ export function canAcceptAssignmentFrame(
   baseline: PlanVersion,
   planterId: string,
 ): boolean {
-  return frame.scope === scopeFor(baseline.blockId, planterId) &&
+  return frame.scope === scopeFor(baseline.blockId, planterId, baseline.publishedAt) &&
     frame.revision === baseline.version + 1 &&
     baseline.content.planters.some((planter) => planter.id === planterId) &&
     baseline.content.pieces.some((piece) => piece.id === frame.pieceId) &&
