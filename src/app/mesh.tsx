@@ -300,19 +300,20 @@ export default function MeshScreen() {
   const selectedAssignment = latest?.content.assignments.find((assignment) => assignment.planterId === targetPlanterId);
   const selectedPlanter = latest?.content.planters.find((planter) => planter.id === targetPlanterId);
   const baselineConfirmed = !!baseline && readersFor(baseline, log).has(targetPlanterId);
+  const radioConnected = !!connection.current && state !== 'connecting';
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Crew radio' }} />
-      <Card title={block?.name || 'Radio assignment'}>
-        <Body>Send one assignment-only revision between already paired radios. The receiving phone checks its known plan IDs and must confirm on-device.</Body>
-        {latest ? <InfoRow label="Published plan" value={`v${latest.version} · ${latest.publishedAt}`} /> : <Muted>No published plan is loaded.</Muted>}
-        <InfoRow label="Mode" value={isBoss ? 'Crew boss · send' : 'Planter · receive'} />
+      <Card title={block?.name || 'Crew radio'}>
+        <InfoRow label="Plan on this phone" value={latest ? `v${latest.version}` : 'No plan loaded'} />
+        {radioConnected ? <InfoRow label="Connected radio" value={selected?.name ?? 'Crew radio'} /> : null}
+        {!radioConnected ? <Muted>Connect a radio to {isBoss ? 'send assignment changes' : 'receive assignment changes'} without cell service.</Muted> : null}
       </Card>
 
-      <Card title="1 · Pair the known radios">
+      {!radioConnected ? <Card title="Connect a radio">
         <Muted>Verify the node IDs and peer public key from the radios themselves before connecting. This app does not discover or trust keys automatically.</Muted>
         <Button title={state === 'scanning' ? 'Stop scanning' : 'Find nearby Meshtastic radios'} variant="secondary" onPress={() => { if (state === 'scanning') stopScan(); else void scan(); }} />
         {devices.map((radio) => (
@@ -337,11 +338,11 @@ export default function MeshScreen() {
             }
           }} />
         ) : null}
-        <Button title={state === 'connecting' ? 'Connecting…' : connection.current ? 'Disconnect radio' : 'Connect and verify IDs'} size="big" busy={state === 'connecting'} onPress={() => { if (connection.current) void closeLink(); else void startLink(); }} />
-      </Card>
+        <Button title={state === 'connecting' ? 'Connecting…' : 'Connect radio'} size="big" busy={state === 'connecting'} onPress={() => { void startLink(); }} />
+      </Card> : null}
 
       {isBoss ? (
-        <Card title="2 · Send an assignment">
+        <Card title="Send an assignment">
           {!baseline ? <Muted>Publish a revision after a known baseline to send an assignment.</Muted> : null}
           {latest?.content.planters.map((planter) => {
             const assignment = latest.content.assignments.find((item) => item.planterId === planter.id);
@@ -364,7 +365,7 @@ export default function MeshScreen() {
           <Muted>If a boundary, cache location, or hazard changed, share the full plan file.</Muted>
         </Card>
       ) : (
-        <Card title="2 · Confirm an incoming assignment">
+        <Card title="Confirm an incoming assignment">
           {incoming ? (
             <>
               <InfoRow label="Revision" value={`v${incoming.revision}`} />
@@ -377,6 +378,9 @@ export default function MeshScreen() {
         </Card>
       )}
       {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
+      {radioConnected ? (
+        <Button title="Disconnect radio" variant="secondary" onPress={() => { void closeLink(); }} />
+      ) : null}
       <Muted>Radio assignments use the map already on this phone. Import the full plan for new boundaries, cache locations, or hazards.</Muted>
     </Screen>
   );
