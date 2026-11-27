@@ -74,6 +74,8 @@ export default function MeshScreen() {
   const connection = useRef<RadioConnection | undefined>(undefined);
   const session = useRef<MeshSession | undefined>(undefined);
   const sentFrameRef = useRef<MeshAssignment | null>(null);
+  const confirmedIncoming = useRef<string | null>(null);
+  const confirmedOutgoing = useRef(false);
 
   const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
 
@@ -82,6 +84,10 @@ export default function MeshScreen() {
     scanStop.current = undefined;
     session.current?.stop();
     session.current = undefined;
+    confirmedIncoming.current = null;
+    confirmedOutgoing.current = false;
+    sentFrameRef.current = null;
+    setIncoming(null);
     const old = connection.current;
     connection.current = undefined;
     await old?.close();
@@ -148,14 +154,19 @@ export default function MeshScreen() {
               setMessage('Incoming assignment references an unknown plan, piece, cache, or revision. It was ignored.');
               return;
             }
-            setIncoming(frame);
-            await radioSession.send({ kind: 'received', scope: frame.scope, revision: frame.revision, digest: digestFor(frame) }, packetId());
+            const digest = digestFor(frame);
+            const alreadyConfirmed = confirmedIncoming.current === digest;
+            if (!alreadyConfirmed) setIncoming(frame);
+            await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
+            if (alreadyConfirmed) return;
             setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
           } else if (sentFrameRef.current && frame.scope === sentFrameRef.current.scope && frame.revision === sentFrameRef.current.revision && frame.digest === digestFor(sentFrameRef.current)) {
             if (frame.kind === 'received') {
+              if (confirmedOutgoing.current) return;
               setState('delivered');
               setMessage('Delivered to the paired radio. Waiting for the planter to confirm on their phone.');
             } else {
+              confirmedOutgoing.current = true;
               setState('confirmed');
               setMessage('The paired planter confirmed this exact assignment revision.');
             }
@@ -181,6 +192,7 @@ export default function MeshScreen() {
         throw new Error('This planter has not confirmed the baseline plan on this phone. Import their confirmation first.');
       }
       const frame = assignmentFrameFor(latest, baseline, targetPlanterId);
+      confirmedOutgoing.current = false;
       sentFrameRef.current = frame;
       setIncoming(null);
       setState('pending');
@@ -192,11 +204,24 @@ export default function MeshScreen() {
     }
   };
 
+  const retryAssignment = async () => {
+    const frame = sentFrameRef.current;
+    const radioSession = session.current;
+    if (!frame || !radioSession || confirmedOutgoing.current) return;
+    try {
+      await radioSession.send(frame, packetId());
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const acceptIncoming = async () => {
     const frame = incoming;
     if (!frame || !session.current) return;
     try {
-      await session.current.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest: digestFor(frame) }, packetId());
+      const digest = digestFor(frame);
+      confirmedIncoming.current = digest;
+      await session.current.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId());
       setState('confirmed');
       setMessage('Confirmation sent to the paired radio. The new assignment is shown here for this lab session; the map was not changed.');
       setIncoming(null);
@@ -250,6 +275,9 @@ export default function MeshScreen() {
             );
           })}
           <Button title="Send assignment-only revision" size="big" disabled={!latest || !baseline || !selectedAssignment || !targetPlanterId || state !== 'ready' && state !== 'delivered' && state !== 'confirmed'} onPress={() => { void sendAssignment(); }} />
+          {state === 'pending' || state === 'delivered' ? (
+            <Button title="Retry the same assignment" onPress={() => { void retryAssignment(); }} />
+          ) : null}
           <Muted>Send is blocked if geometry, caches, hazards, or other plan data changed since the confirmed baseline.</Muted>
         </Card>
       ) : (
