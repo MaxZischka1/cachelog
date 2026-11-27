@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, PermissionsAndroid } from 'react-native';
 import { digestFor, type Assignment as MeshAssignment } from '../mesh/codec';
 import { MeshSession } from '../mesh/session';
-import { assignmentFrameFor, canAcceptAssignmentFrame } from '../ui/meshAssignment';
+import { applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame, type DeliveryStatus } from '../ui/meshAssignment';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from '../ui/meshBle';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -75,7 +75,7 @@ export default function MeshScreen() {
   const session = useRef<MeshSession | undefined>(undefined);
   const sentFrameRef = useRef<MeshAssignment | null>(null);
   const confirmedIncoming = useRef<string | null>(null);
-  const confirmedOutgoing = useRef(false);
+  const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
 
   const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
@@ -133,7 +133,7 @@ export default function MeshScreen() {
     if (assignmentContext.current !== context) {
       assignmentContext.current = context;
       confirmedIncoming.current = null;
-      confirmedOutgoing.current = false;
+      outgoingStatus.current = 'pending';
       sentFrameRef.current = null;
       setIncoming(null);
     }
@@ -165,16 +165,14 @@ export default function MeshScreen() {
             await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
             if (alreadyConfirmed) return;
             setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
-          } else if (sentFrameRef.current && frame.scope === sentFrameRef.current.scope && frame.revision === sentFrameRef.current.revision && frame.digest === digestFor(sentFrameRef.current)) {
-            if (frame.kind === 'received') {
-              if (confirmedOutgoing.current) return;
-              setState('delivered');
-              setMessage('Delivered to the paired radio. Waiting for the planter to confirm on their phone.');
-            } else {
-              confirmedOutgoing.current = true;
-              setState('confirmed');
-              setMessage('The paired planter confirmed this exact assignment revision.');
-            }
+          } else if (sentFrameRef.current) {
+            const next = applyAssignmentReceipt(sentFrameRef.current, outgoingStatus.current, frame);
+            if (next === outgoingStatus.current) return;
+            outgoingStatus.current = next;
+            setState(next);
+            setMessage(next === 'confirmed'
+              ? 'The paired planter confirmed this exact assignment revision.'
+              : 'Delivered to the paired phone. Waiting for the planter to confirm.');
           }
         },
         onError: (error) => { setMessage(error.message); setState('error'); },
@@ -182,8 +180,8 @@ export default function MeshScreen() {
       session.current = radioSession;
       await radioSession.start();
       if (sentFrameRef.current) {
-        setState(confirmedOutgoing.current ? 'confirmed' : 'pending');
-        setMessage(confirmedOutgoing.current
+        setState(outgoingStatus.current);
+        setMessage(outgoingStatus.current === 'confirmed'
           ? 'The paired planter confirmed this exact assignment revision.'
           : 'Radio reconnected. Retry the same assignment to recover its acknowledgment.');
       } else {
@@ -204,7 +202,7 @@ export default function MeshScreen() {
         throw new Error('This planter has not confirmed the baseline plan on this phone. Import their confirmation first.');
       }
       const frame = assignmentFrameFor(latest, baseline, targetPlanterId);
-      confirmedOutgoing.current = false;
+      outgoingStatus.current = 'pending';
       sentFrameRef.current = frame;
       setIncoming(null);
       setState('pending');
@@ -219,7 +217,7 @@ export default function MeshScreen() {
   const retryAssignment = async () => {
     const frame = sentFrameRef.current;
     const radioSession = session.current;
-    if (!frame || !radioSession || confirmedOutgoing.current) return;
+    if (!frame || !radioSession || outgoingStatus.current === 'confirmed') return;
     try {
       await radioSession.send(frame, packetId());
     } catch (error) {

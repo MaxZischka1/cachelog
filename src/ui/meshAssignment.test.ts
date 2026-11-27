@@ -1,5 +1,6 @@
 import { sampleVersion } from '../core/plan/testFixtures';
-import { assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
+import { digestFor, type Receipt } from '../mesh/codec';
+import { applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
 
 const base = sampleVersion(1);
 const next = (edit: (content: ReturnType<typeof sampleVersion>['content']) => void = () => {}) => {
@@ -42,4 +43,17 @@ test('receiver rejects unknown IDs, wrong recipient scope, and skipped revisions
   expect(canAcceptAssignmentFrame({ ...frame, pieceId: 'unknown-piece' }, base, 'p1')).toBe(false);
   expect(canAcceptAssignmentFrame(frame, base, 'p2')).toBe(false);
   expect(canAcceptAssignmentFrame({ ...frame, revision: 3 }, base, 'p1')).toBe(false);
+});
+
+test('matching receipts advance delivery only and late receipts preserve confirmation', () => {
+  const assignment = assignmentFrameFor(next(), base, 'p1');
+  const receipt: Receipt = {
+    kind: 'received', scope: assignment.scope, revision: assignment.revision, digest: digestFor(assignment),
+  };
+  const confirm = { ...receipt, kind: 'confirmed' as const };
+  expect(applyAssignmentReceipt(assignment, 'pending', receipt)).toBe('delivered');
+  expect(applyAssignmentReceipt(assignment, 'pending', confirm)).toBe('confirmed');
+  expect(applyAssignmentReceipt(assignment, 'confirmed', receipt)).toBe('confirmed');
+  expect(applyAssignmentReceipt(assignment, 'delivered', { ...confirm, revision: 1 })).toBe('delivered');
+  expect(applyAssignmentReceipt(assignment, 'pending', { ...confirm, digest: '0123456789abcdef' })).toBe('pending');
 });

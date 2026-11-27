@@ -1,6 +1,6 @@
 import type { PlanContent, PlanVersion } from '../core/types';
 import { canonicalJson } from '../core/plan/content';
-import { scopeFor, type Assignment as MeshAssignment } from '../mesh/codec';
+import { digestFor, scopeFor, type Receipt, type Assignment as MeshAssignment } from '../mesh/codec';
 
 function withoutAssignments(content: PlanContent) {
   const { assignments: _assignments, ...stable } = content;
@@ -51,4 +51,18 @@ export function canAcceptAssignmentFrame(
     baseline.content.planters.some((planter) => planter.id === planterId) &&
     baseline.content.pieces.some((piece) => piece.id === frame.pieceId) &&
     baseline.content.caches.some((cache) => cache.id === frame.cacheId);
+}
+
+export type DeliveryStatus = 'pending' | 'delivered' | 'confirmed';
+
+export function applyAssignmentReceipt(
+  assignment: MeshAssignment,
+  status: DeliveryStatus,
+  receipt: Receipt,
+): DeliveryStatus {
+  if (status === 'confirmed' || receipt.scope !== assignment.scope ||
+      receipt.revision !== assignment.revision || receipt.digest !== digestFor(assignment)) {
+    return status;
+  }
+  return receipt.kind === 'confirmed' ? 'confirmed' : 'delivered';
 }
