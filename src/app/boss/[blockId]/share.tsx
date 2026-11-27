@@ -37,7 +37,9 @@ export default function ShareScreen() {
   const readers = readersFor(latest, log.data ?? []);
   const radioReaders = radioReadersFor(latest, settings?.radioAssignmentReceipts ?? []);
   const roster = latest.content.planters;
-  const confirmed = roster.filter((p) => readers.has(p.id)).length;
+  const awaiting = roster.filter(({ id }) => !readers.has(id) && !radioReaders.has(id));
+  const assignmentOnly = roster.filter(({ id }) => !readers.has(id) && radioReaders.has(id));
+  const fullPlan = roster.filter(({ id }) => readers.has(id));
 
   const share = async () => {
     setBusy(true);
@@ -68,13 +70,18 @@ export default function ShareScreen() {
       </Card>
       {draft ? <Card tone="warning"><Body>You have an unpublished draft. Only published v{latest.version} is shared.</Body></Card> : null}
       <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />
-      <Button title="Assignment by Meshtastic (lab)" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
+      <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
       <Body>AirDrop the file to each planter. On their phone: open Cachelog → Import plan → pick the file from Downloads or Files.</Body>
       {roster.length > 0 && log.data ? (
-        <Card title={`Read confirmations · ${confirmed}/${roster.length}`}>
-          <Muted>Import crew updates to count full-plan confirmations for v{latest.version}. Radio assignment confirmations appear on the roster.</Muted>
+        <Card title={`Read confirmations · ${fullPlan.length}/${roster.length}`}>
+          {awaiting.length > 0 ? (
+            <Body>{awaiting.length} {awaiting.length === 1 ? 'planter has' : 'planters have'} yet to confirm.</Body>
+          ) : <Body>Everyone confirmed the plan or their radio assignment.</Body>}
+          <Muted>The count above is for full-plan reads. Radio replies confirm a planter’s assignment.</Muted>
           <Button title="Import crew updates" variant="secondary" busy={importer.busy} onPress={importer.pick} />
-          {roster.map((p) => <InfoRow key={p.id} label={p.name} value={readers.has(p.id) ? 'Confirmed' : radioReaders.has(p.id) ? 'Assignment confirmed by radio' : 'Awaiting confirmation'} />)}
+          {awaiting.map((p) => <InfoRow key={p.id} label={p.name} value="Awaiting confirmation" />)}
+          {assignmentOnly.map((p) => <InfoRow key={p.id} label={p.name} value="Assignment confirmed by radio" />)}
+          {fullPlan.map((p) => <InfoRow key={p.id} label={p.name} value="Confirmed" />)}
         </Card>
       ) : null}
       <Muted>Phones that already have this version or a newer one will skip it.</Muted>
