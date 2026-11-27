@@ -1,11 +1,17 @@
+import { encodeFrame, type Frame } from './codec';
 import { FROM_NUM, FROM_RADIO, MeshSession, TO_RADIO, type MeshGatt } from './session';
 
 jest.mock('./protobuf', () => ({
   configRequest: (id: number) => new Uint8Array([0xaa, id]),
   directPacket: (_to: number, _key: Uint8Array, id: number) => new Uint8Array([0xbb, id & 0xff]),
-  readRadio: (bytes: Uint8Array) => bytes[0] === 1
-    ? { case: 'myInfo', value: { myNodeNum: bytes[1] } }
-    : { case: 'configCompleteId', value: bytes[1] },
+  readRadio: (bytes: Uint8Array) => {
+    if (bytes[0] === 1) return { case: 'myInfo', value: { myNodeNum: bytes[1] } };
+    if (bytes[0] === 2) return { case: 'configCompleteId', value: bytes[1] };
+    return { case: 'packet', value: {
+      from: bytes[1], to: bytes[2], pkiEncrypted: bytes[3] === 1, publicKey: new Uint8Array(32).fill(bytes[4]),
+      payloadVariant: { case: 'decoded', value: { portnum: bytes[5] === 1 ? 256 : 1, payload: bytes.slice(6) } },
+    } };
+  },
 }));
 
 const myInfo = (node: number) => new Uint8Array([1, node]);
@@ -40,6 +46,11 @@ class FakeGatt implements MeshGatt {
     this.subscriptions.push(characteristic);
     this.wake = wake;
     return () => { this.wake = undefined; };
+  }
+
+  receive(...frames: Uint8Array[]) {
+    this.queue.push(...frames);
+    this.wake?.();
   }
 
   private async track() {
@@ -88,4 +99,34 @@ describe('MeshSession GATT handshake and serialized queue', () => {
     await expect(session.start()).rejects.toThrow('Unexpected local radio ID');
     expect(errors.map(error => error.message)).toContain('Unexpected local radio ID');
   });
+});
+
+it('only delivers a decoded assignment from the pinned encrypted peer', async () => {
+  const gatt = new FakeGatt();
+  const received: Frame[] = [];
+  const errors: Error[] = [];
+  let accept: ((frame: Frame) => void) | undefined;
+  const accepted = new Promise<Frame>(resolve => { accept = resolve; });
+  const session = new MeshSession(gatt, {
+    local: 1, peer: 2, peerKey: new Uint8Array(32).fill(9), configId: 7,
+    onFrame: frame => { received.push(frame); accept?.(frame); },
+    onError: error => errors.push(error),
+  });
+  const assignment: Frame = {
+    kind: 'plan', scope: '0123456789abcdef', revision: 2,
+    publishedAt: '2026-11-26T13:00:00Z', pieceId: 'east', cacheId: 'cache-4',
+  };
+  const payload = encodeFrame(assignment);
+  const packet = (from: number, to: number, encrypted: number, key: number, port = 1) =>
+    Uint8Array.from([3, from, to, encrypted, key, port, ...payload]);
+  await session.start();
+  try {
+    gatt.receive(packet(3, 1, 1, 9), packet(2, 3, 1, 9), packet(2, 1, 0, 9),
+      packet(2, 1, 1, 8), packet(2, 1, 1, 9, 0), packet(2, 1, 1, 9));
+    await expect(accepted).resolves.toEqual(assignment);
+    expect(received).toEqual([assignment]);
+    expect(errors).toEqual([]);
+  } finally {
+    session.stop();
+  }
 });
