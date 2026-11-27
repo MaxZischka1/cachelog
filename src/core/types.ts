@@ -305,6 +305,14 @@ export interface ConfirmedRadioAssignment extends Assignment {
   digest: string;
 }
 
+export interface PlanterRadioPair {
+  blockId: ID;
+  planterId: ID;
+  localId: string;
+  peerId: string;
+  peerPublicKey: string;
+}
+
 export interface DeviceSettings {
   deviceId: string;
   userName: string;
@@ -313,4 +321,5 @@ export interface DeviceSettings {
   planterId?: ID;
   activeBlockId?: ID;
   confirmedRadioAssignment?: ConfirmedRadioAssignment;
+  planterRadioPair?: PlanterRadioPair;
 }

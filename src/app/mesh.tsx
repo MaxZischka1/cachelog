@@ -63,9 +63,16 @@ export default function MeshScreen() {
   const planterId = settings?.planterId;
   const savedAssignment = activeRadioAssignment(settings?.confirmedRadioAssignment, latest, planterId);
   const [selectedPlanterId, setSelectedPlanterId] = useState('');
-  const [localId, setLocalId] = useState('');
-  const [peerId, setPeerId] = useState('');
-  const [peerKey, setPeerKey] = useState('');
+  const savedPair = settings?.planterRadioPair;
+  const pairScope = JSON.stringify([settings?.role, blockId, planterId]);
+  const pairMatches = !isBoss && !!savedPair && savedPair.blockId === blockId && savedPair.planterId === planterId;
+  const [pairDraft, setPairDraft] = useState<{ scope: string; localId: string; peerId: string; peerKey: string }>();
+  const pairFields = pairDraft?.scope === pairScope ? pairDraft : {
+    localId: pairMatches ? savedPair?.localId ?? '' : '',
+    peerId: pairMatches ? savedPair?.peerId ?? '' : '',
+    peerKey: pairMatches ? savedPair?.peerPublicKey ?? '' : '',
+  };
+  const { localId, peerId, peerKey } = pairFields;
   const [devices, setDevices] = useState<ScannedRadio[]>([]);
   const [selected, setSelected] = useState<ScannedRadio | null>(null);
   const [state, setState] = useState<LinkState>('idle');
@@ -185,6 +192,16 @@ export default function MeshScreen() {
       });
       session.current = radioSession;
       await radioSession.start();
+      if (!isBoss && blockId && planterId &&
+          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey)) {
+        try {
+          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey } });
+        } catch {
+          setMessage('Connected, but Cachelog could not remember the radio settings.');
+          setState('ready');
+          return;
+        }
+      }
       if (sentFrameRef.current) {
         setState(outgoingStatus.current);
         setMessage(outgoingStatus.current === 'confirmed'
@@ -284,11 +301,21 @@ export default function MeshScreen() {
         ))}
         {selected ? <InfoRow label="Selected radio" value={selected.name} /> : null}
         <Text style={styles.label}>This radio’s node ID (hex)</Text>
-        <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={setLocalId} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, localId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer node ID (hex)</Text>
-        <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={setPeerId} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer public key (64 hex characters)</Text>
-        <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={setPeerKey} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
+        <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerKey: value })} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
+        {pairMatches && !connection.current ? (
+          <Button title="Forget saved radio settings" variant="ghost" onPress={async () => {
+            try {
+              await update({ planterRadioPair: undefined });
+              setPairDraft(undefined);
+            } catch {
+              setMessage('Cachelog could not clear the saved radio settings.');
+            }
+          }} />
+        ) : null}
         <Button title={state === 'connecting' ? 'Connecting…' : connection.current ? 'Disconnect radio' : 'Connect and verify IDs'} size="big" busy={state === 'connecting'} onPress={() => { if (connection.current) void closeLink(); else void startLink(); }} />
       </Card>
 
