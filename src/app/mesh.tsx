@@ -231,12 +231,9 @@ export default function MeshScreen() {
   };
 
   const sendAssignment = async () => {
-    if (!latest || !baseline || !targetPlanterId || !session.current) return;
+    const frame = sendPreview.frame;
+    if (!frame || !session.current) return;
     try {
-      if (!readersFor(baseline, log).has(targetPlanterId)) {
-        throw new Error('This planter has not confirmed the baseline plan on this phone. Import their confirmation first.');
-      }
-      const frame = assignmentFrameFor(latest, baseline, targetPlanterId);
       if (sentFrameRef.current && digestFor(sentFrameRef.current) === digestFor(frame)) {
         setMessage(outgoingStatus.current === 'confirmed'
           ? 'The planter already confirmed this assignment.'
@@ -305,9 +302,19 @@ export default function MeshScreen() {
     }
   };
 
-  const selectedAssignment = latest?.content.assignments.find((assignment) => assignment.planterId === targetPlanterId);
   const selectedPlanter = latest?.content.planters.find((planter) => planter.id === targetPlanterId);
-  const baselineConfirmed = !!baseline && readersFor(baseline, log).has(targetPlanterId);
+  const sendPreview = ((): { frame?: MeshAssignment; reason?: string } => {
+    if (!isBoss || !selectedPlanter || !latest) return {};
+    if (!baseline) return { reason: 'Publish a revision of the shared plan before sending an update.' };
+    if (!readersFor(baseline, log).has(selectedPlanter.id)) {
+      return { reason: `Import ${selectedPlanter.name}’s confirmation of plan v${baseline.version} first.` };
+    }
+    try {
+      return { frame: assignmentFrameFor(latest, baseline, selectedPlanter.id) };
+    } catch (error) {
+      return { reason: error instanceof Error ? error.message : 'Share the full plan file for this revision.' };
+    }
+  })();
   const radioConnected = !!connection.current && state !== 'connecting';
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
@@ -351,7 +358,6 @@ export default function MeshScreen() {
 
       {isBoss ? (
         <Card title="Send an assignment">
-          {!baseline ? <Muted>Publish a revision after a known baseline to send an assignment.</Muted> : null}
           {latest?.content.planters.map((planter) => {
             const assignment = latest.content.assignments.find((item) => item.planterId === planter.id);
             const piece = latest.content.pieces.find((item) => item.id === assignment?.pieceId);
@@ -363,10 +369,8 @@ export default function MeshScreen() {
               </Pressable>
             );
           })}
-          {baseline && selectedPlanter && !baselineConfirmed ? (
-            <Muted>Import {selectedPlanter.name}’s confirmation of plan v{baseline.version} before sending a radio update.</Muted>
-          ) : null}
-          <Button title={selectedPlanter ? `Send update to ${selectedPlanter.name}` : 'Send assignment update'} size="big" disabled={!latest || !baselineConfirmed || !selectedAssignment?.cacheId || !selectedPlanter || state !== 'ready' && state !== 'delivered' && state !== 'confirmed'} onPress={() => { void sendAssignment(); }} />
+          {sendPreview.reason ? <Muted>{sendPreview.reason}</Muted> : null}
+          <Button title={selectedPlanter ? `Send update to ${selectedPlanter.name}` : 'Send assignment update'} size="big" disabled={!sendPreview.frame || (state !== 'ready' && state !== 'delivered' && state !== 'confirmed')} onPress={() => { void sendAssignment(); }} />
           {state === 'pending' || state === 'delivered' ? (
             <Button title="Retry the same assignment" onPress={() => { void retryAssignment(); }} />
           ) : null}

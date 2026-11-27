@@ -19,7 +19,7 @@ export function assignmentFrameFor(
   if (version.blockId !== baseline.blockId || version.parentVersion !== baseline.version ||
       version.version !== baseline.version + 1 ||
       canonicalJson(withoutAssignments(version.content)) !== canonicalJson(withoutAssignments(baseline.content))) {
-    throw new Error('Radio updates can only send an assignment-only revision of the known plan');
+    throw new Error('Share the full plan file. Radio updates require the next revision with assignment changes only.');
   }
   const assignment = version.content.assignments.find((item) => item.planterId === planterId);
   if (!assignment?.cacheId) throw new Error('This planter needs a piece and cache assignment');

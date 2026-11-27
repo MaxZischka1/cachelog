@@ -34,7 +34,7 @@ test('sender refuses any change to plan data outside assignments', () => {
   const changedCache = next((content) => { content.caches[0].position[0] += 0.0001; });
   const changedHazard = next((content) => { content.hazards[0].note = 'moved'; });
   for (const candidate of [changedShape, changedCache, changedHazard]) {
-    expect(() => assignmentFrameFor(candidate, base, 'p1')).toThrow(/assignment-only/);
+    expect(() => assignmentFrameFor(candidate, base, 'p1')).toThrow(/Share the full plan file/);
   }
 });
 
