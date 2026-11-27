@@ -298,6 +298,8 @@ export default function MeshScreen() {
   };
 
   const selectedAssignment = latest?.content.assignments.find((assignment) => assignment.planterId === targetPlanterId);
+  const selectedPlanter = latest?.content.planters.find((planter) => planter.id === targetPlanterId);
+  const baselineConfirmed = !!baseline && readersFor(baseline, log).has(targetPlanterId);
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
@@ -352,11 +354,14 @@ export default function MeshScreen() {
               </Pressable>
             );
           })}
-          <Button title="Send assignment-only revision" size="big" disabled={!latest || !baseline || !selectedAssignment || !targetPlanterId || state !== 'ready' && state !== 'delivered' && state !== 'confirmed'} onPress={() => { void sendAssignment(); }} />
+          {baseline && selectedPlanter && !baselineConfirmed ? (
+            <Muted>Import {selectedPlanter.name}’s confirmation of plan v{baseline.version} before sending a radio update.</Muted>
+          ) : null}
+          <Button title={selectedPlanter ? `Send update to ${selectedPlanter.name}` : 'Send assignment update'} size="big" disabled={!latest || !baselineConfirmed || !selectedAssignment?.cacheId || !selectedPlanter || state !== 'ready' && state !== 'delivered' && state !== 'confirmed'} onPress={() => { void sendAssignment(); }} />
           {state === 'pending' || state === 'delivered' ? (
             <Button title="Retry the same assignment" onPress={() => { void retryAssignment(); }} />
           ) : null}
-          <Muted>Send is blocked if geometry, caches, hazards, or other plan data changed since the confirmed baseline.</Muted>
+          <Muted>If a boundary, cache location, or hazard changed, share the full plan file.</Muted>
         </Card>
       ) : (
         <Card title="2 · Confirm an incoming assignment">
