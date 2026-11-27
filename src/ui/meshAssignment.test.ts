@@ -1,6 +1,6 @@
 import { sampleVersion } from '../core/plan/testFixtures';
 import { digestFor, type Receipt } from '../mesh/codec';
-import { applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
+import { activeRadioAssignment, applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
 
 const base = sampleVersion(1);
 const next = (edit: (content: ReturnType<typeof sampleVersion>['content']) => void = () => {}) => {
@@ -56,4 +56,17 @@ test('matching receipts advance delivery only and late receipts preserve confirm
   expect(applyAssignmentReceipt(assignment, 'confirmed', receipt)).toBe('confirmed');
   expect(applyAssignmentReceipt(assignment, 'delivered', { ...confirm, revision: 1 })).toBe('delivered');
   expect(applyAssignmentReceipt(assignment, 'pending', { ...confirm, digest: '0123456789abcdef' })).toBe('pending');
+});
+
+test('a confirmed radio assignment only overlays its original planter and baseline', () => {
+  const frame = assignmentFrameFor(next(), base, 'p1');
+  const saved = {
+    blockId: base.blockId, planterId: 'p1', baselinePublishedAt: base.publishedAt,
+    version: frame.revision, pieceId: frame.pieceId, cacheId: frame.cacheId, digest: digestFor(frame),
+  };
+  expect(activeRadioAssignment(saved, base, 'p1')).toBe(saved);
+  expect(activeRadioAssignment(saved, base, 'p2')).toBeUndefined();
+  expect(activeRadioAssignment(saved, next(), 'p1')).toBeUndefined();
+  expect(activeRadioAssignment(saved, { ...base, publishedAt: next().publishedAt }, 'p1')).toBeUndefined();
+  expect(activeRadioAssignment({ ...saved, cacheId: 'unknown' }, base, 'p1')).toBeUndefined();
 });

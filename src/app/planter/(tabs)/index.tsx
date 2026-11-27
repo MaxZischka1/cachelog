@@ -43,7 +43,7 @@ export default function Today() {
     return [...new Set(all)];
   }, [d.cache, d.piece, d.block, d.plan]);
 
-  const publication = JSON.stringify([d.blockId, d.planter?.id, d.latest?.version, d.latest?.publishedAt]);
+  const publication = JSON.stringify([d.blockId, d.planter?.id, d.latest?.version, d.latest?.publishedAt, d.radioAssignment?.digest]);
   const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string }>();
   const current = selection?.publication === publication ? selection : undefined;
   const cacheId = current?.cacheId ?? d.cache?.id ?? d.plan?.caches[0]?.id;
@@ -133,9 +133,9 @@ export default function Today() {
       <ScrollView contentContainerStyle={styles.content}>
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/plan')}
           style={({ pressed }) => [styles.panel, pressed && styles.pressed]}>
-          <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · v{d.latest?.version}</Text>
+          <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}</Text>
           <Text style={styles.panelTitle}>{d.piece?.name ?? 'Piece unassigned'} · {d.cache?.name ?? 'Cache unassigned'}</Text>
-          {d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
+          {!d.radioAssignment && d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
           <Text style={styles.link}>Review plan</Text>
         </Pressable>
         <View style={styles.hero}>

@@ -297,6 +297,14 @@ export interface GeoJSONFeatureCollection {
 
 export type Role = 'crew-boss' | 'planter';
 
+export interface ConfirmedRadioAssignment extends Assignment {
+  blockId: ID;
+  cacheId: ID;
+  baselinePublishedAt: Timestamp;
+  version: number;
+  digest: string;
+}
+
 export interface DeviceSettings {
   deviceId: string;
   userName: string;
@@ -304,4 +312,5 @@ export interface DeviceSettings {
   /** When role is planter: which planter in the plan this phone belongs to. */
   planterId?: ID;
   activeBlockId?: ID;
+  confirmedRadioAssignment?: ConfirmedRadioAssignment;
 }

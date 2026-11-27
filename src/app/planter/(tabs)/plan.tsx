@@ -119,7 +119,9 @@ export default function Plan() {
             <Ionicons name="cube" size={22} color={colors.primary} />
           </View>
           <View style={styles.flex}>
-            <Text style={styles.cardTitle}>Your cache</Text>
+            <Text style={styles.cardTitle}>
+              {d.radioAssignment ? `Your cache · radio v${d.radioAssignment.version}` : 'Your cache'}
+            </Text>
             <Text style={styles.cacheName}>{d.cache ? d.cache.name : 'None assigned'}</Text>
             {d.cache?.trees.length ? <Text style={styles.muted}>{d.cache.trees.map((t) => `${formatCount(t.count)} ${t.species}`).join(' · ')}</Text> : null}
           </View>

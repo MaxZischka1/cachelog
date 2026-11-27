@@ -1,4 +1,4 @@
-import type { PlanContent, PlanVersion } from '../core/types';
+import type { ConfirmedRadioAssignment, PlanContent, PlanVersion } from '../core/types';
 import { canonicalJson } from '../core/plan/content';
 import { digestFor, scopeFor, type Receipt, type Assignment as MeshAssignment } from '../mesh/codec';
 
@@ -65,4 +65,19 @@ export function applyAssignmentReceipt(
     return status;
   }
   return receipt.kind === 'confirmed' ? 'confirmed' : 'delivered';
+}
+
+
+/** A full plan import supersedes the assignment, even if it replaces the same baseline number. */
+export function activeRadioAssignment(
+  saved: ConfirmedRadioAssignment | undefined,
+  baseline: PlanVersion | null | undefined,
+  planterId: string | undefined,
+): ConfirmedRadioAssignment | undefined {
+  if (saved && baseline && saved.blockId === baseline.blockId && saved.planterId === planterId &&
+      saved.baselinePublishedAt === baseline.publishedAt && saved.version === baseline.version + 1 &&
+      baseline.content.pieces.some((piece) => piece.id === saved.pieceId) &&
+      baseline.content.caches.some((cache) => cache.id === saved.cacheId)) {
+    return saved;
+  }
 }

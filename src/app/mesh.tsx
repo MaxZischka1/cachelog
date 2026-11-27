@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, PermissionsAndroid } from 'react-native';
 import { digestFor, type Assignment as MeshAssignment } from '../mesh/codec';
 import { MeshSession } from '../mesh/session';
-import { applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame, type DeliveryStatus } from '../ui/meshAssignment';
+import { activeRadioAssignment, applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame, type DeliveryStatus } from '../ui/meshAssignment';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from '../ui/meshBle';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -51,7 +51,7 @@ function findBaseline(versions: PlanVersion[], latest: PlanVersion | null) {
 /** Foreground-only lab screen for assignment-only Meshtastic updates and authenticated acknowledgements. */
 export default function MeshScreen() {
   const { blockId: routeBlockId } = useLocalSearchParams<{ blockId?: string }>();
-  const { settings } = useSettings();
+  const { settings, update } = useSettings();
   const blockId = routeBlockId || settings?.activeBlockId;
   const { data: block } = useBlock(blockId);
   const { data: latest } = useLatestVersion(blockId);
@@ -61,6 +61,7 @@ export default function MeshScreen() {
   const baseline = findBaseline(versions, latest ?? null);
   const isBoss = settings?.role === 'crew-boss';
   const planterId = settings?.planterId;
+  const savedAssignment = activeRadioAssignment(settings?.confirmedRadioAssignment, latest, planterId);
   const [selectedPlanterId, setSelectedPlanterId] = useState('');
   const [localId, setLocalId] = useState('');
   const [peerId, setPeerId] = useState('');
@@ -160,7 +161,12 @@ export default function MeshScreen() {
               return;
             }
             const digest = digestFor(frame);
-            const alreadyConfirmed = confirmedIncoming.current === digest;
+            const confirmedDigest = confirmedIncoming.current ?? savedAssignment?.digest;
+            if (confirmedDigest && confirmedDigest !== digest) {
+              setMessage('A different assignment was already confirmed for this revision. Import the full plan to resolve it.');
+              return;
+            }
+            const alreadyConfirmed = confirmedDigest === digest;
             if (!alreadyConfirmed) setIncoming(frame);
             await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
             if (alreadyConfirmed) return;
@@ -233,13 +239,21 @@ export default function MeshScreen() {
 
   const acceptIncoming = async () => {
     const frame = incoming;
-    if (!frame || !session.current) return;
+    const radioSession = session.current;
+    if (!frame || !radioSession || !blockId || !planterId || !latest ||
+        !canAcceptAssignmentFrame(frame, latest, planterId)) return;
     try {
       const digest = digestFor(frame);
+      await update({
+        confirmedRadioAssignment: {
+          blockId, planterId, baselinePublishedAt: latest.publishedAt,
+          version: frame.revision, pieceId: frame.pieceId, cacheId: frame.cacheId, digest,
+        },
+      });
       confirmedIncoming.current = digest;
-      await session.current.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId());
+      await radioSession.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId());
       setState('confirmed');
-      setMessage('Confirmation sent to the paired radio. The new assignment is shown here for this lab session; the map was not changed.');
+      setMessage('Assignment saved to Today and Map. Confirmation sent to the paired radio.');
       setIncoming(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -310,7 +324,7 @@ export default function MeshScreen() {
         </Card>
       )}
       {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
-      <Muted>Lab mode: assignments are not applied to the map. A confirmation is accepted only when it arrives from the paired radio with the matching revision and digest.</Muted>
+      <Muted>Radio assignments use the map already on this phone. Import the full plan for new boundaries, cache locations, or hazards.</Muted>
     </Screen>
   );
 }
