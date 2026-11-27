@@ -289,8 +289,18 @@ export default function MeshScreen() {
   const retryAssignment = async () => {
     const frame = sentFrameRef.current;
     const radioSession = session.current;
-    if (!frame || !radioSession || outgoingStatus.current === 'confirmed') return;
+    if (!blockId || !frame || !radioSession || outgoingStatus.current === 'confirmed') return;
     try {
+      const current = await store.getLatestVersion(blockId);
+      if (session.current !== radioSession || sentFrameRef.current !== frame) return;
+      if (!current || current.version !== frame.revision || current.publishedAt !== frame.publishedAt) {
+        sentFrameRef.current = null;
+        sentPlanterId.current = null;
+        outgoingStatus.current = 'pending';
+        setState('ready');
+        setMessage('The published plan changed. Review the current assignment before sending.');
+        return;
+      }
       await radioSession.send(frame, packetId());
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
