@@ -84,6 +84,7 @@ export default function MeshScreen() {
   const connection = useRef<RadioConnection | undefined>(undefined);
   const session = useRef<MeshSession | undefined>(undefined);
   const sentFrameRef = useRef<MeshAssignment | null>(null);
+  const sentPlanterId = useRef<string | null>(null);
   const confirmedIncoming = useRef<string | null>(null);
   const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
@@ -192,6 +193,23 @@ export default function MeshScreen() {
           } else if (isBoss && sentFrameRef.current) {
             const next = applyAssignmentReceipt(sentFrameRef.current, outgoingStatus.current, frame);
             if (next === outgoingStatus.current) return;
+            if (next === 'confirmed' && blockId && sentPlanterId.current) {
+              const receipt = {
+                blockId, planterId: sentPlanterId.current, version: frame.revision,
+                publishedAt: sentFrameRef.current.publishedAt,
+              };
+              try {
+                const current = await store.getSettings();
+                if (current?.role === 'crew-boss') {
+                  const receipts = (current.radioAssignmentReceipts ?? []).filter(
+                    item => item.blockId !== blockId || item.planterId !== receipt.planterId);
+                  await update({ radioAssignmentReceipts: [...receipts, receipt] });
+                }
+              } catch {
+                setMessage('The planter confirmed. Cachelog could not save it to the roster. Retry to recover the confirmation.');
+                return;
+              }
+            }
             outgoingStatus.current = next;
             setState(next);
             setMessage(next === 'confirmed'
@@ -242,6 +260,7 @@ export default function MeshScreen() {
       }
       outgoingStatus.current = 'pending';
       sentFrameRef.current = frame;
+      sentPlanterId.current = targetPlanterId;
       setIncoming(null);
       setState('pending');
       setMessage('Assignment sent. Waiting for the paired phone to receive and confirm it.');

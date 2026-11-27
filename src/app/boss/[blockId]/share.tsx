@@ -12,7 +12,7 @@ import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { fmtDateTime, fmtDay, safeFileName } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, InfoRow, Muted } from '../../../ui/Section';
-import { useBlock, useDraft, useLatestVersion, useLog, useStore } from '../../../ui/store';
+import { useBlock, useDraft, useLatestVersion, useLog, useStore, useSettings } from '../../../ui/store';
 
 /** Export the latest published version as a single file and open the share sheet (AirDrop). */
 export default function ShareScreen() {
@@ -22,6 +22,7 @@ export default function ShareScreen() {
   const { data: draft } = useDraft(blockId);
   const [busy, setBusy] = useState(false);
   const store = useStore();
+  const { settings } = useSettings();
   const log = useLog(blockId);
   const importer = useImportFlow();
 
@@ -34,6 +35,9 @@ export default function ShareScreen() {
   }
 
   const readers = readersFor(latest, log.data ?? []);
+  const radioReaders = new Set((settings?.radioAssignmentReceipts ?? [])
+    .filter(receipt => receipt.blockId === blockId && receipt.version === latest.version && receipt.publishedAt === latest.publishedAt)
+    .map(receipt => receipt.planterId));
   const roster = latest.content.planters;
   const confirmed = roster.filter((p) => readers.has(p.id)).length;
 
@@ -70,9 +74,9 @@ export default function ShareScreen() {
       <Body>AirDrop the file to each planter. On their phone: open Cachelog → Import plan → pick the file from Downloads or Files.</Body>
       {roster.length > 0 && log.data ? (
         <Card title={`Read confirmations · ${confirmed}/${roster.length}`}>
-          <Muted>Import each planter’s updates to see who confirmed v{latest.version}.</Muted>
+          <Muted>Import crew updates to count full-plan confirmations for v{latest.version}. Radio assignment confirmations appear on the roster.</Muted>
           <Button title="Import crew updates" variant="secondary" busy={importer.busy} onPress={importer.pick} />
-          {roster.map((p) => <InfoRow key={p.id} label={p.name} value={readers.has(p.id) ? 'Confirmed' : 'Awaiting confirmation'} />)}
+          {roster.map((p) => <InfoRow key={p.id} label={p.name} value={readers.has(p.id) ? 'Confirmed' : radioReaders.has(p.id) ? 'Assignment confirmed by radio' : 'Awaiting confirmation'} />)}
         </Card>
       ) : null}
       <Muted>Phones that already have this version or a newer one will skip it.</Muted>
