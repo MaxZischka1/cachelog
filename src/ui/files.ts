@@ -5,6 +5,17 @@ import { Platform } from 'react-native';
 
 /** Write text to a cache file and open the share sheet (AirDrop, Files, Mail...). */
 export async function shareTextFile(fileName: string, content: string, opts: { mimeType: string; UTI?: string; dialogTitle?: string }): Promise<void> {
+  if (Platform.OS === 'web') {
+    const url = URL.createObjectURL(new Blob([content], { type: opts.mimeType }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return;
+  }
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Sharing is not available on this device.');
   }
