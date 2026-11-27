@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, PermissionsAndroid } from 'react-native';
@@ -90,6 +91,7 @@ export default function MeshScreen() {
   const sentFrameRef = useRef<MeshAssignment | null>(null);
   const sentPlanterId = useRef<string | null>(null);
   const confirmedIncoming = useRef<string | null>(null);
+  const lastAnnouncedAssignment = useRef<string | null>(null);
   const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
   const connectionAttempt = useRef(0);
@@ -152,6 +154,7 @@ export default function MeshScreen() {
     if (assignmentContext.current !== context) {
       assignmentContext.current = context;
       confirmedIncoming.current = null;
+      lastAnnouncedAssignment.current = null;
       outgoingStatus.current = 'pending';
       sentFrameRef.current = null;
       setIncoming(null);
@@ -192,7 +195,13 @@ export default function MeshScreen() {
               return;
             }
             const alreadyConfirmed = confirmedDigest === digest;
-            if (!alreadyConfirmed) setIncoming(frame);
+            if (!alreadyConfirmed) {
+              setIncoming(frame);
+              if (lastAnnouncedAssignment.current !== digest) {
+                lastAnnouncedAssignment.current = digest;
+                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+              }
+            }
             await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
             if (alreadyConfirmed) return;
             setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
