@@ -78,6 +78,7 @@ export default function MeshScreen() {
   const [selected, setSelected] = useState<ScannedRadio | null>(null);
   const [state, setState] = useState<LinkState>('idle');
   const [message, setMessage] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [incoming, setIncoming] = useState<MeshAssignment | null>(null);
   const scanStop = useRef<(() => void) | undefined>(undefined);
   const connection = useRef<RadioConnection | undefined>(undefined);
@@ -268,8 +269,10 @@ export default function MeshScreen() {
   const acceptIncoming = async () => {
     const frame = incoming;
     const radioSession = session.current;
-    if (isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
+    if (confirming || isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
         !canAcceptAssignmentFrame(frame, latest, planterId)) return;
+    setConfirming(true);
+    let savedOnPhone = false;
     try {
       const [current, currentSettings] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
       if (session.current !== radioSession || !current || currentSettings?.role !== 'planter' ||
@@ -286,14 +289,19 @@ export default function MeshScreen() {
           version: frame.revision, pieceId: frame.pieceId, cacheId: frame.cacheId, digest,
         },
       });
+      savedOnPhone = true;
       confirmedIncoming.current = digest;
+      setIncoming(null);
       await radioSession.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId());
       setState('confirmed');
       setMessage('Assignment saved to Today and Map. Confirmation sent to the paired radio.');
-      setIncoming(null);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-      setState('error');
+    } catch {
+      setMessage(savedOnPhone
+        ? 'Assignment saved to Today and Map. The reply did not reach your radio. Reconnect so the crew boss can retry.'
+        : 'Cachelog could not save the assignment. Try confirming again.');
+      if (savedOnPhone) setState('error');
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -372,7 +380,7 @@ export default function MeshScreen() {
               <InfoRow label="Planter" value={settings?.userName || planterId || 'Unknown'} />
               <InfoRow label="Piece" value={incomingPiece?.name ?? incoming.pieceId} />
               <InfoRow label="Cache" value={incomingCache?.name ?? incoming.cacheId} />
-              <Button title="Confirm this assignment" size="big" onPress={() => { void acceptIncoming(); }} />
+              <Button title="Confirm this assignment" size="big" busy={confirming} disabled={!radioConnected} onPress={() => { void acceptIncoming(); }} />
             </>
           ) : <Muted>Connect with the verified crew boss radio and keep this screen open while they send.</Muted>}
         </Card>
