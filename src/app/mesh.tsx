@@ -1,3 +1,4 @@
+import { parseRadioPublicKey } from '../mesh/pairing';
 import * as Haptics from 'expo-haptics';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
@@ -23,12 +24,6 @@ function nodeNumber(value: string): number | null {
   if (!/^[0-9a-f]{1,8}$/i.test(hex)) return null;
   const n = Number.parseInt(hex, 16);
   return n > 0 && n < 0xffffffff ? n : null;
-}
-
-function keyBytes(value: string): Uint8Array | null {
-  const hex = value.trim().replace(/\s/g, '').replace(/^0x/i, '');
-  if (!/^[0-9a-f]{64}$/i.test(hex)) return null;
-  return new Uint8Array(hex.match(/.{2}/g)!.map((byte) => Number.parseInt(byte, 16)));
 }
 
 function packetId() {
@@ -144,9 +139,9 @@ export default function MeshScreen() {
   const startLink = async () => {
     const local = nodeNumber(localId);
     const peer = nodeNumber(peerId);
-    const key = keyBytes(peerKey);
+    const key = parseRadioPublicKey(peerKey);
     if (!chosenRadio || local === null || peer === null || !key || local === peer) {
-      setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified 64-character public key.');
+      setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified public key in hex or base64.');
       setState('error');
       return;
     }
@@ -397,7 +392,7 @@ export default function MeshScreen() {
         <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, localId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer node ID (hex)</Text>
         <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
-        <Text style={styles.label}>Peer public key (64 hex characters)</Text>
+        <Text style={styles.label}>Peer public key (hex or base64)</Text>
         <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerKey: value })} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
         {pairMatches && !connection.current ? (
           <Button title="Forget saved radio settings" variant="ghost" onPress={async () => {
