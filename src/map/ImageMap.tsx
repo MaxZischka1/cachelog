@@ -56,7 +56,7 @@ function rings(fc: FC): { ring: LngLat[]; props: Record<string, any> }[] {
 }
 
 export function ImageMap(props: BlockMapProps): JSX.Element {
-  const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, mode = { kind: 'view' }, showUserLocation, onSelect, pins, style } = props;
+  const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, pins, style } = props;
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
   const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
   const loc = props.userLocation ?? ownLocation;
@@ -103,14 +103,14 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   const start = useRef({ s: 1, x: 0, y: 0 });
 
   const fitTo = useCallback(
-    (pts: Pt[], animate = true) => {
+    (pts: Pt[], animate = true, maxScale = MAX_SCALE) => {
       if (!view || !pts.length) return;
       let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
       for (const [x, y] of pts) {
         x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
       }
       const pad = 48;
-      const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min((view.w - pad * 2) / Math.max(x2 - x1, 1), (view.h - pad * 2 - 80) / Math.max(y2 - y1, 1))));
+      const s = Math.min(maxScale, Math.max(MIN_SCALE, Math.min((view.w - pad * 2) / Math.max(x2 - x1, 1), (view.h - pad * 2 - 80) / Math.max(y2 - y1, 1))));
       const nx = view.w / 2 - ((x1 + x2) / 2) * s;
       const ny = view.h / 2 - ((y1 + y2) / 2) * s;
       const set = (sv: SharedValue<number>, v: number) => (sv.value = animate ? withTiming(v, { duration: 260 }) : v);
@@ -137,9 +137,10 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   useEffect(() => {
     if (view && proj && !fitted.current) {
       fitted.current = true;
-      fitAll(false);
+      if (startAtCache && cacheTarget) fitTo([toPx(cacheTarget)], false, 3);
+      else fitAll(false);
     }
-  }, [view, proj, fitAll]);
+  }, [view, proj, fitAll, fitTo, toPx, startAtCache, cacheTarget]);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
@@ -451,6 +452,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       ) : null}
 
       <View style={styles.side} pointerEvents="box-none">
+        {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => fitTo([toPx(cacheTarget)], true, 3)} /> : null}
         <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitAll(true)} />
         {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || !!offMap} onPress={centerOnMe} /> : null}
       </View>

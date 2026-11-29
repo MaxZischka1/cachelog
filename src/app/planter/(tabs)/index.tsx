@@ -131,13 +131,17 @@ export default function Today() {
     <View style={styles.screen}>
       <TopBar title="Today" subtitle={subtitle} blockId={d.blockId} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/plan')}
-          style={({ pressed }) => [styles.panel, pressed && styles.pressed]}>
+        <View style={styles.panel}>
           <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}</Text>
           <Text style={styles.panelTitle}>{d.piece?.name ?? 'Piece unassigned'} · {d.cache?.name ?? 'Cache unassigned'}</Text>
           {!d.radioAssignment && d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
-          <Text style={styles.link}>Review plan</Text>
-        </Pressable>
+          {d.cache ? (
+            <Button title="Show cache on map" onPress={() => {
+              router.navigate({ pathname: '/planter/map', params: { showCache: String(Date.now()) } });
+            }} />
+          ) : null}
+          <Button title="Review plan" variant="ghost" size="small" onPress={() => router.navigate('/planter/plan')} />
+        </View>
         <Button
           title="Crew radio"
           subtitle={d.settings?.planterRadioPair?.blockId === d.blockId &&

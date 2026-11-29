@@ -33,6 +33,9 @@ export interface BlockMapProps {
   highlightIds?: ID[];
   ghostPlan?: PlanContent | null;
   cacheLabels?: Record<ID, string>;
+  /** Assigned cache the planter can bring into view. */
+  cacheTarget?: LngLat;
+  startAtCache?: boolean;
   mode?: MapMode;
   showUserLocation?: boolean;
   userLocation?: UserLocationState;
@@ -75,6 +78,8 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
     highlightIds,
     ghostPlan,
     cacheLabels,
+    cacheTarget,
+    startAtCache,
     mode = { kind: 'view' },
     showUserLocation = true,
     onSelect,
@@ -112,9 +117,11 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
   // Initial view: fit the block once. Later plan edits must not yank the camera around.
   const initialViewState = useMemo(
     () =>
-      bounds
-        ? { bounds, padding: CAMERA_PADDING }
-        : { center: [-122.5, 54] as LngLat, zoom: 4 }, // BC interior, until there is data
+      startAtCache && cacheTarget
+        ? { center: cacheTarget, zoom: RECENTER_ZOOM }
+        : bounds
+          ? { bounds, padding: CAMERA_PADDING }
+          : { center: [-122.5, 54] as LngLat, zoom: 4 }, // BC interior, until there is data
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -171,6 +178,9 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
   const recenter = useCallback(() => {
     if (loc.position) cameraRef.current?.easeTo({ center: loc.position, zoom: RECENTER_ZOOM, duration: 600 });
   }, [loc.position]);
+  const showCache = useCallback(() => {
+    if (cacheTarget) cameraRef.current?.easeTo({ center: cacheTarget, zoom: RECENTER_ZOOM, duration: 600 });
+  }, [cacheTarget]);
   const fitBlock = useCallback(() => {
     if (bounds) cameraRef.current?.fitBounds(bounds, { padding: CAMERA_PADDING, duration: 600 });
   }, [bounds]);
@@ -415,6 +425,7 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
 
       {/* Floating map buttons (right side) */}
       <View style={styles.sideButtons} pointerEvents="box-none">
+        {cacheTarget ? <RoundButton label="Cache" onPress={showCache} accessibilityLabel="Center on my assigned cache" /> : null}
         {bounds ? <RoundButton label="Fit" onPress={fitBlock} accessibilityLabel="Show whole block" /> : null}
         {showUserLocation ? (
           <RoundButton

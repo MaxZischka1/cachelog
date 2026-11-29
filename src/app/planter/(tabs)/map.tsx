@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +15,7 @@ import { colors, font, radii, spacing } from '../../../ui/theme';
 /** Offline map with my piece and cache highlighted, caches labelled with counts, and where I am. */
 export default function PlanterMap() {
   const d = usePlanterData();
+  const { showCache } = useLocalSearchParams<{ showCache?: string }>();
   // The distance card and map use the same foreground location fix.
   const loc = useUserLocation();
   const pins = usePins(d.blockId);
@@ -42,12 +44,25 @@ export default function PlanterMap() {
     }
     if (d.cache) lines.push(`${d.cache.name}: ${dir(loc.position, d.cache.position)}`);
   } else {
+    if (d.cache) lines.push(`Cache: ${d.cache.name}`);
     lines.push(loc.permission === 'denied' ? 'Location is off — allow it in Settings to see where you are.' : 'Waiting for GPS…');
   }
 
   return (
     <View style={styles.flex}>
-      <BlockMap block={d.block} plan={d.plan} highlightIds={highlightIds} cacheLabels={cacheLabels} pins={pins.mapPins} showUserLocation userLocation={loc} style={styles.flex} />
+      <BlockMap
+        key={showCache ?? 'block'}
+        block={d.block}
+        plan={d.plan}
+        highlightIds={highlightIds}
+        cacheLabels={cacheLabels}
+        cacheTarget={d.cache?.position}
+        startAtCache={!!showCache}
+        pins={pins.mapPins}
+        showUserLocation
+        userLocation={loc}
+        style={styles.flex}
+      />
       <View style={[styles.card, { top: insets.top + spacing.sm }]} pointerEvents="none">
         <Text style={styles.cardTitle}>{d.piece ? d.piece.name : d.block.name}</Text>
         {lines.map((l, i) => (
