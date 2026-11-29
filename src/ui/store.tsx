@@ -149,6 +149,14 @@ export function useLatestVersion(blockId: ID | undefined) {
   return useStoreQuery<PlanVersion | null>((s) => (blockId ? s.getLatestVersion(blockId) : Promise.resolve(null)), [blockId]);
 }
 
+export function useRadioDispatches(blockId: ID | undefined, version?: number, publishedAt?: string) {
+  return useStoreQuery(
+    store => blockId && version !== undefined && publishedAt
+      ? store.listRadioDispatches(blockId, version, publishedAt) : Promise.resolve([]),
+    [blockId, version, publishedAt],
+  );
+}
+
 export function useVersions(blockId: ID | undefined) {
   return useStoreQuery<PlanVersion[]>((s) => (blockId ? s.listVersions(blockId) : Promise.resolve([])), [blockId]);
 }

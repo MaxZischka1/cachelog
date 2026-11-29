@@ -1,4 +1,4 @@
-import type { ConfirmedRadioAssignment, PlanContent, PlanVersion } from '../core/types';
+import type { ConfirmedRadioAssignment, PlanContent, PlanVersion, RadioDeliveryStatus } from '../core/types';
 import { canonicalJson } from '../core/plan/content';
 import { digestFor, scopeFor, type Receipt, type Assignment as MeshAssignment } from '../mesh/codec';
 
@@ -53,13 +53,11 @@ export function canAcceptAssignmentFrame(
     baseline.content.caches.some((cache) => cache.id === frame.cacheId);
 }
 
-export type DeliveryStatus = 'pending' | 'delivered' | 'confirmed';
-
 export function applyAssignmentReceipt(
   assignment: MeshAssignment,
-  status: DeliveryStatus,
+  status: RadioDeliveryStatus,
   receipt: Receipt,
-): DeliveryStatus {
+): RadioDeliveryStatus {
   if (status === 'confirmed' || receipt.scope !== assignment.scope ||
       receipt.revision !== assignment.revision || receipt.digest !== digestFor(assignment)) {
     return status;

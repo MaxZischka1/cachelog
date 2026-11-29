@@ -1,6 +1,6 @@
 import type { Store } from '../core/store';
 import { compareBlocks, DuplicateVersionError } from './shared';
-import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
+import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioDispatch, RadioDeliveryStatus } from '../core/types';
 
 /** All stored data is plain JSON, so a JSON round-trip is a faithful deep copy. */
 function copy<T>(v: T): T {
@@ -21,6 +21,7 @@ export class MemoryStore implements Store {
   private versions = new Map<ID, Map<number, PlanVersion>>();
   private log: LogEntry[] = [];
   private logIds = new Set<ID>();
+  private radioDispatches = new Map<string, RadioDispatch>();
   private settings: DeviceSettings | null = null;
 
   async listBlocks(): Promise<Block[]> {
@@ -37,6 +38,9 @@ export class MemoryStore implements Store {
     this.blocks.delete(id);
     this.drafts.delete(id);
     this.versions.delete(id);
+    for (const [key, dispatch] of this.radioDispatches) {
+      if (dispatch.blockId === id) this.radioDispatches.delete(key);
+    }
     this.log = this.log.filter((e) => {
       if (e.blockId !== id) return true;
       this.logIds.delete(e.id);
@@ -91,6 +95,43 @@ export class MemoryStore implements Store {
       .filter(({ e }) => e.blockId === blockId && (day === undefined || e.day === day))
       .sort((a, b) => (a.e.createdAt < b.e.createdAt ? -1 : a.e.createdAt > b.e.createdAt ? 1 : a.i - b.i))
       .map(({ e }) => copy(e));
+  }
+
+  async listRadioDispatches(blockId: ID, version: number, publishedAt: string): Promise<RadioDispatch[]> {
+    return [...this.radioDispatches.values()]
+      .filter(item => item.blockId === blockId && item.version === version && item.publishedAt === publishedAt)
+      .map(copy);
+  }
+
+  async queueRadioDispatch(dispatch: RadioDispatch): Promise<boolean> {
+    if (!this.isLatestRadioDispatch(dispatch)) return false;
+    const key = JSON.stringify([dispatch.blockId, dispatch.planterId]);
+    const old = this.radioDispatches.get(key);
+    const sameVersion = old?.version === dispatch.version && old.publishedAt === dispatch.publishedAt;
+    if (sameVersion && old.status === 'confirmed') return false;
+    if (!sameVersion || old.node !== dispatch.node || old.peerKeyHex !== dispatch.peerKeyHex ||
+        old.scope !== dispatch.scope || old.digest !== dispatch.digest) {
+      this.radioDispatches.set(key, { ...dispatch, status: 'pending' });
+    }
+    return true;
+  }
+
+  async advanceRadioDispatch(dispatch: RadioDispatch, status: Exclude<RadioDeliveryStatus, 'pending'>): Promise<boolean> {
+    if (!this.isLatestRadioDispatch(dispatch)) return false;
+    const key = JSON.stringify([dispatch.blockId, dispatch.planterId]);
+    const old = this.radioDispatches.get(key);
+    if (!old || old.version !== dispatch.version || old.publishedAt !== dispatch.publishedAt ||
+        old.node !== dispatch.node || old.peerKeyHex !== dispatch.peerKeyHex ||
+        old.scope !== dispatch.scope || old.digest !== dispatch.digest || old.status === status || old.status === 'confirmed') return false;
+    this.radioDispatches.set(key, { ...old, status });
+    return true;
+  }
+
+  private isLatestRadioDispatch(dispatch: RadioDispatch): boolean {
+    const versions = this.versions.get(dispatch.blockId);
+    if (!versions) return false;
+    const version = Math.max(...versions.keys());
+    return version === dispatch.version && versions.get(version)?.publishedAt === dispatch.publishedAt;
   }
 
   async getSettings(): Promise<DeviceSettings | null> {

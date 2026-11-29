@@ -97,7 +97,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
             const cache = latest?.content.caches.find((item) => item.id === assignment?.cacheId);
             const selected = targetPlanterId === planter.id;
             const status = confirmed ? 'Confirmed by planter'
-              : current?.status === 'delivered' ? 'Delivered · awaiting confirmation'
+              : current?.dispatch.status === 'delivered' ? 'Delivered · awaiting confirmation'
               : current ? 'Awaiting delivery'
               : ready ? 'Ready to send'
               : reason ?? 'Radio saved';
@@ -112,7 +112,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
                 >
                   <Text style={styles.radioName}>{planter.name}</Text>
                   <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Unassigned'}</Text>
-                  <Text style={styles.radioId}>{radioConnected || confirmed ? status : pin ? 'Radio saved' : 'Radio needed'}</Text>
+                  <Text style={styles.radioId}>{radioConnected || confirmed || current ? status : pin ? 'Radio saved' : 'Radio needed'}</Text>
                 </Pressable>
                 {selected && radioConnected && !confirmed && (current || ready) ? (
                   <Button

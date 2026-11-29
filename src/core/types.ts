@@ -329,6 +329,16 @@ export interface RadioAssignmentReceipt {
   publishedAt: Timestamp;
 }
 
+export type RadioDeliveryStatus = 'pending' | 'delivered' | 'confirmed';
+
+export interface RadioDispatch extends RadioAssignmentReceipt {
+  node: number;
+  peerKeyHex: string;
+  scope: string;
+  digest: string;
+  status: RadioDeliveryStatus;
+}
+
 export interface DeviceSettings {
   deviceId: string;
   userName: string;

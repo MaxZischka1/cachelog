@@ -12,7 +12,7 @@ import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { fmtDateTime, fmtDay, safeFileName } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, InfoRow, Muted } from '../../../ui/Section';
-import { useBlock, useDraft, useLatestVersion, useLog, useStore, useSettings } from '../../../ui/store';
+import { useBlock, useDraft, useLatestVersion, useLog, useStore, useSettings, useRadioDispatches } from '../../../ui/store';
 
 /** Export the latest published version as a single file and open the share sheet (AirDrop). */
 export default function ShareScreen() {
@@ -24,6 +24,7 @@ export default function ShareScreen() {
   const store = useStore();
   const { settings } = useSettings();
   const log = useLog(blockId);
+  const dispatches = useRadioDispatches(blockId, latest?.version, latest?.publishedAt);
   const importer = useImportFlow();
 
   if (!block || !latest) {
@@ -35,7 +36,10 @@ export default function ShareScreen() {
   }
 
   const readers = readersFor(latest, log.data ?? []);
-  const radioReaders = radioReadersFor(latest, settings?.radioAssignmentReceipts ?? []);
+  const radioReaders = radioReadersFor(latest, [
+    ...(settings?.radioAssignmentReceipts ?? []),
+    ...(dispatches.data ?? []).filter(item => item.status === 'confirmed'),
+  ]);
   const roster = latest.content.planters;
   const awaiting = roster.filter(({ id }) => !readers.has(id) && !radioReaders.has(id));
   const assignmentOnly = roster.filter(({ id }) => !readers.has(id) && radioReaders.has(id));
