@@ -5,9 +5,10 @@ import { assignmentFor } from '../core/plan/content';
 import { radioReadersFor, readersFor } from '../core/tally/receipts';
 import type { PlanVersion } from '../core/types';
 import { digestFor, type Assignment as MeshAssignment } from '../mesh/codec';
-import { parseRadioPublicKey } from '../mesh/pairing';
+import { parseRadioNodeId, parseRadioPublicKey } from '../mesh/pairing';
 import { MeshSession } from '../mesh/session';
 import { activeRadioAssignment, applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame, type DeliveryStatus } from './meshAssignment';
+import { bindCrewRadio, rosterRadios } from './crewRadioRoster';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from './meshBle';
 import { useBlock, useLatestVersion, useLog, useSettings, useStore, useVersions } from './store';
 
@@ -29,13 +30,13 @@ interface VerifiedRadio {
   peerKey: string;
 }
 
-type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'pending' | 'delivered' | 'confirmed' | 'error';
+type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'confirmed' | 'error';
 
-function nodeNumber(value: string): number | null {
-  const hex = value.trim().replace(/^!/, '').replace(/^0x/i, '');
-  if (!/^[0-9a-f]{1,8}$/i.test(hex)) return null;
-  const n = Number.parseInt(hex, 16);
-  return n > 0 && n < 0xffffffff ? n : null;
+interface SentAssignment {
+  planterId: string;
+  node: number;
+  frame: MeshAssignment;
+  status: DeliveryStatus;
 }
 
 function packetId() {
@@ -86,6 +87,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     ? { id: savedPair.radioId, name: savedPair.radioName || 'Saved crew radio' } : null;
   const chosenRadio = selected ?? rememberedRadio;
   const [radioConnected, setRadioConnected] = useState(false);
+  const [connectedPeers, setConnectedPeers] = useState<ReadonlySet<number>>(() => new Set());
   const [batteryLevel, setBatteryLevel] = useState<number>();
   const [state, setState] = useState<LinkState>('idle');
   const [message, setMessage] = useState('');
@@ -94,6 +96,10 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const [reconnectTarget, setReconnectTarget] = useState<VerifiedRadio | null>(null);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sentAssignments, setSentAssignments] = useState<ReadonlyMap<number, SentAssignment>>(() => new Map());
+  const [bindingBusy, setBindingBusy] = useState(false);
+  const [bindingDraft, setBindingDraft] = useState<{ planterId: string; node: string; key: string }>();
   const [incoming, setIncoming] = useState<MeshAssignment | null>(null);
   if (activeScope !== pairScope) {
     setActiveScope(pairScope);
@@ -102,11 +108,16 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setDevices([]);
     setSelected(null);
     setRadioConnected(false);
+    setConnectedPeers(new Set());
     setBatteryLevel(undefined);
     setState('idle');
     setMessage('');
     setConfirming(false);
     setIncoming(null);
+    setSending(false);
+    setBindingDraft(undefined);
+    setBindingBusy(false);
+    setSentAssignments(new Map());
     setReconnectTarget(null);
     setReconnectAttempt(0);
   }
@@ -114,17 +125,31 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const scanStop = useRef<(() => void) | undefined>(undefined);
   const connection = useRef<RadioConnection | undefined>(undefined);
   const session = useRef<MeshSession | undefined>(undefined);
-  const sentFrameRef = useRef<MeshAssignment | null>(null);
-  const sentPlanterId = useRef<string | null>(null);
+  const sentRef = useRef(new Map<number, SentAssignment>());
+  const sendInFlight = useRef(false);
   const lastAnnouncedAssignment = useRef<string | null>(null);
-  const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
   const connectionAttempt = useRef(0);
   const connectionOpening = useRef(false);
 
   const closingLink = useRef<Promise<void> | undefined>(undefined);
 
-  const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
+  const planters = latest?.content.planters ?? [];
+  const targetPlanterId = planters.some(item => item.id === selectedPlanterId)
+    ? selectedPlanterId : planters[0]?.id ?? '';
+  const crewBindings = settings?.crewRadioPeers ?? [];
+  const pinnedRoster = rosterRadios(crewBindings, blockId, new Set(planters.map(item => item.id)));
+  const savedBinding = crewBindings.find(item => item.blockId === blockId && item.planterId === targetPlanterId);
+  const binding = bindingDraft?.planterId === targetPlanterId ? bindingDraft : {
+    planterId: targetPlanterId,
+    node: savedBinding?.peerId ?? '',
+    key: savedBinding?.peerPublicKey ?? '',
+  };
+
+  const recordSent = (item: SentAssignment) => {
+    sentRef.current.set(item.node, item);
+    setSentAssignments(new Map(sentRef.current));
+  };
 
   const cancelDiscovery = useCallback(() => {
     scanAttempt.current++;
@@ -140,6 +165,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     const old = connection.current;
     connection.current = undefined;
     setRadioConnected(false);
+    setConnectedPeers(new Set());
     setBatteryLevel(undefined);
     setState(error ? 'error' : 'idle');
     setMessage(error?.message ?? '');
@@ -161,8 +187,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     const old = connection.current;
     connection.current = undefined;
     assignmentContext.current = null;
-    sentFrameRef.current = null;
-    sentPlanterId.current = null;
+    sentRef.current.clear();
     lastAnnouncedAssignment.current = null;
     if (old) closingLink.current = old.close();
   }, [pairScope, cancelDiscovery]);
@@ -205,27 +230,30 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   }, [cancelDiscovery]);
 
   const startLink = async (retryTarget?: VerifiedRadio) => {
-    if (connectionOpening.current || session.current) return;
+    if (bindingBusy || connectionOpening.current || session.current) return;
     const radio = retryTarget?.radio ?? chosenRadio;
     const radioFields = retryTarget ?? { localId, peerId, peerKey };
     if (!retryTarget) {
       setReconnectTarget(null);
       setReconnectAttempt(0);
     }
-    const local = nodeNumber(radioFields.localId);
-    const peer = nodeNumber(radioFields.peerId);
+    const local = parseRadioNodeId(radioFields.localId);
+    const peer = parseRadioNodeId(radioFields.peerId);
     const key = parseRadioPublicKey(radioFields.peerKey);
-    if (!radio || local === null || peer === null || !key || local === peer) {
-      setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified public key in hex or base64.');
+    const peers = isBoss ? pinnedRoster : peer !== null && key ? [{ node: peer, key }] : [];
+    if (!radio || local === null || !peers.length || peers.some(item => item.node === local)) {
+      setMessage(isBoss
+        ? 'Choose the boss radio, enter its node ID, and save at least one different planter radio below.'
+        : 'Choose a radio, enter two different node IDs in hex, and enter the peer’s verified public key.');
       setState('error');
       return;
     }
-    const context = JSON.stringify([isBoss, local, peer, Array.from(key), blockId, planterId, latest?.version, latest?.publishedAt]);
+    const context = JSON.stringify([isBoss, local, peers, blockId, planterId]);
     if (assignmentContext.current !== context) {
       assignmentContext.current = context;
       lastAnnouncedAssignment.current = null;
-      outgoingStatus.current = 'pending';
-      sentFrameRef.current = null;
+      sentRef.current.clear();
+      setSentAssignments(new Map());
       setIncoming(null);
     }
     const attempt = ++connectionAttempt.current;
@@ -249,13 +277,12 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       connection.current = link;
       const radioSession = new MeshSession(link.gatt, {
         local,
-        peer,
-        peerKey: key,
+        peers,
         configId: packetId(),
         onBattery: (level) => {
           if (connectionAttempt.current === attempt) setBatteryLevel(level);
         },
-        onFrame: async (frame) => {
+        onFrame: async (frame, from) => {
           if (frame.kind === 'plan') {
             if (isBoss || !blockId || !planterId) return;
             const [current, device] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
@@ -279,34 +306,30 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
                 void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
               }
             }
-            await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId());
+            await radioSession.send({ kind: alreadyConfirmed ? 'confirmed' : 'received', scope: frame.scope, revision: frame.revision, digest }, packetId(), from);
             if (alreadyConfirmed || connectionAttempt.current !== attempt) return;
             setMessage('Assignment received. Review the piece and cache, then confirm it on this phone.');
-          } else if (isBoss && sentFrameRef.current) {
-            const next = applyAssignmentReceipt(sentFrameRef.current, outgoingStatus.current, frame);
-            if (next === outgoingStatus.current) return;
-            if (next === 'confirmed' && blockId && sentPlanterId.current) {
-              const receipt = {
-                blockId, planterId: sentPlanterId.current, version: frame.revision,
-                publishedAt: sentFrameRef.current.publishedAt,
-              };
+          } else if (isBoss && blockId) {
+            const sent = sentRef.current.get(from);
+            if (!sent) return;
+            const status = applyAssignmentReceipt(sent.frame, sent.status, frame);
+            if (status === sent.status) return;
+            if (status === 'confirmed') {
               try {
-                const current = await store.getSettings();
-                if (current?.role === 'crew-boss') {
-                  const receipts = (current.radioAssignmentReceipts ?? []).filter(
-                    item => item.blockId !== blockId || item.planterId !== receipt.planterId);
-                  await update({ radioAssignmentReceipts: [...receipts, receipt] });
-                }
+                const [device, current] = await Promise.all([store.getSettings(), store.getLatestVersion(blockId)]);
+                if (session.current !== radioSession || sentRef.current.get(from) !== sent ||
+                    device?.role !== 'crew-boss' || current?.version !== sent.frame.revision ||
+                    current.publishedAt !== sent.frame.publishedAt) return;
+                const receipt = { blockId, planterId: sent.planterId, version: frame.revision, publishedAt: sent.frame.publishedAt };
+                const receipts = (device.radioAssignmentReceipts ?? []).filter(
+                  item => item.blockId !== blockId || item.planterId !== sent.planterId);
+                await update({ radioAssignmentReceipts: [...receipts, receipt] });
               } catch {
-                setMessage('The planter confirmed. Cachelog could not save it to the roster. Retry to recover the confirmation.');
+                setMessage('A planter confirmed. Cachelog could not save it to the roster. Retry to recover the confirmation.');
                 return;
               }
             }
-            outgoingStatus.current = next;
-            setState(next);
-            setMessage(next === 'confirmed'
-              ? 'The paired planter confirmed this exact assignment revision.'
-              : 'Delivered to the paired phone. Waiting for the planter to confirm.');
+            if (session.current === radioSession && sentRef.current.get(from) === sent) recordSent({ ...sent, status });
           }
         },
         onError: failLink,
@@ -315,6 +338,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
       setRadioConnected(true);
+      setConnectedPeers(new Set(peers.map(item => item.node)));
       if (!isBoss && blockId && planterId && Platform.OS === 'ios') {
         setReconnectTarget({ localId: radioFields.localId, peerId: radioFields.peerId, peerKey: radioFields.peerKey, radio });
         setReconnectAttempt(0);
@@ -331,15 +355,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
         }
       }
       if (connectionAttempt.current !== attempt) return;
-      if (sentFrameRef.current) {
-        setState(outgoingStatus.current);
-        setMessage(outgoingStatus.current === 'confirmed'
-          ? 'The paired planter confirmed this exact assignment revision.'
-          : 'Radio reconnected. Retry the same assignment to recover its acknowledgment.');
-      } else {
-        setState('ready');
-        setMessage('Radio handshake complete.');
-      }
+      setState('ready');
+      setMessage(isBoss ? 'Boss radio connected.' : 'Radio handshake complete.');
     } catch (error) {
       failLink(error instanceof Error ? error : new Error(String(error)));
     } finally {
@@ -364,54 +381,40 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     return () => clearTimeout(timer);
   }, [reconnectTarget, reconnectAttempt, foreground, state, connectionBusy]);
 
-  const sendAssignment = async () => {
-    const frame = sendPreview.frame;
-    if (!frame || !session.current) return;
-    try {
-      if (sentFrameRef.current && digestFor(sentFrameRef.current) === digestFor(frame)) {
-        setMessage(outgoingStatus.current === 'confirmed'
-          ? 'The planter already confirmed this assignment.'
-          : 'Use Retry to resend this assignment without resetting its delivery status.');
-        return;
-      }
-      outgoingStatus.current = 'pending';
-      sentFrameRef.current = frame;
-      sentPlanterId.current = targetPlanterId;
-      setIncoming(null);
-      setState('pending');
-      setMessage('Assignment sent. Waiting for the paired phone to receive and confirm it.');
-      await session.current.send(frame, packetId());
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-      setState('error');
-    }
-  };
-
-  const retryAssignment = async () => {
-    const frame = sentFrameRef.current;
+  const sendAssignments = async (queue: readonly SentAssignment[]) => {
     const radioSession = session.current;
-    if (!blockId || !frame || !radioSession || outgoingStatus.current === 'confirmed') return;
+    if (!radioSession || !blockId || !queue.length || sendInFlight.current) return;
+    sendInFlight.current = true;
+    setSending(true);
     try {
-      const current = await store.getLatestVersion(blockId);
-      if (session.current !== radioSession || sentFrameRef.current !== frame) return;
-      if (!current || current.version !== frame.revision || current.publishedAt !== frame.publishedAt) {
-        sentFrameRef.current = null;
-        sentPlanterId.current = null;
-        outgoingStatus.current = 'pending';
-        setState('ready');
-        setMessage('The published plan changed. Review the current assignment before sending.');
-        return;
+      for (const item of queue) {
+        const current = await store.getLatestVersion(blockId);
+        if (session.current !== radioSession) break;
+        if (current?.version !== item.frame.revision || current.publishedAt !== item.frame.publishedAt) {
+          setMessage('The published plan changed. Review the current assignments before sending.');
+          return;
+        }
+        const previous = sentRef.current.get(item.node);
+        if (previous?.status === 'confirmed' && digestFor(previous.frame) === digestFor(item.frame)) continue;
+        const sameAssignment = previous?.planterId === item.planterId &&
+          digestFor(previous.frame) === digestFor(item.frame);
+        recordSent(sameAssignment && previous ? previous : item);
+        await radioSession.send(item.frame, packetId(), item.node);
       }
-      await radioSession.send(frame, packetId());
+      if (session.current === radioSession) setMessage('Updates sent. Check the roster for each planter’s reply.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      sendInFlight.current = false;
+      setSending(false);
     }
   };
 
   const acceptIncoming = async () => {
     const frame = incoming;
     const radioSession = session.current;
-    if (confirming || isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
+    const peer = parseRadioNodeId(reconnectTarget?.peerId ?? peerId);
+    if (peer === null || confirming || isBoss || !frame || !radioSession || !blockId || !planterId || !latest ||
         !canAcceptAssignmentFrame(frame, latest, planterId)) return;
     setConfirming(true);
     let savedOnPhone = false;
@@ -433,7 +436,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       });
       savedOnPhone = true;
       setIncoming(null);
-      await radioSession.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId());
+      await radioSession.send({ kind: 'confirmed', scope: frame.scope, revision: frame.revision, digest }, packetId(), peer);
       setState('confirmed');
       setMessage('Assignment saved to Today and Map. Confirmation sent to the paired radio.');
     } catch {
@@ -446,23 +449,59 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     }
   };
 
-  const selectedPlanter = latest?.content.planters.find((planter) => planter.id === targetPlanterId);
   const radioReaders = latest ? radioReadersFor(latest, settings?.radioAssignmentReceipts ?? []) : new Set<string>();
-  const sendPreview = ((): { frame?: MeshAssignment; reason?: string } => {
-    if (!isBoss || !selectedPlanter || !latest) return {};
-    if (radioReaders.has(selectedPlanter.id)) {
-      return { reason: `${selectedPlanter.name} already confirmed this assignment by radio.` };
+  const baselineReaders = baseline ? readersFor(baseline, log) : new Set<string>();
+  const roster = planters.map(planter => {
+    const pin = pinnedRoster.find(item => item.planterId === planter.id);
+    const sent = pin ? sentAssignments.get(pin.node) : undefined;
+    const current = sent?.planterId === planter.id && sent.frame.revision === latest?.version && sent.frame.publishedAt === latest?.publishedAt
+      ? sent : undefined;
+    let reason: string | undefined;
+    let ready: SentAssignment | undefined;
+    const confirmed = radioReaders.has(planter.id) || current?.status === 'confirmed';
+    const assignment = latest?.content.assignments.find(item => item.planterId === planter.id);
+    const original = baseline?.content.assignments.find(item => item.planterId === planter.id);
+    const unchanged = !!baseline && assignment?.pieceId === original?.pieceId && assignment?.cacheId === original?.cacheId;
+    if (!confirmed && !current && isBoss && latest) {
+      if (unchanged) reason = 'No assignment change';
+      else if (!pin) reason = 'Save the verified radio for this planter.';
+      else if (radioConnected && !connectedPeers.has(pin.node)) reason = 'Reconnect the boss radio to load this pairing.';
+      else if (!baseline) reason = 'Publish a revision of the shared plan first.';
+      else if (!baselineReaders.has(planter.id)) reason = `Import their confirmation of plan v${baseline.version} first.`;
+      else {
+        try {
+          ready = { planterId: planter.id, node: pin.node, frame: assignmentFrameFor(latest, baseline, planter.id), status: 'pending' };
+        } catch (error) {
+          reason = error instanceof Error ? error.message : 'Share the full plan file for this revision.';
+        }
+      }
     }
-    if (!baseline) return { reason: 'Publish a revision of the shared plan before sending an update.' };
-    if (!readersFor(baseline, log).has(selectedPlanter.id)) {
-      return { reason: `Import ${selectedPlanter.name}’s confirmation of plan v${baseline.version} first.` };
-    }
+    return { planter, pin, current, confirmed, ready, reason, assignment };
+  });
+  const readyAssignments = roster.flatMap(row => row.ready ? [row.ready] : []);
+
+  const changeBinding = async (remove = false) => {
+    if (!isBoss || !blockId || !targetPlanterId || bindingBusy || radioConnected || connectionBusy) return;
+    setBindingBusy(true);
     try {
-      return { frame: assignmentFrameFor(latest, baseline, selectedPlanter.id) };
+      const device = await store.getSettings();
+      if (device?.role !== 'crew-boss') return;
+      const bindings = device.crewRadioPeers ?? [];
+      const crewRadioPeers = remove
+        ? bindings.filter(item => item.blockId !== blockId || item.planterId !== targetPlanterId)
+        : bindCrewRadio(bindings, {
+            blockId, planterId: targetPlanterId, peerId: binding.node, peerPublicKey: binding.key,
+          }, localId);
+      await update({ crewRadioPeers });
+      setBindingDraft(undefined);
+      setMessage(remove ? 'Planter radio removed.' : 'Planter radio saved.');
     } catch (error) {
-      return { reason: error instanceof Error ? error.message : 'Share the full plan file for this revision.' };
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBindingBusy(false);
     }
-  })();
+  };
+
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
@@ -488,9 +527,10 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,
-    disconnectRadio, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    disconnectRadio, scan, stopScan, startLink, sendAssignments, acceptIncoming,
     reconnecting, connectionBusy,
-    selectedPlanter, radioReaders, sendPreview, incomingPiece, incomingCache,
+    roster, readyAssignments, sending, binding, setBindingDraft, changeBinding, bindingBusy,
+    incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio,
     setPairFields: (fields: typeof pairFields) => setPairDraft({ ...fields, scope: pairScope }),
   };

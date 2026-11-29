@@ -12,13 +12,17 @@ export interface MeshGatt {
   subscribe(characteristic: string, wake: () => void): Promise<() => void>;
 }
 
+export interface RadioPeer {
+  node: number;
+  key: Uint8Array;
+}
+
 interface Options {
   local: number;
-  peer: number;
-  peerKey: Uint8Array;
+  peers: readonly RadioPeer[];
   configId: number;
   onBattery?(level: number): void;
-  onFrame(frame: Frame): Promise<void> | void;
+  onFrame(frame: Frame, from: number): Promise<void> | void;
   onError(error: Error): void;
 }
 
@@ -26,7 +30,11 @@ function uint32(n: number) {
   return Number.isInteger(n) && n > 0 && n <= 0xffffffff;
 }
 
-/** One connected peripheral, one pinned peer. Create a fresh session after disconnect. */
+function isNodeNumber(n: number) {
+  return uint32(n) && n !== 0xffffffff;
+}
+
+/** One connected peripheral with an explicit list of pinned peers. */
 export class MeshSession {
   private state: 'fresh' | 'starting' | 'ready' | 'stopped' = 'fresh';
   private unsubscribe?: () => void;
@@ -36,14 +44,18 @@ export class MeshSession {
   private draining = false;
   private localSeen = false;
   private configSeen = false;
-  private readonly options: Options;
+  private readonly pinnedKeys = new Map<number, Uint8Array>();
 
-  constructor(private readonly gatt: MeshGatt, options: Options) {
-    if (![options.local, options.peer, options.configId].every(uint32) ||
-        options.peer === options.local || options.local === 0xffffffff ||
-        options.peer === 0xffffffff || options.peerKey.length !== 32)
-      throw new Error('Invalid pinned radio pairing');
-    this.options = { ...options, peerKey: options.peerKey.slice() };
+  constructor(private readonly gatt: MeshGatt, private readonly options: Options) {
+    if (!uint32(options.configId) || !isNodeNumber(options.local) || !options.peers.length) {
+      throw new Error('Invalid radio pairing');
+    }
+    for (const { node, key } of options.peers) {
+      if (!isNodeNumber(node) || node === options.local || key.length !== 32 || this.pinnedKeys.has(node)) {
+        throw new Error('Invalid pinned radio pairing');
+      }
+      this.pinnedKeys.set(node, key.slice());
+    }
   }
 
   private active() {
@@ -120,12 +132,13 @@ export class MeshSession {
         if (level !== undefined) this.options.onBattery(level);
         return;
       }
-      if (packet.from !== this.options.peer || packet.to !== this.options.local ||
+      const peerKey = this.pinnedKeys.get(packet.from);
+      if (!peerKey || packet.to !== this.options.local ||
           !packet.pkiEncrypted || packet.publicKey.length !== 32 ||
-          !packet.publicKey.every((byte, i) => byte === this.options.peerKey[i]) ||
+          !packet.publicKey.every((byte, i) => byte === peerKey[i]) ||
           packet.payloadVariant.case !== 'decoded' || packet.payloadVariant.value.portnum !== 256) return;
       const frame = decodeFrame(packet.payloadVariant.value.payload);
-      if (frame) await this.options.onFrame(frame);
+      if (frame) await this.options.onFrame(frame, packet.from);
     }
     if (this.state === 'starting' && this.configSeen && this.localSeen) {
       this.state = 'ready';
@@ -133,10 +146,12 @@ export class MeshSession {
     }
   }
 
-  async send(frame: Frame, packetId: number) {
+  async send(frame: Frame, packetId: number, to: number) {
     if (this.state !== 'ready') throw new Error('Radio handshake incomplete');
     if (!uint32(packetId)) throw new Error('Invalid packet ID');
-    const data = directPacket(this.options.peer, this.options.peerKey, packetId, encodeFrame(frame));
+    const peerKey = this.pinnedKeys.get(to);
+    if (!peerKey) throw new Error('Recipient radio is not pinned');
+    const data = directPacket(to, peerKey, packetId, encodeFrame(frame));
     try {
       await this.io(() => this.gatt.write(TO_RADIO, data));
       if (!this.active()) throw new Error('Radio disconnected during write');

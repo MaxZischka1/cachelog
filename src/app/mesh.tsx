@@ -26,9 +26,10 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,
-    disconnectRadio, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    disconnectRadio, scan, stopScan, startLink, sendAssignments, acceptIncoming,
     reconnecting, connectionBusy,
-    selectedPlanter, radioReaders, sendPreview, incomingPiece, incomingCache,
+    roster, readyAssignments, sending, binding, setBindingDraft, changeBinding, bindingBusy,
+    incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio, setPairFields,
   } = radio;
   useEffect(() => stopScan, [stopScan]);
@@ -66,36 +67,94 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
         {chosenRadio ? <InfoRow label="Selected radio" value={chosenRadio.name} /> : null}
         <Text style={styles.label}>This radio’s node ID (hex)</Text>
         <TextInput accessibilityLabel="This radio node ID" value={localId} onChangeText={(value) => setPairFields({ localId: value, peerId, peerKey })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 1234abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
-        <Text style={styles.label}>Peer node ID (hex)</Text>
-        <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={(value) => setPairFields({ localId, peerId: value, peerKey })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
-        <Text style={styles.label}>Peer public key (hex or base64)</Text>
-        <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={(value) => setPairFields({ localId, peerId, peerKey: value })} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
+        {!isBoss ? (
+          <>
+            <Text style={styles.label}>Peer node ID (hex)</Text>
+            <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={(value) => setPairFields({ localId, peerId: value, peerKey })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
+            <Text style={styles.label}>Peer public key (hex or base64)</Text>
+            <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={(value) => setPairFields({ localId, peerId, peerKey: value })} autoCapitalize="none" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
+          </>
+        ) : null}
         {pairMatches && state !== 'connecting' ? (
           <Button title="Forget saved radio settings" variant="ghost" onPress={() => { void forgetRadio(); }} />
         ) : null}
-        <Button title={state === 'connecting' ? 'Connecting…' : !selected && rememberedRadio ? 'Reconnect saved radio' : 'Connect radio'} size="big" busy={connectionBusy} onPress={() => { void startLink(); }} />
+        <Button title={state === 'connecting' ? 'Connecting…' : !selected && rememberedRadio ? 'Reconnect saved radio' : 'Connect radio'} size="big" disabled={bindingBusy} busy={connectionBusy} onPress={() => { void startLink(); }} />
       </Card> : null}
 
       {isBoss ? (
-        <Card title="Send an assignment">
-          {latest?.content.planters.map((planter) => {
-            const assignment = latest.content.assignments.find((item) => item.planterId === planter.id);
-            const piece = latest.content.pieces.find((item) => item.id === assignment?.pieceId);
-            const cache = latest.content.caches.find((item) => item.id === assignment?.cacheId);
+        <Card title={radioConnected ? 'Crew assignments' : 'Pair planter radios'}>
+          {radioConnected ? (
+            <Button
+              title={readyAssignments.length === 1 ? 'Send 1 update' : `Send ${readyAssignments.length} updates`}
+              size="big"
+              busy={sending}
+              disabled={!readyAssignments.length}
+              onPress={() => { void sendAssignments(readyAssignments); }}
+            />
+          ) : <Muted>Select a planter and save the node ID and public key from their radio.</Muted>}
+          {roster.map(({ planter, pin, current, confirmed, ready, reason, assignment }) => {
+            const piece = latest?.content.pieces.find((item) => item.id === assignment?.pieceId);
+            const cache = latest?.content.caches.find((item) => item.id === assignment?.cacheId);
+            const selected = targetPlanterId === planter.id;
+            const status = confirmed ? 'Confirmed by planter'
+              : current?.status === 'delivered' ? 'Delivered · awaiting confirmation'
+              : current ? 'Awaiting delivery'
+              : ready ? 'Ready to send'
+              : reason ?? 'Radio saved';
             return (
-              <Pressable key={planter.id} accessibilityRole="button" accessibilityState={{ selected: targetPlanterId === planter.id }} onPress={() => setSelectedPlanterId(planter.id)} style={[styles.radio, targetPlanterId === planter.id && styles.radioSelected]}>
-                <Text style={styles.radioName}>{planter.name}</Text>
-                {radioReaders.has(planter.id) ? <Text style={styles.radioId}>Radio assignment confirmed</Text> : null}
-                <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Not assigned'}</Text>
-              </Pressable>
+              <React.Fragment key={planter.id}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  disabled={bindingBusy || connectionBusy}
+                  onPress={() => setSelectedPlanterId(planter.id)}
+                  style={[styles.radio, selected && styles.radioSelected]}
+                >
+                  <Text style={styles.radioName}>{planter.name}</Text>
+                  <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Unassigned'}</Text>
+                  <Text style={styles.radioId}>{radioConnected || confirmed ? status : pin ? 'Radio saved' : 'Radio needed'}</Text>
+                </Pressable>
+                {selected && radioConnected && !confirmed && (current || ready) ? (
+                  <Button
+                    title={current ? `Retry update to ${planter.name}` : `Send update to ${planter.name}`}
+                    variant="secondary"
+                    disabled={sending}
+                    onPress={() => { const item = current ?? ready; if (item) void sendAssignments([item]); }}
+                  />
+                ) : null}
+                {selected && !radioConnected ? (
+                  <>
+                    <Text style={styles.label}>{planter.name}’s node ID (hex)</Text>
+                    <TextInput
+                      accessibilityLabel={`${planter.name}’s node ID`}
+                      editable={!bindingBusy && !connectionBusy}
+                      value={binding.node}
+                      onChangeText={node => setBindingDraft({ ...binding, node })}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      style={styles.input}
+                    />
+                    <Text style={styles.label}>{planter.name}’s public key</Text>
+                    <TextInput
+                      accessibilityLabel={`${planter.name}’s public key`}
+                      editable={!bindingBusy && !connectionBusy}
+                      value={binding.key}
+                      onChangeText={key => setBindingDraft({ ...binding, key })}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={styles.input}
+                    />
+                    <Button title={`Save ${planter.name}’s radio`} variant="secondary" busy={bindingBusy} disabled={connectionBusy} onPress={() => { void changeBinding(); }} />
+                    {pin ? (
+                      <Button title={`Remove ${planter.name}’s radio`} variant="ghost" disabled={bindingBusy || connectionBusy}
+                        onPress={() => { void changeBinding(true); }} />
+                    ) : null}
+                  </>
+                ) : null}
+              </React.Fragment>
             );
           })}
-          {sendPreview.reason ? <Muted>{sendPreview.reason}</Muted> : null}
-          <Button title={selectedPlanter ? `Send update to ${selectedPlanter.name}` : 'Send assignment update'} size="big" disabled={!sendPreview.frame || (state !== 'ready' && state !== 'delivered' && state !== 'confirmed')} onPress={() => { void sendAssignment(); }} />
-          {state === 'pending' || state === 'delivered' ? (
-            <Button title="Retry the same assignment" onPress={() => { void retryAssignment(); }} />
-          ) : null}
-          <Muted>If a boundary, cache location, or hazard changed, share the full plan file.</Muted>
+          {radioConnected ? <Muted>Share the full plan file for changes to boundaries, cache locations, or hazards.</Muted> : null}
         </Card>
       ) : (
         <Card title={canReviewIncoming ? 'New assignment' : radioConnected ? 'Listening for assignments' : 'Receive an assignment'}>
@@ -113,7 +172,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
             : 'Connect your crew radio to receive changes from your crew boss.'}</Muted>}
         </Card>
       )}
-      {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
+      {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'confirmed' ? 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
       {radioConnected ? (
         <Button title="Disconnect radio" variant="secondary" onPress={() => { void disconnectRadio(); }} />
       ) : null}

@@ -3,7 +3,7 @@ import { FROM_NUM, FROM_RADIO, MeshSession, TO_RADIO, type MeshGatt } from './se
 
 jest.mock('./protobuf', () => ({
   configRequest: (id: number) => new Uint8Array([0xaa, id]),
-  directPacket: (_to: number, _key: Uint8Array, id: number) => new Uint8Array([0xbb, id & 0xff]),
+  directPacket: (to: number, key: Uint8Array, id: number) => new Uint8Array([0xbb, id & 0xff, to, key[0]]),
   readRadioBattery: (port: number, payload: Uint8Array) => port === 67 ? payload[0] : undefined,
   readRadio: (bytes: Uint8Array) => {
     if (bytes[0] === 1) return { case: 'myInfo', value: { myNodeNum: bytes[1] } };
@@ -70,7 +70,7 @@ describe('MeshSession GATT handshake and serialized queue', () => {
     const gatt = new FakeGatt();
     const errors: Error[] = [];
     const session = new MeshSession(gatt, {
-      local: 1, peer: 2, peerKey: new Uint8Array(32).fill(9), configId: 7,
+      local: 1, peers: [{ node: 2, key: new Uint8Array(32).fill(9) }], configId: 7,
       onFrame: () => undefined,
       onError: error => errors.push(error),
     });
@@ -81,12 +81,12 @@ describe('MeshSession GATT handshake and serialized queue', () => {
     expect([...gatt.writes[0].data]).toEqual([0xaa, 7]);
 
     await Promise.all([
-      session.send({ kind: 'received', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' }, 10),
-      session.send({ kind: 'confirmed', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' }, 11),
+      session.send({ kind: 'received', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' }, 10, 2),
+      session.send({ kind: 'confirmed', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' }, 11, 2),
     ]);
     expect(gatt.writes).toHaveLength(3);
     expect(gatt.writes.map(write => write.characteristic)).toEqual([TO_RADIO, TO_RADIO, TO_RADIO]);
-    expect(gatt.writes.slice(1).map(({ data }) => [...data])).toEqual([[0xbb, 10], [0xbb, 11]]);
+    expect(gatt.writes.slice(1).map(({ data }) => [...data])).toEqual([[0xbb, 10, 2, 9], [0xbb, 11, 2, 9]]);
     expect(errors).toEqual([]);
     expect(gatt.maxInFlight).toBe(1);
     session.stop();
@@ -96,7 +96,7 @@ describe('MeshSession GATT handshake and serialized queue', () => {
     const gatt = new FakeGatt(3);
     const errors: Error[] = [];
     const session = new MeshSession(gatt, {
-      local: 1, peer: 2, peerKey: new Uint8Array(32), configId: 7,
+      local: 1, peers: [{ node: 2, key: new Uint8Array(32) }], configId: 7,
       onFrame: () => undefined,
       onError: error => errors.push(error),
     });
@@ -113,7 +113,7 @@ it('accepts battery readings from the local radio and assignments from the pinne
   let accept: ((frame: Frame) => void) | undefined;
   const accepted = new Promise<Frame>(resolve => { accept = resolve; });
   const session = new MeshSession(gatt, {
-    local: 1, peer: 2, peerKey: new Uint8Array(32).fill(9), configId: 7,
+    local: 1, peers: [{ node: 2, key: new Uint8Array(32).fill(9) }], configId: 7,
     onBattery: level => batteryLevels.push(level),
     onFrame: frame => { received.push(frame); accept?.(frame); },
     onError: error => errors.push(error),
@@ -136,6 +136,38 @@ it('accepts battery readings from the local radio and assignments from the pinne
     expect(received).toEqual([assignment]);
     expect(batteryLevels).toEqual([0, 101]);
     expect(errors).toEqual([]);
+  } finally {
+    session.stop();
+  }
+});
+
+it('routes one connected radio to multiple pinned peers and rejects mismatched sender keys', async () => {
+  const gatt = new FakeGatt();
+  const senders: number[] = [];
+  let resolveLast: (() => void) | undefined;
+  const receivedLast = new Promise<void>(resolve => { resolveLast = resolve; });
+  const session = new MeshSession(gatt, {
+    local: 1, configId: 7,
+    peers: [{ node: 2, key: new Uint8Array(32).fill(9) }, { node: 3, key: new Uint8Array(32).fill(8) }],
+    onFrame: (_frame, from) => {
+      senders.push(from);
+      if (from === 3) resolveLast?.();
+    },
+    onError: error => { throw error; },
+  });
+  const receipt: Frame = { kind: 'received', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' };
+  const packet = (from: number, key: number) =>
+    Uint8Array.from([3, from, 1, 1, key, 1, ...encodeFrame(receipt)]);
+
+  await session.start();
+  try {
+    await expect(session.send(receipt, 12, 4)).rejects.toThrow('Recipient radio is not pinned');
+    await session.send(receipt, 13, 2);
+    await session.send(receipt, 14, 3);
+    expect(gatt.writes.slice(1).map(({ data }) => [...data])).toEqual([[0xbb, 13, 2, 9], [0xbb, 14, 3, 8]]);
+    gatt.receive(packet(2, 8), packet(4, 8), packet(2, 9), packet(3, 8));
+    await receivedLast;
+    expect(senders).toEqual([2, 3]);
   } finally {
     session.stop();
   }

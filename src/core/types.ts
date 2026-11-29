@@ -315,6 +315,13 @@ export interface PlanterRadioPair {
   radioName?: string;
 }
 
+export interface CrewRadioPeer {
+  blockId: ID;
+  planterId: ID;
+  peerId: string;
+  peerPublicKey: string;
+}
+
 export interface RadioAssignmentReceipt {
   blockId: ID;
   planterId: ID;
@@ -331,5 +338,6 @@ export interface DeviceSettings {
   activeBlockId?: ID;
   confirmedRadioAssignment?: ConfirmedRadioAssignment;
   planterRadioPair?: PlanterRadioPair;
+  crewRadioPeers?: CrewRadioPeer[];
   radioAssignmentReceipts?: RadioAssignmentReceipt[];
 }
