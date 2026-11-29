@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import type { ColorValue } from 'react-native';
+import { usePlanterRadio } from '../../../ui/crewRadio';
 import { colors } from '../../../ui/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -13,6 +14,7 @@ const icon = (on: IconName, off: IconName) =>
 
 /** The planter's three places: log trees, see the block, read the boss's plan. */
 export default function PlanterTabs() {
+  const radio = usePlanterRadio();
   return (
     <Tabs
       screenOptions={{
@@ -24,7 +26,12 @@ export default function PlanterTabs() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Bag-up', tabBarIcon: icon('add-circle', 'add-circle-outline') }} />
+      <Tabs.Screen name="index" options={{
+        title: 'Bag-up',
+        tabBarIcon: icon('add-circle', 'add-circle-outline'),
+        tabBarBadge: radio?.canReviewIncoming ? '!' : undefined,
+        tabBarAccessibilityLabel: radio?.canReviewIncoming ? 'Bag-up, new assignment to review' : 'Bag-up',
+      }} />
       <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: icon('map', 'map-outline') }} />
       <Tabs.Screen name="plan" options={{ title: 'Plan', tabBarIcon: icon('document-text', 'document-text-outline') }} />
     </Tabs>

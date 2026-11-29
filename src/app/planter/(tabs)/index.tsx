@@ -8,6 +8,7 @@ import { formatCents, formatCount } from '../../../core/tally';
 import type { BagUpEntry, ID, LogEntry } from '../../../core/types';
 import { choose, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
+import { usePlanterRadio } from '../../../ui/crewRadio';
 import { fmtDay, fmtTime, speciesFromBlock } from '../../../ui/format';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { useLogWriter } from '../../../ui/hooks/useLogWriter';
@@ -30,6 +31,7 @@ const UNDO_MS = 6000;
  */
 export default function Today() {
   const d = usePlanterData();
+  const radio = usePlanterRadio();
   const day = today();
   const my = useMyDay(d.planter?.id);
   const { add, voidIt } = useLogWriter(d.blockId, day);
@@ -143,10 +145,11 @@ export default function Today() {
           <Button title="Review plan" variant="ghost" size="small" onPress={() => router.navigate('/planter/plan')} />
         </View>
         <Button
-          title="Crew radio"
-          subtitle={d.settings?.planterRadioPair?.blockId === d.blockId &&
-            d.settings?.planterRadioPair?.planterId === d.planter.id ? 'Reconnect or check for an assignment' : 'Connect to receive assignment changes'}
-          variant="secondary"
+          title={radio?.canReviewIncoming ? 'Review new assignment' : 'Crew radio'}
+          subtitle={radio?.canReviewIncoming
+            ? [radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')
+            : radio?.radioConnected ? 'Listening for changes' : 'Connect to receive assignment changes'}
+          variant={radio?.canReviewIncoming ? 'primary' : 'secondary'}
           onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
         />
         <View style={styles.hero}>
