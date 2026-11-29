@@ -26,7 +26,8 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,
-    closeLink, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    disconnectRadio, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    reconnecting, connectionBusy,
     selectedPlanter, radioReaders, sendPreview, incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio, setPairFields,
   } = radio;
@@ -47,9 +48,16 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
         {!radioConnected ? <Muted>Connect a radio to {isBoss ? 'send assignment changes' : 'receive assignment changes'} without cell service.</Muted> : null}
       </Card>
 
-      {!radioConnected ? <Card title="Connect a radio">
+      {reconnecting ? (
+        <Card title="Reconnecting to your radio">
+          <Muted>Keep the radio on and close to your iPhone.</Muted>
+          <Button title="Cancel reconnect" variant="secondary" onPress={() => { void disconnectRadio(); }} />
+        </Card>
+      ) : null}
+
+      {!radioConnected && !reconnecting ? <Card title="Connect a radio">
         <Muted>Verify the node IDs and peer public key from the radios themselves before connecting. This app does not discover or trust keys automatically.</Muted>
-        <Button title={state === 'scanning' ? 'Stop scanning' : 'Find nearby Meshtastic radios'} variant="secondary" onPress={() => { if (state === 'scanning') stopScan(); else void scan(); }} />
+        <Button title={state === 'scanning' ? 'Stop scanning' : 'Find nearby Meshtastic radios'} variant="secondary" disabled={connectionBusy} onPress={() => { if (state === 'scanning') stopScan(); else void scan(); }} />
         {devices.map((radio) => (
           <Pressable key={radio.id} accessibilityRole="button" accessibilityState={{ selected: selected?.id === radio.id }} onPress={() => setSelected(radio)} style={[styles.radio, selected?.id === radio.id && styles.radioSelected]}>
             <Text style={styles.radioName}>{radio.name}</Text><Text style={styles.radioId}>{radio.id}</Text>
@@ -65,7 +73,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
         {pairMatches && state !== 'connecting' ? (
           <Button title="Forget saved radio settings" variant="ghost" onPress={() => { void forgetRadio(); }} />
         ) : null}
-        <Button title={state === 'connecting' ? 'Connecting…' : !selected && rememberedRadio ? 'Reconnect saved radio' : 'Connect radio'} size="big" busy={state === 'connecting'} onPress={() => { void startLink(); }} />
+        <Button title={state === 'connecting' ? 'Connecting…' : !selected && rememberedRadio ? 'Reconnect saved radio' : 'Connect radio'} size="big" busy={connectionBusy} onPress={() => { void startLink(); }} />
       </Card> : null}
 
       {isBoss ? (
@@ -107,7 +115,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
       )}
       {message ? <Card tone={state === 'error' ? 'warning' : undefined} title={state === 'pending' ? 'Pending' : state === 'delivered' ? 'Delivered · awaiting confirmation' : state === 'confirmed' ? isBoss ? 'Confirmed by paired phone' : 'Confirmation sent' : 'Radio status'}><Body>{message}</Body></Card> : null}
       {radioConnected ? (
-        <Button title="Disconnect radio" variant="secondary" onPress={() => { void closeLink(); }} />
+        <Button title="Disconnect radio" variant="secondary" onPress={() => { void disconnectRadio(); }} />
       ) : null}
       <Muted>Radio assignments use the map already on this phone. Import the full plan for new boundaries, cache locations, or hazards.</Muted>
     </Screen>

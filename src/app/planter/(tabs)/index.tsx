@@ -148,7 +148,7 @@ export default function Today() {
           title={radio?.canReviewIncoming ? 'Review new assignment' : 'Crew radio'}
           subtitle={radio?.canReviewIncoming
             ? [radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')
-            : radio?.radioConnected ? 'Listening for changes' : 'Connect to receive assignment changes'}
+            : radio?.radioConnected ? 'Listening for changes' : radio?.reconnecting ? 'Reconnecting to radio' : 'Connect to receive assignment changes'}
           variant={radio?.canReviewIncoming ? 'primary' : 'secondary'}
           onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
         />

@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { assignmentFor } from '../core/plan/content';
 import { radioReadersFor, readersFor } from '../core/tally/receipts';
 import type { PlanVersion } from '../core/types';
@@ -10,6 +10,24 @@ import { MeshSession } from '../mesh/session';
 import { activeRadioAssignment, applyAssignmentReceipt, assignmentFrameFor, canAcceptAssignmentFrame, type DeliveryStatus } from './meshAssignment';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from './meshBle';
 import { useBlock, useLatestVersion, useLog, useSettings, useStore, useVersions } from './store';
+
+const RECONNECT_DELAYS_MS = [1000, 3000, 8000] as const;
+
+function subscribeToAppState(change: () => void) {
+  if (Platform.OS !== 'ios') return () => {};
+  const subscription = AppState.addEventListener('change', change);
+  return () => subscription.remove();
+}
+
+const appIsActive = () => Platform.OS === 'ios' && AppState.currentState === 'active';
+const serverIsActive = () => false;
+
+interface VerifiedRadio {
+  radio: ScannedRadio;
+  localId: string;
+  peerId: string;
+  peerKey: string;
+}
 
 type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'pending' | 'delivered' | 'confirmed' | 'error';
 
@@ -71,6 +89,10 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const [batteryLevel, setBatteryLevel] = useState<number>();
   const [state, setState] = useState<LinkState>('idle');
   const [message, setMessage] = useState('');
+  const foreground = useSyncExternalStore(subscribeToAppState, appIsActive, serverIsActive);
+  const [connectionBusy, setConnectionBusy] = useState(false);
+  const [reconnectTarget, setReconnectTarget] = useState<VerifiedRadio | null>(null);
+  const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
   const [incoming, setIncoming] = useState<MeshAssignment | null>(null);
   if (activeScope !== pairScope) {
@@ -85,6 +107,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setMessage('');
     setConfirming(false);
     setIncoming(null);
+    setReconnectTarget(null);
+    setReconnectAttempt(0);
   }
   const scanAttempt = useRef(0);
   const scanStop = useRef<(() => void) | undefined>(undefined);
@@ -96,6 +120,9 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const outgoingStatus = useRef<DeliveryStatus>('pending');
   const assignmentContext = useRef<string | null>(null);
   const connectionAttempt = useRef(0);
+  const connectionOpening = useRef(false);
+
+  const closingLink = useRef<Promise<void> | undefined>(undefined);
 
   const targetPlanterId = selectedPlanterId || latest?.content.planters[0]?.id || '';
 
@@ -115,8 +142,15 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setRadioConnected(false);
     setBatteryLevel(undefined);
     setState(error ? 'error' : 'idle');
-    if (error) setMessage(error.message);
-    await old?.close();
+    setMessage(error?.message ?? '');
+    if (old) closingLink.current = old.close();
+    await closingLink.current;
+  };
+
+  const disconnectRadio = async () => {
+    setReconnectTarget(null);
+    setReconnectAttempt(0);
+    await closeLink();
   };
 
   useEffect(() => () => {
@@ -130,10 +164,13 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     sentFrameRef.current = null;
     sentPlanterId.current = null;
     lastAnnouncedAssignment.current = null;
-    void old?.close();
+    if (old) closingLink.current = old.close();
   }, [pairScope, cancelDiscovery]);
 
   const scan = async () => {
+    if (connectionOpening.current) return;
+    setReconnectTarget(null);
+    setReconnectAttempt(0);
     cancelDiscovery();
     const attempt = scanAttempt.current;
     setDevices([]);
@@ -167,12 +204,18 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setState(current => current === 'scanning' ? 'idle' : current);
   }, [cancelDiscovery]);
 
-  const startLink = async () => {
-    if (state === 'connecting' || session.current) return;
-    const local = nodeNumber(localId);
-    const peer = nodeNumber(peerId);
-    const key = parseRadioPublicKey(peerKey);
-    if (!chosenRadio || local === null || peer === null || !key || local === peer) {
+  const startLink = async (retryTarget?: VerifiedRadio) => {
+    if (connectionOpening.current || session.current) return;
+    const radio = retryTarget?.radio ?? chosenRadio;
+    const radioFields = retryTarget ?? { localId, peerId, peerKey };
+    if (!retryTarget) {
+      setReconnectTarget(null);
+      setReconnectAttempt(0);
+    }
+    const local = nodeNumber(radioFields.localId);
+    const peer = nodeNumber(radioFields.peerId);
+    const key = parseRadioPublicKey(radioFields.peerKey);
+    if (!radio || local === null || peer === null || !key || local === peer) {
       setMessage('Choose a radio, enter two different node IDs in hex, and enter the peer’s verified public key in hex or base64.');
       setState('error');
       return;
@@ -186,6 +229,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       setIncoming(null);
     }
     const attempt = ++connectionAttempt.current;
+    connectionOpening.current = true;
+    setConnectionBusy(true);
     const failLink = (error: Error) => {
       if (connectionAttempt.current === attempt) void closeLink(error);
     };
@@ -193,9 +238,10 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       cancelDiscovery();
       setState('connecting');
       setMessage('');
+      await closingLink.current;
       if (!(await requestBlePermissions())) throw new Error('Bluetooth permission is required to connect.');
       if (connectionAttempt.current !== attempt) return;
-      const link = await connectRadio(chosenRadio.id, failLink);
+      const link = await connectRadio(radio.id, failLink);
       if (connectionAttempt.current !== attempt) {
         await link.close();
         return;
@@ -269,10 +315,14 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
       setRadioConnected(true);
-      if (!isBoss && blockId && planterId &&
-          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== chosenRadio.id)) {
+      if (!isBoss && blockId && planterId && Platform.OS === 'ios') {
+        setReconnectTarget({ localId: radioFields.localId, peerId: radioFields.peerId, peerKey: radioFields.peerKey, radio });
+        setReconnectAttempt(0);
+      }
+      if (!retryTarget && !isBoss && blockId && planterId &&
+          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== radio.id)) {
         try {
-          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey, radioId: chosenRadio.id, radioName: chosenRadio.name } });
+          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey, radioId: radio.id, radioName: radio.name } });
         } catch {
           if (connectionAttempt.current !== attempt) return;
           setMessage('Connected, but Cachelog could not remember the radio settings.');
@@ -292,8 +342,27 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       }
     } catch (error) {
       failLink(error instanceof Error ? error : new Error(String(error)));
+    } finally {
+      connectionOpening.current = false;
+      setConnectionBusy(false);
     }
   };
+
+  const retryLink = useEffectEvent((target: VerifiedRadio) => {
+    if (target !== reconnectTarget || state !== 'error' || !appIsActive() || connectionOpening.current || session.current) return;
+    setReconnectAttempt(current => current + 1);
+    void startLink(target);
+  });
+
+  const reconnecting = !!reconnectTarget && !radioConnected &&
+    (state === 'connecting' || (state === 'error' && reconnectAttempt < RECONNECT_DELAYS_MS.length));
+
+  useEffect(() => {
+    const delay = RECONNECT_DELAYS_MS[reconnectAttempt];
+    if (!reconnectTarget || !foreground || state !== 'error' || connectionBusy || delay === undefined) return;
+    const timer = setTimeout(() => retryLink(reconnectTarget), delay);
+    return () => clearTimeout(timer);
+  }, [reconnectTarget, reconnectAttempt, foreground, state, connectionBusy]);
 
   const sendAssignment = async () => {
     const frame = sendPreview.frame;
@@ -419,7 +488,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,
-    closeLink, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    disconnectRadio, scan, stopScan, startLink, sendAssignment, retryAssignment, acceptIncoming,
+    reconnecting, connectionBusy,
     selectedPlanter, radioReaders, sendPreview, incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio,
     setPairFields: (fields: typeof pairFields) => setPairDraft({ ...fields, scope: pairScope }),
