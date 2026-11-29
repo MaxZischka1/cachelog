@@ -76,6 +76,8 @@ export default function MeshScreen() {
   const rememberedRadio = pairMatches && savedPair?.radioId
     ? { id: savedPair.radioId, name: savedPair.radioName || 'Saved crew radio' } : null;
   const chosenRadio = selected ?? rememberedRadio;
+  const [radioConnected, setRadioConnected] = useState(false);
+  const [batteryLevel, setBatteryLevel] = useState<number>();
   const [state, setState] = useState<LinkState>('idle');
   const [message, setMessage] = useState('');
   const [confirming, setConfirming] = useState(false);
@@ -101,6 +103,8 @@ export default function MeshScreen() {
     session.current = undefined;
     const old = connection.current;
     connection.current = undefined;
+    setRadioConnected(false);
+    setBatteryLevel(undefined);
     setState(error ? 'error' : 'idle');
     if (error) setMessage(error.message);
     await old?.close();
@@ -176,6 +180,9 @@ export default function MeshScreen() {
         peer,
         peerKey: key,
         configId: packetId(),
+        onBattery: (level) => {
+          if (connectionAttempt.current === attempt) setBatteryLevel(level);
+        },
         onFrame: async (frame) => {
           if (frame.kind === 'plan') {
             if (isBoss) return;
@@ -232,6 +239,7 @@ export default function MeshScreen() {
       session.current = radioSession;
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
+      setRadioConnected(true);
       if (!isBoss && blockId && planterId &&
           (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== chosenRadio.id)) {
         try {
@@ -358,7 +366,6 @@ export default function MeshScreen() {
       return { reason: error instanceof Error ? error.message : 'Share the full plan file for this revision.' };
     }
   })();
-  const radioConnected = !!connection.current && state !== 'connecting';
   const incomingPiece = incoming && latest?.content.pieces.find((piece) => piece.id === incoming.pieceId);
   const incomingCache = incoming && latest?.content.caches.find((cache) => cache.id === incoming.cacheId);
 
@@ -376,6 +383,10 @@ export default function MeshScreen() {
       <Card title={block?.name || 'Crew radio'}>
         <InfoRow label="Plan on this phone" value={latest ? `v${latest.version}` : 'No plan loaded'} />
         {radioConnected ? <InfoRow label="Connected radio" value={chosenRadio?.name ?? 'Crew radio'} /> : null}
+        {radioConnected ? <InfoRow label="Radio battery" value={
+          batteryLevel === undefined ? 'Waiting for reading' :
+            batteryLevel > 100 ? 'On external power' : `${batteryLevel}%`
+        } /> : null}
         {!radioConnected ? <Muted>Connect a radio to {isBoss ? 'send assignment changes' : 'receive assignment changes'} without cell service.</Muted> : null}
       </Card>
 
@@ -394,7 +405,7 @@ export default function MeshScreen() {
         <TextInput accessibilityLabel="Peer node ID" value={peerId} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerId: value })} autoCapitalize="characters" autoCorrect={false} placeholder="e.g. 5678abcd" placeholderTextColor={colors.textFaint} style={styles.input} />
         <Text style={styles.label}>Peer public key (hex or base64)</Text>
         <TextInput accessibilityLabel="Peer public key" value={peerKey} onChangeText={(value) => setPairDraft({ ...pairFields, scope: pairScope, peerKey: value })} autoCapitalize="characters" autoCorrect={false} placeholder="Paste the verified public key" placeholderTextColor={colors.textFaint} style={styles.input} />
-        {pairMatches && !connection.current ? (
+        {pairMatches && state !== 'connecting' ? (
           <Button title="Forget saved radio settings" variant="ghost" onPress={async () => {
             try {
               await update({ planterRadioPair: undefined });

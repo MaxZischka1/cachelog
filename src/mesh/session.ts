@@ -1,5 +1,5 @@
 import { decodeFrame, encodeFrame, type Frame } from './codec';
-import { configRequest, directPacket, readRadio } from './protobuf';
+import { configRequest, directPacket, readRadio, readRadioBattery } from './protobuf';
 
 export const SERVICE_UUID = '6ba1b218-15a8-461f-9fa8-5dcae273eafd';
 export const FROM_NUM = 'ed9da18c-a800-4f66-a670-aa7547e34453';
@@ -17,6 +17,7 @@ interface Options {
   peer: number;
   peerKey: Uint8Array;
   configId: number;
+  onBattery?(level: number): void;
   onFrame(frame: Frame): Promise<void> | void;
   onError(error: Error): void;
 }
@@ -113,6 +114,12 @@ export class MeshSession {
       this.configSeen = true;
     } else if (value.case === 'packet' && this.state === 'ready') {
       const packet = value.value;
+      if (this.options.onBattery && packet.from === this.options.local && packet.payloadVariant.case === 'decoded') {
+        const { portnum, payload } = packet.payloadVariant.value;
+        const level = readRadioBattery(portnum, payload);
+        if (level !== undefined) this.options.onBattery(level);
+        return;
+      }
       if (packet.from !== this.options.peer || packet.to !== this.options.local ||
           !packet.pkiEncrypted || packet.publicKey.length !== 32 ||
           !packet.publicKey.every((byte, i) => byte === this.options.peerKey[i]) ||

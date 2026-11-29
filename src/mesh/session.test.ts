@@ -4,9 +4,13 @@ import { FROM_NUM, FROM_RADIO, MeshSession, TO_RADIO, type MeshGatt } from './se
 jest.mock('./protobuf', () => ({
   configRequest: (id: number) => new Uint8Array([0xaa, id]),
   directPacket: (_to: number, _key: Uint8Array, id: number) => new Uint8Array([0xbb, id & 0xff]),
+  readRadioBattery: (port: number, payload: Uint8Array) => port === 67 ? payload[0] : undefined,
   readRadio: (bytes: Uint8Array) => {
     if (bytes[0] === 1) return { case: 'myInfo', value: { myNodeNum: bytes[1] } };
     if (bytes[0] === 2) return { case: 'configCompleteId', value: bytes[1] };
+    if (bytes[0] === 4) return { case: 'packet', value: {
+      from: bytes[1], payloadVariant: { case: 'decoded', value: { portnum: 67, payload: bytes.slice(2) } },
+    } };
     return { case: 'packet', value: {
       from: bytes[1], to: bytes[2], pkiEncrypted: bytes[3] === 1, publicKey: new Uint8Array(32).fill(bytes[4]),
       payloadVariant: { case: 'decoded', value: { portnum: bytes[5] === 1 ? 256 : 1, payload: bytes.slice(6) } },
@@ -18,7 +22,7 @@ const myInfo = (node: number) => new Uint8Array([1, node]);
 const configComplete = (id: number) => new Uint8Array([2, id]);
 
 class FakeGatt implements MeshGatt {
-  readonly writes: Array<{ characteristic: string; data: Uint8Array }> = [];
+  readonly writes: { characteristic: string; data: Uint8Array }[] = [];
   readonly subscriptions: string[] = [];
   private queue: Uint8Array[] = [];
   private wake?: () => void;
@@ -101,14 +105,16 @@ describe('MeshSession GATT handshake and serialized queue', () => {
   });
 });
 
-it('only delivers a decoded assignment from the pinned encrypted peer', async () => {
+it('accepts battery readings from the local radio and assignments from the pinned encrypted peer', async () => {
   const gatt = new FakeGatt();
   const received: Frame[] = [];
+  const batteryLevels: number[] = [];
   const errors: Error[] = [];
   let accept: ((frame: Frame) => void) | undefined;
   const accepted = new Promise<Frame>(resolve => { accept = resolve; });
   const session = new MeshSession(gatt, {
     local: 1, peer: 2, peerKey: new Uint8Array(32).fill(9), configId: 7,
+    onBattery: level => batteryLevels.push(level),
     onFrame: frame => { received.push(frame); accept?.(frame); },
     onError: error => errors.push(error),
   });
@@ -121,10 +127,14 @@ it('only delivers a decoded assignment from the pinned encrypted peer', async ()
     Uint8Array.from([3, from, to, encrypted, key, port, ...payload]);
   await session.start();
   try {
-    gatt.receive(packet(3, 1, 1, 9), packet(2, 3, 1, 9), packet(2, 1, 0, 9),
-      packet(2, 1, 1, 8), packet(2, 1, 1, 9, 0), packet(2, 1, 1, 9));
+    gatt.receive(
+      Uint8Array.of(4, 2, 5), Uint8Array.of(4, 1, 0), Uint8Array.of(4, 1, 101),
+      packet(3, 1, 1, 9), packet(2, 3, 1, 9), packet(2, 1, 0, 9),
+      packet(2, 1, 1, 8), packet(2, 1, 1, 9, 0), packet(2, 1, 1, 9),
+    );
     await expect(accepted).resolves.toEqual(assignment);
     expect(received).toEqual([assignment]);
+    expect(batteryLevels).toEqual([0, 101]);
     expect(errors).toEqual([]);
   } finally {
     session.stop();

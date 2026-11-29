@@ -1,5 +1,5 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
-import { Mesh, Portnums } from '@meshtastic/protobufs';
+import { Mesh, Portnums, Telemetry } from '@meshtastic/protobufs';
 
 export function configRequest(id: number) {
   return toBinary(Mesh.ToRadioSchema, create(Mesh.ToRadioSchema, {
@@ -19,4 +19,14 @@ export function directPacket(to: number, key: Uint8Array, id: number, payload: U
 
 export function readRadio(bytes: Uint8Array) {
   return fromBinary(Mesh.FromRadioSchema, bytes).payloadVariant;
+}
+
+export function readRadioBattery(port: number, payload: Uint8Array): number | undefined {
+  if (port !== Portnums.PortNum.TELEMETRY_APP) return;
+  try {
+    const { variant } = fromBinary(Telemetry.TelemetrySchema, payload);
+    if (variant.case === 'deviceMetrics') return variant.value.batteryLevel;
+  } catch {
+    // Optional telemetry must never interrupt assignment delivery.
+  }
 }
