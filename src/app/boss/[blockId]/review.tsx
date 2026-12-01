@@ -1,8 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
 import { shareTextFile } from '../../../ui/files';
-import { safeFileName } from '../../../ui/format';
-import { Flag } from '../../../ui/Section';
+import { fmtDay, safeFileName } from '../../../ui/format';
 import React, { useMemo, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { BlockMap } from '../../../map';
@@ -12,8 +11,8 @@ import { Card } from '../../../ui/Card';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
 import { TextField } from '../../../ui/NumberField';
 import { Screen } from '../../../ui/Screen';
-import { EmptyState, Muted, Section } from '../../../ui/Section';
-import { colors, font, radius, spacing } from '../../../ui/theme';
+import { EmptyState, Flag, Muted, Section } from '../../../ui/Section';
+import { colors, font, radius } from '../../../ui/theme';
 
 /** Review the draft as a plain-language diff + ghosted map, then publish a numbered version. */
 export default function ReviewScreen() {
@@ -87,7 +86,7 @@ export default function ReviewScreen() {
     <Screen
       footer={
         <>
-          <Button title={plan.latest ? `Publish v${plan.latest.version + 1}` : 'Publish v1'} size="big" disabled={!plan.dirty} busy={busy} onPress={doPublish} />
+          <Button title={`Publish v${(plan.latest?.version ?? 0) + 1} · ${fmtDay(plan.draft.content.day)}`} size="big" disabled={!plan.dirty} busy={busy} onPress={doPublish} />
           <Button title="Send as a suggestion instead" subtitle="For whoever publishes this block's plan" variant="secondary" disabled={!plan.dirty || busy} onPress={doSuggest} />
           <Button title="Discard draft" variant="ghost" onPress={doDiscard} />
         </>

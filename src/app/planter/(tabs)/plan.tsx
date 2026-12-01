@@ -57,7 +57,7 @@ export default function Plan() {
   const piece = d.piece;
   const rx = piece?.prescription;
   const status: PieceStatus = piece ? pieceStatuses(plan, pins.log)[piece.id] ?? 'not-started' : 'not-started';
-  const oldDay = plan.day !== today();
+  const localDay = today();
   const notes = [plan.notes?.trim(), piece?.notes?.trim()].filter((n): n is string => !!n);
   const dest = blockDestination(pins.open.map((s) => s.pin), piece);
 
@@ -74,16 +74,16 @@ export default function Plan() {
     <View style={styles.screen}>
       <TopBar title="Plan" subtitle={`${fmtDay(plan.day)} · ${d.block.name} · v${d.latest.version}`} blockId={d.blockId} />
       <ScrollView contentContainerStyle={styles.content}>
-        {oldDay ? (
+        {plan.day !== localDay ? (
           <View style={styles.warn}>
             <Ionicons name="alert-circle" size={22} color={colors.warning} />
-            <Text style={styles.warnText}>This plan is for {fmtDay(plan.day)}, not today. Get today’s plan from your crew boss.</Text>
+            <Text style={styles.warnText}>{plan.day > localDay ? `Upcoming shift · ${fmtDay(plan.day)}` : `This plan was for ${fmtDay(plan.day)}. Check with your crew boss for today’s plan.`}</Text>
           </View>
         ) : null}
 
         <View>
-          <Text style={styles.pieceName}>{piece ? piece.name : 'No piece assigned'}</Text>
-          <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
+          <Text style={styles.pieceName}>{piece?.name ?? d.cache?.name ?? 'No assignment yet'}</Text>
+          <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : d.cache ? `Start at this cache · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
         </View>
 
         {previous && changes.length > 0 ? (
@@ -176,7 +176,7 @@ export default function Plan() {
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
         </Pressable>
 
-        {d.planter && !oldDay && !pins.loading ? (
+        {d.planter && plan.day === localDay && !pins.loading ? (
           <View style={styles.card}>
             {readersFor(d.latest, pins.log).has(d.planter.id) ? (
               <>

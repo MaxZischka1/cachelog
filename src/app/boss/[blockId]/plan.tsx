@@ -1,7 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { showError } from '../../../ui/alerts';
+import { today } from '../../../core/plan';
+import { fmtDay, shiftDay } from '../../../ui/format';
+import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { usePins } from '../../../ui/pins';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
@@ -29,6 +31,16 @@ export default function PlanEditor() {
   }, [plan.loading, plan.draft]);
 
   const content = plan.draft?.content;
+  const chooseDay = async () => {
+    const currentDay = today();
+    const day = await chooseSheet('Planting day', 'Which day is this draft for?', [
+      { label: `Today · ${fmtDay(currentDay)}`, value: currentDay },
+      { label: `Tomorrow · ${fmtDay(shiftDay(currentDay, 1))}`, value: shiftDay(currentDay, 1) },
+    ]);
+    if (day && day !== content?.day) {
+      await plan.edit(c => ({ ...c, day })).catch(e => showError('Could not change planting day', e));
+    }
+  };
   const reviewButton = (
     <Button
       title={plan.dirty ? `Review & publish (${plan.changes.length})` : 'No changes yet'}
@@ -39,7 +51,10 @@ export default function PlanEditor() {
 
   return (
     <View style={styles.flex}>
-      <Stack.Screen options={{ title: plan.block ? `Plan · ${plan.block.name}` : 'Plan' }} />
+      <Stack.Screen options={{ title: plan.block?.name ?? 'Plan',
+        headerRight: () => content ? (
+          <Button title={fmtDay(content.day)} accessibilityLabel={`Change planting day, currently ${fmtDay(content.day)}`} size="small" variant="ghost" onPress={chooseDay} />
+        ) : null, }} />
       <View style={styles.tabs}>
         <Segmented<Tab>
           value={tab}

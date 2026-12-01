@@ -10,6 +10,12 @@ export class PublishConflictError extends Error {
   }
 }
 
+/** Editing the next shift should keep its date, even if it was published the night before. */
+export function startWorkingDraft(blockId: ID, latest: PlanVersion | null, localDay = today()): Draft {
+  const publishedDay = latest?.content.day;
+  return startDraft(blockId, latest, publishedDay && publishedDay > localDay ? publishedDay : localDay);
+}
+
 /** Start a local draft from the latest published version (or an empty plan). */
 export function startDraft(blockId: ID, latest: PlanVersion | null, day?: DayString): Draft {
   let content: PlanContent;

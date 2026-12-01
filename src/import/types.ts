@@ -1,10 +1,25 @@
 import type { Piece, RasterLayer, VectorLayer } from '../core/types';
 
+/** The callback uses PDF page numbers as shown by a reader, starting at 1. */
+export interface MapImportOptions {
+  pickPdfPage?: (pages: readonly number[], totalPages: number, georeferenced?: false) => Promise<number | undefined>;
+  placeMap?: (name: string, preview?: () => Promise<string>) => Promise<MapBounds | undefined>;
+}
+
+export interface MapBounds {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
+
 export type ImportResult =
   | { kind: 'raster'; layer: RasterLayer; warnings: string[] }
   | { kind: 'vector'; layer: VectorLayer; pieces: Piece[]; warnings: string[] }
   | {
       kind: 'geopdf';
+      page: number;
+      totalPages: number;
       /** The map page drawn as an image, placed by its georeferencing. */
       layer: RasterLayer;
       /** Shapes from the layer that most looks like the area to plant, if any. */

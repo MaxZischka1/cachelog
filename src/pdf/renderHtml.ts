@@ -28,9 +28,11 @@ export const RENDER_HTML = `<!doctype html><html><head><meta charset="utf-8"></h
       var v = page.view;
       var crop = job.crop || v;
       var wPt = crop[2] - crop[0], hPt = crop[3] - crop[1];
+      var rotation = job.crop ? 0 : page.rotate;
+      if (rotation % 180 !== 0) { var swap = wPt; wPt = hPt; hPt = swap; }
       var scale = Math.min(Math.sqrt(job.maxPixels / (wPt * hPt)), 8);
       var W = Math.floor(wPt * scale), H = Math.floor(hPt * scale);
-      var viewport = page.getViewport({ scale: scale, rotation: 0, offsetX: -(crop[0] - v[0]) * scale, offsetY: -(v[3] - crop[3]) * scale });
+      var viewport = page.getViewport({ scale: scale, rotation: rotation, offsetX: -(crop[0] - v[0]) * scale, offsetY: -(v[3] - crop[3]) * scale });
       var canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
       var ctx = canvas.getContext('2d');

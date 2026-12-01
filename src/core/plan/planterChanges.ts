@@ -7,12 +7,12 @@ export function planterChanges(before: PlanContent, after: PlanContent, planterI
   for (const plan of [before, after]) {
     for (const assignment of plan.assignments) {
       if (assignment.planterId !== planterId) continue;
-      places.add(assignment.pieceId);
+      if (assignment.pieceId) places.add(assignment.pieceId);
       if (assignment.cacheId) places.add(assignment.cacheId);
     }
   }
   return diffPlans(before, after).filter(({ kind, ids }) => {
-    if (kind.startsWith('hazard-') || kind === 'notes-changed' || kind === 'day-changed') return true;
+    if (kind.startsWith('hazard-') || kind.startsWith('sketch-') || kind === 'notes-changed' || kind === 'day-changed') return true;
     if (kind.startsWith('assignment-') || kind.startsWith('planter-')) return ids[0] === planterId;
     return ids.some((id) => places.has(id));
   });

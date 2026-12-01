@@ -179,11 +179,14 @@ export function useImportFlow() {
       if (!choice) return;
       const target = choice === '__new__' ? null : (blocks.find((b) => b.id === choice) ?? null);
       const out = await importMapIntoBlock(store, target, uri, name);
+      if (!out) return;
       await store.saveSettings({ ...settings, activeBlockId: out.block.id });
       bump();
       const warn = out.result.warnings.length ? `\n\n${out.result.warnings.join('\n')}` : '';
       const pieces = out.piecesAdded ? ` ${out.piecesAdded} piece${out.piecesAdded === 1 ? '' : 's'} added to the draft.` : '';
-      Alert.alert(target ? 'Map added' : `${out.block.name} created`, `The map is on the block.${pieces} Open Plan to drop caches.${warn}`);
+      const what = out.result.kind === 'geopdf' && out.result.totalPages > 1
+        ? `Added page ${out.result.page} of ${out.result.totalPages}.` : 'The map is on the block.';
+      Alert.alert(target ? 'Map added' : `${out.block.name} created`, `${what}${pieces} Open Plan to drop caches.${warn}`);
       router.dismissTo('/boss');
       router.push(`/boss/${out.block.id}`);
     },

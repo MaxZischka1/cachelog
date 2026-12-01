@@ -22,7 +22,7 @@ export function assignmentFrameFor(
     throw new Error('Share the full plan file. Radio updates require the next revision with assignment changes only.');
   }
   const assignment = version.content.assignments.find((item) => item.planterId === planterId);
-  if (!assignment?.cacheId) throw new Error('This planter needs a piece and cache assignment');
+  if (!assignment?.pieceId || !assignment.cacheId) throw new Error('This planter needs a piece and cache assignment');
   const oldAssignment = baseline.content.assignments.find((item) => item.planterId === planterId);
   if (oldAssignment?.pieceId === assignment.pieceId && oldAssignment.cacheId === assignment.cacheId) {
     throw new Error('This planter’s assignment did not change in this revision');

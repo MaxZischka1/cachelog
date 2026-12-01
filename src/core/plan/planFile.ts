@@ -193,8 +193,9 @@ function validateContent(v: unknown): void {
   arr(c.assignments, 'the assignment list').forEach((x, i) => {
     const o = obj(x, `assignment ${i + 1}`);
     str(o.planterId, `assignment ${i + 1} planter`, { nonEmpty: true });
-    str(o.pieceId, `assignment ${i + 1} piece`, { nonEmpty: true });
-    str(o.cacheId, `assignment ${i + 1} cache`, { optional: true });
+    str(o.pieceId, `assignment ${i + 1} piece`, { optional: true, nonEmpty: true });
+    if (o.pieceId === undefined && o.cacheId === undefined) throw new Damaged(`assignment ${i + 1} needs a piece or cache`);
+    str(o.cacheId, `assignment ${i + 1} cache`, { optional: true, nonEmpty: true });
   });
 
   const hazards = arr(c.hazards, 'the hazard list');
@@ -213,6 +214,19 @@ function validateContent(v: unknown): void {
     g.forEach((p) => lngLat(p, `hazard ${i + 1}`));
   });
   uniqueIds(hazards, 'hazards');
+
+  const sketch = arr(c.sketch, 'the map sketch', { optional: true });
+  sketch.forEach((mark, i) => {
+    const name = `sketch mark ${i + 1}`;
+    const o = obj(mark, name);
+    str(o.id, `${name} id`, { nonEmpty: true });
+    str(o.label, `${name} label`, { nonEmpty: true });
+    if (o.kind !== 'treeline' && o.kind !== 'arrow' && o.kind !== 'freehand' && o.kind !== 'label') throw new Damaged(`${name} is of an unknown type`);
+    const path = arr(o.path, `${name} path`);
+    if (o.kind === 'label' ? path.length !== 1 : path.length < 2) throw new Damaged(`${name} has an invalid number of points`);
+    path.forEach((p) => lngLat(p, name));
+  });
+  uniqueIds(sketch, 'sketch marks');
 }
 
 function validateVersion(v: unknown): void {

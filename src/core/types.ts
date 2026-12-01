@@ -100,7 +100,7 @@ export interface Piece {
 
 export interface Assignment {
   planterId: ID;
-  pieceId: ID;
+  pieceId?: ID;
   cacheId?: ID;
 }
 
@@ -112,6 +112,13 @@ export interface Hazard {
   note: string;
 }
 
+export interface SketchMark {
+  id: ID;
+  kind: 'treeline' | 'arrow' | 'freehand' | 'label';
+  path: LngLat[];
+  label: string;
+}
+
 export interface PlanContent {
   blockId: ID;
   /** The planting day this plan is for. */
@@ -121,6 +128,7 @@ export interface PlanContent {
   pieces: Piece[];
   assignments: Assignment[];
   hazards: Hazard[];
+  sketch?: SketchMark[];
   notes?: string;
 }
 
@@ -151,6 +159,7 @@ export type PlanChangeKind =
   | 'planter-added' | 'planter-removed' | 'planter-renamed'
   | 'assignment-changed' | 'assignment-added' | 'assignment-removed'
   | 'hazard-added' | 'hazard-removed' | 'hazard-changed'
+  | 'sketch-added' | 'sketch-removed' | 'sketch-changed'
   | 'day-changed' | 'notes-changed';
 
 export interface PlanChange {
@@ -298,6 +307,7 @@ export interface GeoJSONFeatureCollection {
 export type Role = 'crew-boss' | 'planter';
 
 export interface ConfirmedRadioAssignment extends Assignment {
+  pieceId: ID;
   blockId: ID;
   cacheId: ID;
   baselinePublishedAt: Timestamp;

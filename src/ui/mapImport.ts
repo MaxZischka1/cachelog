@@ -2,19 +2,21 @@
  * Shared "add a map to a block" flow, used by the main Import button, "Open in Cachelog" and the
  * Map layers screen: import the file, save its layers on the block, offer its shapes as pieces.
  */
-import { newId, nowIso, startDraft, today, updateDraft } from '../core/plan';
+import { newId, nowIso, startWorkingDraft, updateDraft } from '../core/plan';
 import type { Block, ID, Piece } from '../core/types';
 import { importMapFile, type ImportResult } from '../import';
+import { extensionOf } from '../import/helpers';
+import { parseMapBounds } from '../import/mapBounds';
 import type { Store } from '../core/store';
-import { confirm } from './alerts';
+import { chooseSheet, confirm, promptText } from './alerts';
+import { requestMapPlacement } from './mapPlacementController';
 import { addPieces } from './planEdits';
 
-const MAP_EXT = /\.(pdf|tiff?|kml|kmz|geojson|shp|zip)$/i;
+const MAP_EXT = new Set(['pdf', 'tif', 'tiff', 'kml', 'kmz', 'geojson', 'shp', 'zip', 'jpg', 'jpeg', 'png']);
 
 /** True for files that are maps (go to the map importer), not Cachelog plan/update files. */
 export function isMapFileName(name: string): boolean {
-  const bare = decodeURIComponent(name.split(/[?#]/)[0]);
-  return MAP_EXT.test(bare);
+  return MAP_EXT.has(extensionOf(name));
 }
 
 /** "Block: E642840" / "Block Number: 0360" / "Opening Number: 5250930360" from the map's text. */
@@ -29,7 +31,7 @@ export function blockNameFromText(text: string[], fallback: string): string {
 }
 
 async function addPiecesToDraft(store: Store, blockId: ID, pieces: Piece[]): Promise<number> {
-  const existing = (await store.getDraft(blockId)) ?? startDraft(blockId, await store.getLatestVersion(blockId), today());
+  const existing = (await store.getDraft(blockId)) ?? startWorkingDraft(blockId, await store.getLatestVersion(blockId));
   const names = new Set(existing.content.pieces.map((p) => p.name.toLowerCase()));
   const fresh = pieces.filter((p) => !names.has(p.name.toLowerCase()));
   await store.saveDraft(updateDraft(existing, addPieces(fresh)));
@@ -43,8 +45,42 @@ export interface MapImportOutcome {
 }
 
 /** Import a map file into a block (or a new block when `block` is null). Asks before adding pieces. */
-export async function importMapIntoBlock(store: Store, block: Block | null, uri: string, name: string): Promise<MapImportOutcome> {
-  const result = await importMapFile(uri, name);
+export async function importMapIntoBlock(store: Store, block: Block | null, uri: string, name: string): Promise<MapImportOutcome | null> {
+  const result = await importMapFile(uri, name, {
+    pickPdfPage: async (pages, totalPages, georeferenced) => {
+      const selection = await chooseSheet('Choose a map page',
+        georeferenced === false
+          ? 'Choose the page you want to use as a sketch background.'
+          : `${pages.length} of ${totalPages} pages have geographic coordinates.`,
+        pages.map(page => ({ label: `Page ${page}`, value: String(page) })),
+      );
+      return selection === undefined ? undefined : Number(selection);
+    },
+    placeMap: async (title, preview) => {
+      const placement = requestMapPlacement({ name: title, block, preview });
+      if (placement) return placement;
+      const instructions = `Use a flat, north-up map. Crop out any border, title or legend first, or use coordinates for the edges of the whole image or PDF page.
+
+Enter the west, south, east and north edges in WGS84 decimal degrees, separated by commas. Use negative numbers for longitudes west of Greenwich.
+
+For example, -121.96, 53.06, -121.60, 53.50`;
+      let value = '';
+      let error = '';
+      while (true) {
+        const entered = await promptText(`Place ${title}`, error ? `${error}
+
+${instructions}` : instructions, value);
+        if (entered === undefined) return undefined;
+        try {
+          return parseMapBounds(entered);
+        } catch (e) {
+          value = entered;
+          error = e instanceof Error ? e.message : String(e);
+        }
+      }
+    },
+  });
+  if (!result) return null;
   const added = result.kind === 'geopdf' && result.outline ? [result.layer, result.outline] : [result.layer];
   const target: Block = block
     ? { ...block, layers: [...block.layers, ...added] }

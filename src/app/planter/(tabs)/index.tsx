@@ -135,7 +135,7 @@ export default function Today() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.panel}>
           <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}</Text>
-          <Text style={styles.panelTitle}>{d.piece?.name ?? 'Piece unassigned'} · {d.cache?.name ?? 'Cache unassigned'}</Text>
+          <Text style={styles.panelTitle}>{[d.piece?.name, d.cache?.name].filter(Boolean).join(' · ') || 'No assignment yet'}</Text>
           {!d.radioAssignment && d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
           {d.cache ? (
             <Button title="Show cache on map" onPress={() => {

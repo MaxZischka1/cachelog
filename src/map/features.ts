@@ -14,8 +14,8 @@ import {
 } from './style';
 
 export type FC = FeatureCollection<Geometry, Record<string, any>>;
-export type SelectableKind = 'cache' | 'piece' | 'hazard' | 'pin';
-export type Selection = { type: SelectableKind; id: ID };
+export type SelectableKind = 'sketch' | 'cache' | 'piece' | 'hazard' | 'pin';
+export type Selection = { [K in SelectableKind]: { type: K; id: ID } }[SelectableKind];
 
 export const emptyFC = (): FC => ({ type: 'FeatureCollection', features: [] });
 
@@ -34,6 +34,8 @@ export interface PlanFeatures {
   caches: FC;
   hazardPoints: FC;
   hazardAreas: FC;
+  sketchLines: FC;
+  sketchLabels: FC;
 }
 
 export interface PlanFeatureOptions {
@@ -53,6 +55,8 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
     caches: emptyFC(),
     hazardPoints: emptyFC(),
     hazardAreas: emptyFC(),
+    sketchLines: emptyFC(),
+    sketchLabels: emptyFC(),
   };
   if (!plan) return out;
   const hl = new Set(opts.highlightIds ?? []);
@@ -70,6 +74,24 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
     if (c) out.pieceLabels.features.push(feature({ type: 'Point', coordinates: c }, { kind: 'piece', id: p.id, label: p.name, highlight }));
   }
 
+  for (const mark of plan.sketch ?? []) {
+    const path = mark.path.filter(isValidLngLat);
+    if (path.length < (mark.kind === 'label' ? 1 : 2)) continue;
+    const highlight = hl.has(mark.id);
+    const color = mark.kind === 'treeline' ? '#176B3A' : mark.kind === 'arrow' ? '#9B360F' : '#613CB0';
+    const props = { kind: 'sketch', id: mark.id, label: mark.label, color, highlight, standalone: mark.kind === 'label', lineWidth: highlight ? 6 : 4 };
+    if (mark.kind !== 'label') out.sketchLines.features.push(feature({ type: 'LineString', coordinates: path }, props));
+    const head = mark.kind === 'arrow' ? arrowhead(path) : null;
+    if (head) out.sketchLines.features.push(feature({ type: 'LineString', coordinates: head }, props));
+    out.sketchLabels.features.push(feature({ type: 'Point', coordinates: path[Math.floor((path.length - 1) / 2)] }, props));
+  }
+
+  const planterNames = new Map(plan.planters.map((planter) => [planter.id, planter.name]));
+  const cacheCrew = new Map<ID, string[]>();
+  for (const { planterId, cacheId } of plan.assignments) {
+    const name = planterNames.get(planterId);
+    if (cacheId && name) cacheCrew.set(cacheId, [...(cacheCrew.get(cacheId) ?? []), name]);
+  }
   for (const c of plan.caches ?? []) {
     if (!isValidLngLat(c.position)) continue;
     const highlight = hl.has(c.id);
@@ -80,7 +102,7 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
           kind: 'cache',
           id: c.id,
           name: c.name,
-          label: cacheLabelText(c.name, opts.cacheLabels?.[c.id]),
+          label: cacheLabelText(c.name, [opts.cacheLabels?.[c.id], cacheCrew.get(c.id)?.join(', ')].filter(Boolean).join(' · ')),
           highlight,
           radius: highlight ? CACHE_RADIUS_HIGHLIGHT : CACHE_RADIUS,
         },
@@ -106,6 +128,25 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
     }
   }
   return out;
+}
+
+/** Geographic arrow wings, scaled to the drawn line and corrected for latitude. */
+function arrowhead(path: LngLat[]): LngLat[] | null {
+  const end = path[path.length - 1];
+  const previous = path.slice(0, -1).reverse().find((point) => point[0] !== end[0] || point[1] !== end[1]);
+  if (!previous) return null;
+  const longitudeScale = Math.max(0.01, Math.cos(end[1] * Math.PI / 180));
+  const dx = (end[0] - previous[0]) * longitudeScale;
+  const dy = end[1] - previous[1];
+  const length = Math.hypot((end[0] - path[0][0]) * longitudeScale, end[1] - path[0][1]);
+  const size = Math.max(length, Math.hypot(dx, dy)) * 0.2;
+  const angle = Math.atan2(dy, dx);
+  const wing = (offset: number): LngLat => [
+    end[0] - Math.cos(angle + offset) * size / longitudeScale,
+    end[1] - Math.sin(angle + offset) * size,
+  ];
+  const head = [wing(0.52), end, wing(-0.52)];
+  return head.every(isValidLngLat) ? head : null;
 }
 
 /** Previous plan version for review: polygons (pieces + hazard areas) and points (caches + hazard points). Not selectable. */
@@ -141,7 +182,7 @@ export function buildDraftFeatures(points: LngLat[]): { shape: FC; vertices: FC 
   return { shape, vertices };
 }
 
-const KIND_PRIORITY: Record<SelectableKind, number> = { pin: 0, cache: 1, hazard: 2, piece: 3 };
+const KIND_PRIORITY: Record<SelectableKind, number> = { pin: 0, cache: 1, hazard: 2, sketch: 3, piece: 4 };
 
 /**
  * Picks the best selection from features under a tap: caches beat hazards beat pieces
@@ -152,7 +193,7 @@ export function selectionFromFeatures(features: { properties?: Record<string, an
   for (const f of features) {
     const kind = f.properties?.kind;
     const id = f.properties?.id;
-    if ((kind === 'cache' || kind === 'hazard' || kind === 'piece' || kind === 'pin') && typeof id === 'string') {
+    if ((kind === 'cache' || kind === 'hazard' || kind === 'piece' || kind === 'pin' || kind === 'sketch') && typeof id === 'string') {
       if (!best || KIND_PRIORITY[kind as SelectableKind] < KIND_PRIORITY[best.type]) best = { type: kind, id };
     }
   }

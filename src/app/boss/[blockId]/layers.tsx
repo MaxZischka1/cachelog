@@ -43,6 +43,7 @@ export default function LayersScreen() {
     setBusy(true);
     try {
       const out = await importMapIntoBlock(store, block, picked.uri, picked.name);
+      if (!out) return;
       bump();
       setLast({ name: picked.name, result: out.result, piecesAdded: out.piecesAdded });
     } catch (e) {
@@ -78,7 +79,7 @@ export default function LayersScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Map layers' }} />
-      <Button title="Import map file" subtitle="GeoTIFF, GeoPDF, KML, GeoJSON" size="big" busy={busy} onPress={doImport} />
+      <Button title="Import map file" subtitle="PDF, JPG, PNG, GeoTIFF, KML, GeoJSON" size="big" busy={busy} onPress={doImport} />
 
       {last ? (
         <Card title={`Last import: ${last.name}`} tone={last.error ? 'danger' : last.result?.warnings.length ? 'warning' : 'ok'}>

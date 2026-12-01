@@ -11,6 +11,7 @@ import {
   PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFObject, PDFRef, PDFString,
   PDFBool, PDFRawStream, PDFStream,
 } from 'pdf-lib';
+import type { MapImportOptions } from './types';
 import type { LngLat } from '../core/types';
 import { applyAffine, fitAffine, type Affine } from './affine';
 import { crsDefinition, epsgFromName, fromWgs84, localUtmFor, toWgs84 } from './crs';
@@ -282,6 +283,14 @@ export async function readGeoPdfFrames(buf: ArrayBuffer): Promise<{ doc: PDFDocu
     if (hit) frames.push({ pageIndex, pageBox: box, rotation, bbox: hit.bbox, toLngLat: hit.toLngLat, crs: hit.crs });
   });
   return { doc, frames };
+}
+
+export async function selectGeoPdfFrame(
+  frames: readonly GeoPdfFrame[], totalPages: number, pickPage?: MapImportOptions['pickPdfPage'],
+): Promise<GeoPdfFrame | undefined> {
+  if (frames.length <= 1 || !pickPage) return frames[0];
+  const selected = await pickPage(frames.map(frame => frame.pageIndex + 1), totalPages);
+  return frames.find(frame => frame.pageIndex + 1 === selected);
 }
 
 export async function readGeoPdfGeoreference(buf: ArrayBuffer): Promise<GeoPdfInfo | null> {

@@ -26,7 +26,7 @@ export default function BlockHome() {
   if (loading) return <Screen>{null}</Screen>;
   if (!block) return <Screen><EmptyState title="Block not found" /></Screen>;
 
-  const staleDay = latest && !draft && latest.content.day !== today();
+  const staleDay = latest && !draft && latest.content.day < today();
   const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
   return (
@@ -34,7 +34,7 @@ export default function BlockHome() {
       <Stack.Screen options={{ title: block.name, headerRight: () => <Button title="Edit" variant="ghost" size="small" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} /> }} />
       <Button title="EMERGENCY" variant="danger" size="big" onPress={() => router.push(`/emergency?blockId=${blockId}`)} />
 
-      <Card title="Today's plan" tone={dirty ? 'warning' : latest ? 'ok' : 'normal'}>
+      <Card title="Block plan" tone={dirty ? 'warning' : latest ? 'ok' : 'normal'}>
         <Text style={styles.big}>{latest ? `Published v${latest.version}` : 'Nothing published yet'}</Text>
         {latest ? (
           <Muted>
@@ -48,7 +48,7 @@ export default function BlockHome() {
 
       <Section title="1 · Plan">
         <View style={styles.grid}>
-          <Button size="big" title="Plan" subtitle={draft ? 'Continue draft' : latest ? 'Start from latest' : 'Start the first plan'} onPress={() => router.push(`${base}/plan`)} />
+          <Button size="big" title="Plan" subtitle={draft ? `Continue draft · ${fmtDay(draft.content.day)}` : latest ? 'Use the last plan as a starting point' : 'Sketch a planting day'} onPress={() => router.push(`${base}/plan`)} />
           <Button size="big" title="Review & publish" subtitle={dirty ? n(changes.length, 'change') : 'No changes to publish'} disabled={!dirty} onPress={() => router.push(`${base}/review`)} />
           {latest ? <Button variant="secondary" title="Quick change" subtitle="Edit one thing and publish right away" onPress={() => router.push(`${base}/quick`)} /> : null}
         </View>

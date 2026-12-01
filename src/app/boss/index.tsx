@@ -54,7 +54,7 @@ export default function BossHome() {
           </Card>
         ))}
       </Section>
-      <Button title="New block from a PDF map" subtitle="Licensee GeoPDF or Avenza map: outline and pieces read automatically" size="big" busy={flow.busy} onPress={flow.pick} />
+      <Button title="New block from a map" subtitle="GeoPDF, PDF, photo, or other map file" size="big" busy={flow.busy} onPress={flow.pick} />
       <Button title="+ New block (blank)" variant="secondary" onPress={() => router.push('/boss/block-form')} />
       <Button
         title="Import a file"

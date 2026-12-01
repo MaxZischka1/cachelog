@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import Svg, { Polyline } from 'react-native-svg';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
   Camera,
@@ -13,9 +14,10 @@ import {
   type SymbolLayerSpecification,
 } from '@maplibre/maplibre-react-native';
 import type { Block, ID, LngLat, PieceStatus, PlanContent } from '../core/types';
-import { buildDraftFeatures, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin } from './features';
-import { blockBounds, ensureMinSize, padBounds, toLngLatBounds } from './geo';
+import { buildDraftFeatures, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin, type Selection } from './features';
+import { blockBounds, ensureMinSize, isValidLngLat, padBounds, toLngLatBounds } from './geo';
 import { BASEMAP_STYLE_URL, COLORS, FALLBACK_STYLE, LABEL_FONT } from './style';
+import { lassoToRing, strokeToLine } from './simplify';
 import { useUserLocationInternal, type UserLocationState } from './useUserLocation';
 
 export type MapMode =
@@ -23,7 +25,7 @@ export type MapMode =
   | { kind: 'place-point'; onPlace: (p: LngLat) => void }
   | { kind: 'draw-polygon'; onDone: (ring: LngLat[]) => void; onCancel: () => void }
   /** Drag a finger around an area (lasso). Two fingers still pan and zoom. */
-  | { kind: 'draw-freehand'; onDone: (ring: LngLat[]) => void; onCancel: () => void }
+  | { kind: 'draw-freehand'; open?: boolean; onDone: (ring: LngLat[]) => void; onCancel: () => void }
   | { kind: 'move-point'; id: ID; onMove: (p: LngLat) => void };
 
 export interface BlockMapProps {
@@ -39,7 +41,8 @@ export interface BlockMapProps {
   mode?: MapMode;
   showUserLocation?: boolean;
   userLocation?: UserLocationState;
-  onSelect?: (sel: { type: 'cache' | 'piece' | 'hazard' | 'pin'; id: ID } | null) => void;
+  onSelect?: (sel: Exclude<Selection, { type: 'sketch' }> | null) => void;
+  onSelectSketch?: (id: ID) => void;
   /** Crew pins drawn above everything in the plan. */
   pins?: MapPin[];
   style?: StyleProp<ViewStyle>;
@@ -65,12 +68,7 @@ const labelLayout = (size: number): NonNullable<SymbolLayerSpecification['layout
 });
 const labelPaint = { 'text-color': COLORS.labelText, 'text-halo-color': COLORS.labelHalo, 'text-halo-width': 2 } as const;
 
-export function BlockMap(rawProps: BlockMapProps): JSX.Element {
-  // MapLibre view: a lasso falls back to tapping corners.
-  const props: BlockMapProps =
-    rawProps.mode?.kind === 'draw-freehand'
-      ? { ...rawProps, mode: { kind: 'draw-polygon', onDone: rawProps.mode.onDone, onCancel: rawProps.mode.onCancel } }
-      : rawProps;
+export function BlockMap(props: BlockMapProps): JSX.Element {
   const {
     block,
     plan,
@@ -83,6 +81,7 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
     mode = { kind: 'view' },
     showUserLocation = true,
     onSelect,
+    onSelectSketch,
     pins,
     style,
   } = props;
@@ -91,6 +90,49 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
   const cameraRef = useRef<CameraRef>(null);
   const [mapStyle, setMapStyle] = useState<string | StyleSpecification>(BASEMAP_STYLE_URL);
   const [draft, setDraft] = useState<LngLat[]>([]);
+  const [stroke, setStroke] = useState<[number, number][]>([]);
+  const [strokeHint, setStrokeHint] = useState('');
+  const [projecting, setProjecting] = useState(false);
+  const strokeRef = useRef<[number, number][]>([]);
+  const strokeGeneration = useRef(0);
+
+  useEffect(() => () => { strokeGeneration.current += 1; }, [mode.kind]);
+
+  const sampleStroke = (x: number, y: number) => {
+    const last = strokeRef.current.at(-1);
+    if (last && Math.hypot(last[0] - x, last[1] - y) < 3) return;
+    strokeRef.current = [...strokeRef.current, [x, y]];
+    setStroke(strokeRef.current);
+  };
+
+  const finishStroke = async (x: number, y: number) => {
+    if (mode.kind !== 'draw-freehand') return;
+    sampleStroke(x, y);
+    const points = strokeRef.current;
+    strokeRef.current = [];
+    const path = mode.open ? strokeToLine(points, 2.5, 8) : lassoToRing(points, 2.5, 24);
+    const map = mapRef.current;
+    if (!path || !map) {
+      setStroke([]);
+      setStrokeHint(mode.open ? 'Drag a longer line.' : 'Drag around the whole area.');
+      return;
+    }
+    const generation = ++strokeGeneration.current;
+    setProjecting(true);
+    try {
+      const coords = await Promise.all(path.map((point) => map.unproject(point)));
+      if (strokeGeneration.current !== generation) return;
+      if (!coords.every(isValidLngLat)) throw new Error('Invalid map position');
+      mode.onDone(coords);
+    } catch {
+      if (strokeGeneration.current === generation) setStrokeHint('Could not place the drawing. Try again.');
+    } finally {
+      if (strokeGeneration.current === generation) {
+        setStroke([]);
+        setProjecting(false);
+      }
+    }
+  };
   const ownLocation = useUserLocationInternal(showUserLocation && !props.userLocation);
   const loc = props.userLocation ?? ownLocation;
 
@@ -154,7 +196,7 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
           setDraft((d) => [...d, lngLat]);
           return;
         case 'view': {
-          if (!onSelect) return;
+          if (!onSelect && !onSelectSketch) return;
           try {
             const [x, y] = point;
             const features =
@@ -163,16 +205,18 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
                   [x - TAP_RADIUS, y - TAP_RADIUS],
                   [x + TAP_RADIUS, y + TAP_RADIUS],
                 ],
-                { layers: SELECTABLE_LAYERS },
+                { layers: onSelectSketch ? [...SELECTABLE_LAYERS, 'cl-sketch-line', 'cl-sketch-label'] : SELECTABLE_LAYERS },
               )) ?? [];
-            onSelect(selectionFromFeatures(features));
+            const selected = selectionFromFeatures(features);
+            if (selected?.type === 'sketch') onSelectSketch?.(selected.id);
+            else onSelect?.(selected);
           } catch {
-            onSelect(null);
+            onSelect?.(null);
           }
         }
       }
     },
-    [mode, onSelect],
+    [mode, onSelect, onSelectSketch],
   );
 
   const recenter = useCallback(() => {
@@ -310,6 +354,17 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
             <Layer id="cl-piece-label" type="symbol" layout={labelLayout(15)} paint={labelPaint} />
           </GeoJSONSource>
 
+          <GeoJSONSource id="cl-sketch-line-src" data={planFc.sketchLines}>
+            <Layer id="cl-sketch-halo" type="line" paint={{ 'line-color': '#FFFFFF', 'line-width': ['+', ['get', 'lineWidth'], 2] }} />
+            <Layer id="cl-sketch-line" type="line" paint={{ 'line-color': ['get', 'color'], 'line-width': ['get', 'lineWidth'] }}
+              layout={{ 'line-join': 'round', 'line-cap': 'round' }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="cl-sketch-label-src" data={planFc.sketchLabels}>
+            <Layer id="cl-sketch-label" type="symbol"
+              layout={{ ...labelLayout(14), 'text-anchor': 'bottom', 'text-offset': [0, -0.45] }}
+              paint={{ ...labelPaint, 'text-color': ['get', 'color'], 'text-halo-width': ['case', ['get', 'highlight'], 3, 2] }} />
+          </GeoJSONSource>
+
           {/* Point hazards */}
           <GeoJSONSource id="cl-hazard-point-src" data={planFc.hazardPoints}>
             <Layer
@@ -408,6 +463,27 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
         {showUserLocation && loc.permission === 'granted' ? <NativeUserLocation mode="heading" /> : null}
       </Map>
 
+      {mode.kind === 'draw-freehand' ? (
+        <View
+          style={StyleSheet.absoluteFill}
+          pointerEvents="box-only"
+          onStartShouldSetResponder={() => !projecting}
+          onResponderGrant={({ nativeEvent }) => {
+            strokeRef.current = [];
+            setStrokeHint('');
+            sampleStroke(nativeEvent.locationX, nativeEvent.locationY);
+          }}
+          onResponderMove={({ nativeEvent }) => sampleStroke(nativeEvent.locationX, nativeEvent.locationY)}
+          onResponderRelease={({ nativeEvent }) => { void finishStroke(nativeEvent.locationX, nativeEvent.locationY); }}
+          onResponderTerminate={() => { strokeRef.current = []; setStroke([]); }}
+        >
+          <Svg width="100%" height="100%" pointerEvents="none">
+            <Polyline points={stroke.map(([x, y]) => `${x},${y}`).join(' ')} fill="none"
+              stroke={COLORS.draft} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" />
+          </Svg>
+        </View>
+      ) : null}
+
       {/* Mode hint banner */}
       {mode.kind !== 'view' ? (
         <View style={styles.banner} pointerEvents="none">
@@ -416,6 +492,8 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
               ? 'Tap the map to place'
               : mode.kind === 'move-point'
                 ? 'Tap the new location'
+                : mode.kind === 'draw-freehand'
+                  ? strokeHint || (mode.open ? 'Drag a finger to draw a line' : 'Drag a finger around the area')
                 : draft.length < 3
                   ? `Tap to add corners (${draft.length}/3 minimum)`
                   : `${draft.length} corners. Tap Done when finished`}
@@ -424,7 +502,7 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
       ) : null}
 
       {/* Floating map buttons (right side) */}
-      <View style={styles.sideButtons} pointerEvents="box-none">
+      {mode.kind !== 'draw-freehand' ? <View style={styles.sideButtons} pointerEvents="box-none">
         {cacheTarget ? <RoundButton label="Cache" onPress={showCache} accessibilityLabel="Center on my assigned cache" /> : null}
         {bounds ? <RoundButton label="Fit" onPress={fitBlock} accessibilityLabel="Show whole block" /> : null}
         {showUserLocation ? (
@@ -435,7 +513,20 @@ export function BlockMap(rawProps: BlockMapProps): JSX.Element {
             accessibilityLabel={loc.position ? 'Center on my location' : 'Waiting for GPS'}
           />
         ) : null}
-      </View>
+      </View> : null}
+
+      {mode.kind === 'draw-freehand' ? (
+        <View style={styles.drawBar} pointerEvents="box-none">
+          <BigButton label="Cancel" color="#555" onPress={() => {
+            strokeGeneration.current += 1;
+            strokeRef.current = [];
+            setStroke([]);
+            setStrokeHint('');
+            setProjecting(false);
+            mode.onCancel();
+          }} />
+        </View>
+      ) : null}
 
       {/* Drawing controls */}
       {drawing ? (

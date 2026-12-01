@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { diffPlans, hasChanges, makeSuggestion, publish, PublishConflictError, rebaseDraft, startDraft, today, updateDraft } from '../../core/plan';
+import { diffPlans, hasChanges, makeSuggestion, publish, PublishConflictError, rebaseDraft, startWorkingDraft, updateDraft } from '../../core/plan';
 import type { Draft, ID, PlanChange, PlanContent, PlanSuggestion, PlanVersion } from '../../core/types';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../store';
 
@@ -85,7 +85,7 @@ export function usePlanDraft(blockId: ID | undefined) {
       setLocal(stored);
       return stored;
     }
-    const fresh = startDraft(blockId, await store.getLatestVersion(blockId), today());
+    const fresh = startWorkingDraft(blockId, await store.getLatestVersion(blockId));
     localRef.current = fresh;
     setLocal(fresh);
     await persist(fresh);

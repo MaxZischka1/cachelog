@@ -16,7 +16,8 @@ import type { BlockMapProps } from './BlockMap';
 import { buildGhostFeatures, buildPinFeatures, buildPlanFeatures, type FC } from './features';
 import { projectionAround, projectionFromCorners, type ImageProjection, type Norm } from './imageProjection';
 import { COLORS } from './style';
-import { lassoToRing } from './simplify';
+import { isValidLngLat } from './geo';
+import { lassoToRing, segDist, strokeToLine } from './simplify';
 import { useUserLocationInternal } from './useUserLocation';
 
 const MIN_SCALE = 0.6;
@@ -56,7 +57,7 @@ function rings(fc: FC): { ring: LngLat[]; props: Record<string, any> }[] {
 }
 
 export function ImageMap(props: BlockMapProps): JSX.Element {
-  const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, pins, style } = props;
+  const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, onSelectSketch, pins, style } = props;
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
   const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
   const loc = props.userLocation ?? ownLocation;
@@ -83,6 +84,8 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       ...allPoints(features.caches),
       ...allPoints(features.hazardAreas),
       ...allPoints(features.hazardPoints),
+      ...allPoints(features.sketchLines),
+      ...allPoints(features.sketchLabels),
       ...vectors.flatMap((v) => allPoints(v.geojson as FC)),
     ];
     return projectionAround(pts);
@@ -175,7 +178,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       default:
         break;
     }
-    if (!onSelect) return;
+    if (!onSelect && !onSelectSketch) return;
     // Points first (closest within reach), then areas.
     let best: { d: number; type: 'cache' | 'hazard' | 'pin'; id: string } | null = null;
     const consider = (fc: FC, type: 'cache' | 'hazard' | 'pin') => {
@@ -188,10 +191,22 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     consider(pinFC, 'pin');
     consider(features.caches, 'cache');
     consider(features.hazardPoints, 'hazard');
-    if (best) return onSelect({ type: (best as { type: 'cache' | 'hazard' | 'pin' }).type, id: (best as { id: string }).id });
-    for (const { ring, props: p } of rings(features.hazardAreas)) if (pointInPolygon(ll, ring)) return onSelect({ type: 'hazard', id: p.id });
-    for (const { ring, props: p } of rings(features.pieces)) if (pointInPolygon(ll, ring)) return onSelect({ type: 'piece', id: p.id });
-    onSelect(null);
+    if (best) return onSelect?.({ type: (best as { type: 'cache' | 'hazard' | 'pin' }).type, id: (best as { id: string }).id });
+    for (const { ring, props: p } of rings(features.hazardAreas)) if (pointInPolygon(ll, ring)) return onSelect?.({ type: 'hazard', id: p.id });
+    if (onSelectSketch) {
+      const label = features.sketchLabels.features.find(({ geometry, properties }) => {
+        if (geometry.type !== 'Point') return false;
+        const [sx, sy] = toScreen(geometry.coordinates as LngLat);
+        return Math.abs(x - sx) < Math.max(HIT_PX, properties.label.length * 3) && Math.abs(y - sy) < HIT_PX / 2;
+      });
+      if (label) return onSelectSketch(label.properties.id);
+      const line = features.sketchLines.features.find(({ geometry }) => geometry.type === 'LineString' &&
+        geometry.coordinates.some((point, index, path) => index > 0 &&
+          segDist([x, y], toScreen(path[index - 1] as LngLat), toScreen(point as LngLat)) <= HIT_PX / 2));
+      if (line?.properties) return onSelectSketch(line.properties.id);
+    }
+    for (const { ring, props: p } of rings(features.pieces)) if (pointInPolygon(ll, ring)) return onSelect?.({ type: 'piece', id: p.id });
+    onSelect?.(null);
   };
 
   const pan = Gesture.Pan()
@@ -235,18 +250,26 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       if (ok) onTap(e.x, e.y);
     });
   const freehand = mode.kind === 'draw-freehand';
+  const openStroke = freehand && !!mode.open;
   const lastScreen = useRef<Pt>([0, 0]);
   const toContent = (x: number, y: number): Pt => [(x - tx.value) / scale.value, (y - ty.value) / scale.value];
   const finishLasso = () => {
     const pts = lassoRef.current;
     lassoRef.current = [];
-    const ring = lassoToRing(pts, 2.5 / scale.value, 24 / scale.value);
+    const ring = openStroke
+      ? strokeToLine(pts, 2.5 / scale.value, 8 / scale.value)
+      : lassoToRing(pts, 2.5 / scale.value, 24 / scale.value);
     if (!ring || !proj || mode.kind !== 'draw-freehand') {
       setLasso([]);
-      if (pts.length) setLassoHint('Too small. Drag around the whole area.');
+      if (pts.length) setLassoHint(openStroke ? 'Drag a longer line.' : 'Too small. Drag around the whole area.');
       return;
     }
     const lls = ring.map(([x, y]) => proj.toLngLat([x / cw, y / ch]));
+    if (!lls.every(isValidLngLat)) {
+      setLasso([]);
+      setLassoHint('Could not place the drawing. Try again.');
+      return;
+    }
     setLasso(ring);
     setLassoHint(null);
     mode.onDone(lls);
@@ -268,7 +291,18 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       lassoRef.current = [...lassoRef.current, toContent(e.x, e.y)];
       setLasso(lassoRef.current);
     })
-    .onEnd(() => finishLasso());
+    .onEnd((event, success) => {
+      if (success) {
+        lassoRef.current = [...lassoRef.current, toContent(event.x, event.y)];
+        finishLasso();
+      }
+    })
+    .onFinalize((_event, success) => {
+      if (!success) {
+        lassoRef.current = [];
+        setLasso([]);
+      }
+    });
   const twoFingerPan = Gesture.Pan()
     .runOnJS(true)
     .minPointers(2)
@@ -356,10 +390,15 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               {rings(features.hazardAreas).map(({ ring, props: p }) => (
                 <Polygon key={p.id} points={poly(ring)} fill={COLORS.hazardAreaFill} fillOpacity={0.25} stroke={COLORS.hazardAreaLine} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
               ))}
+              {features.sketchLines.features.map(({ geometry, properties }, index) => geometry.type === 'LineString' ? (
+                <Polyline key={`${properties.id}-${index}`} points={poly(geometry.coordinates as LngLat[])}
+                  fill="none" stroke={properties.color} strokeWidth={properties.lineWidth}
+                  strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              ) : null)}
               {lasso.length > 1 ? (
                 <Polyline
                   points={lasso.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}
-                  fill={COLORS.draft}
+                  fill={openStroke ? 'none' : COLORS.draft}
                   fillOpacity={0.15}
                   stroke={COLORS.draft}
                   strokeWidth={3}
@@ -384,6 +423,11 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               </Marker>
             );
           })}
+          {features.sketchLabels.features.map(({ geometry, properties }) => geometry.type === 'Point' ? (
+            <Marker key={properties.id} at={toPx(geometry.coordinates as LngLat)} scale={scale} tx={tx} ty={ty}>
+              <Text style={[styles.pieceLabel, properties.highlight && styles.pieceLabelHl]} numberOfLines={1}>{properties.label}</Text>
+            </Marker>
+          ) : null)}
           {features.hazardPoints.features.map((f) => (
             <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
               <View style={[styles.dot, { backgroundColor: COLORS.hazardPoint }]}>
@@ -433,7 +477,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
         <View style={[styles.banner, (drawing || freehand) && styles.bannerAboveBar]} pointerEvents="none">
           <Text style={styles.bannerText}>
             {mode.kind === 'draw-freehand'
-              ? lassoHint ?? 'Drag a finger around the area. Two fingers move the map.'
+              ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag a finger around the area. Two fingers move the map.')
               : mode.kind === 'place-point'
               ? 'Tap the map to place'
               : mode.kind === 'move-point'

@@ -4,6 +4,7 @@ import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PdfRendererHost } from '../pdf/PdfRenderer';
+import { MapPlacementHost } from '../ui/MapPlacement';
 import { PlanterRadioProvider } from '../ui/crewRadio';
 import { StoreProvider } from '../ui/store';
 import { colors, font } from '../ui/theme';
@@ -15,6 +16,7 @@ export default function RootLayout() {
         <StoreProvider>
           <PlanterRadioProvider>
             <PdfRendererHost />
+            <MapPlacementHost />
             <StatusBar style="light" />
             <Stack
               screenOptions={{

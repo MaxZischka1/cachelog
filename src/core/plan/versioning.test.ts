@@ -1,7 +1,7 @@
 import type { PlanContent } from '../types';
 import { assignmentFor, emptyPlan, loadList } from './content';
 import { dayString, newId, nowIso, today } from './ids';
-import { PublishConflictError, hasChanges, publish, quickPublish, revertTo, startDraft, updateDraft } from './versioning';
+import { PublishConflictError, hasChanges, publish, quickPublish, revertTo, startDraft, startWorkingDraft, updateDraft } from './versioning';
 import { ORIGIN, sampleVersion, samplePlan } from './testFixtures';
 
 const frozen = <T>(x: T): T => {
@@ -14,6 +14,13 @@ const frozen = <T>(x: T): T => {
   walk(x);
   return x;
 };
+
+it('keeps a future planting date when reopening its plan and rolls older plans to today', () => {
+  const version = sampleVersion();
+  expect(startWorkingDraft(version.blockId, version, '2026-05-11').content.day).toBe(version.content.day);
+  expect(startWorkingDraft(version.blockId, version, '2026-05-13').content.day).toBe('2026-05-13');
+  expect(startWorkingDraft(version.blockId, null, '2026-05-11').content.day).toBe('2026-05-11');
+});
 
 describe('ids & time', () => {
   it('newId is 16 URL-safe chars and unique', () => {

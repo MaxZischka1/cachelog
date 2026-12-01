@@ -2,7 +2,7 @@
 
 type P = [number, number];
 
-function segDist(p: P, a: P, b: P): number {
+export function segDist(p: P, a: P, b: P): number {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const len2 = dx * dx + dy * dy;
   if (len2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
@@ -32,6 +32,12 @@ export function simplifyLine<T extends P>(pts: T[], tol: number): T[] {
     }
   }
   return pts.filter((_, i) => keep[i]);
+}
+
+export function strokeToLine<T extends P>(points: T[], tolerance: number, minSpan: number): T[] | null {
+  if (points.length < 2) return null;
+  const [x, y] = points[0];
+  return points.some(([px, py]) => Math.hypot(px - x, py - y) >= minSpan) ? simplifyLine(points, tolerance) : null;
 }
 
 /**

@@ -69,16 +69,12 @@ export function PlantersPanel({ content, onEdit }: { content: PlanContent; onEdi
               allowNone
               noneLabel="Unassigned"
               onChange={(pieceId) => {
-                const cacheId = pieceId ? a?.cacheId ?? nearestCache(content, pieceId) : undefined;
+                const cacheId = a?.cacheId ?? (pieceId ? nearestCache(content, pieceId) : undefined);
                 void run(setAssignment(p.id, pieceId, cacheId));
               }}
             />
-            {a ? (
-              <>
-                <Text style={styles.label}>Cache</Text>
-                <ChipPicker options={cacheOptions} value={a.cacheId} allowNone noneLabel="No cache" onChange={(cacheId) => void run(setAssignment(p.id, a.pieceId, cacheId))} />
-              </>
-            ) : null}
+            <Text style={styles.label}>Cache</Text>
+            <ChipPicker options={cacheOptions} value={a?.cacheId} allowNone noneLabel="No cache" onChange={(cacheId) => void run(setAssignment(p.id, a?.pieceId, cacheId))} />
             <View style={styles.row}>
               <Button style={styles.flex} size="small" variant="secondary" title="Rename" onPress={() => setRenaming(p.id)} />
               <Button
