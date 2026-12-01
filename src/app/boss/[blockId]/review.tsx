@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
+import { assignmentFor, serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
 import { shareTextFile } from '../../../ui/files';
 import { fmtDay, safeFileName } from '../../../ui/format';
 import React, { useMemo, useState } from 'react';
@@ -82,6 +82,13 @@ export default function ReviewScreen() {
     );
   }
 
+  const content = plan.draft.content;
+  const cacheIds = new Set(content.caches.map(cache => cache.id));
+  const withoutCache = content.planters.filter(planter => {
+    const cacheId = assignmentFor(content, planter.id)?.cacheId;
+    return !cacheId || !cacheIds.has(cacheId);
+  });
+
   return (
     <Screen
       footer={
@@ -103,6 +110,13 @@ export default function ReviewScreen() {
           style={styles.map}
         />
       </View>
+      {withoutCache.length ? (
+        <Card title="No starting cache" tone="warning">
+          <Text style={styles.change}>{withoutCache.map(planter => planter.name).join(', ')}</Text>
+          <Button title="Edit crew assignments" size="small" variant="secondary"
+            onPress={() => router.dismissTo({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
+        </Card>
+      ) : null}
       {plan.mergeNotes.length ? (
         <Section title="The plan changed while you were drafting">
           <Muted>Your draft was moved onto v{plan.latest?.version}. Check these:</Muted>

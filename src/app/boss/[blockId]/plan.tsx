@@ -19,10 +19,10 @@ type Tab = 'map' | 'crew' | 'load';
 
 /** Plan editor: map (caches, pieces, hazards), crew assignments, load list. Edits go to the draft. */
 export default function PlanEditor() {
-  const { blockId } = useLocalSearchParams<{ blockId: string }>();
+  const { blockId, tab: selectedTab } = useLocalSearchParams<{ blockId: string; tab?: Tab }>();
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
-  const [tab, setTab] = useState<Tab>('map');
+  const tab: Tab = selectedTab === 'crew' || selectedTab === 'load' ? selectedTab : 'map';
 
   // Open (or create) the draft as soon as the editor opens.
   useEffect(() => {
@@ -58,7 +58,7 @@ export default function PlanEditor() {
       <View style={styles.tabs}>
         <Segmented<Tab>
           value={tab}
-          onChange={setTab}
+          onChange={tab => router.setParams({ tab })}
           options={[
             { value: 'map', label: 'Map' },
             { value: 'crew', label: `Crew${content ? ` (${content.planters.length})` : ''}` },
