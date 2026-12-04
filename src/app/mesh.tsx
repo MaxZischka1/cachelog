@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { usePlanterRadio, useBossRadio, type useCrewRadio } from '../ui/crewRadio';
+import { useSendUpdates } from '../ui/hooks/useSendUpdates';
 import { Screen } from '../ui/Screen';
 import { Body, InfoRow, Muted } from '../ui/Section';
 import { colors, font, radius, spacing, touch } from '../ui/theme';
@@ -40,6 +41,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
     incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio, setPairFields,
   } = radio;
+  const updates = useSendUpdates(block?.id);
   useEffect(() => stopScan, [stopScan]);
 
   return (
@@ -58,10 +60,13 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
       </Card>
 
       {!isBoss && block ? (
-        <Card title="Bag-ups and corrections">
+        <Card title="Crew updates">
           <InfoRow label="Awaiting boss receipt" value={String(radio.bagSync.pending)} />
           <InfoRow label="Saved by boss phone" value={String(radio.bagSync.delivered)} />
-          {radio.bagSync.fileOnly ? <Muted>{radio.bagSync.fileOnly} too large for radio. Share your crew update file.</Muted> : null}
+          {radio.bagSync.fileOnly ? <Muted>{radio.bagSync.fileOnly} to send using the crew update file.</Muted> : null}
+          {radio.bagSync.fileOnly || radio.bagSync.pending ? (
+            <Button title="Share crew update file" variant="secondary" busy={updates.sending} onPress={updates.send} />
+          ) : null}
         </Card>
       ) : null}
       {reconnecting ? (

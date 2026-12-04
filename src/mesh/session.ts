@@ -155,9 +155,9 @@ export class MeshSession {
     if (!uint32(packetId)) throw new Error('Invalid packet ID');
     const peerKey = this.pinnedKeys.get(to);
     if (!peerKey) throw new Error('Recipient radio is not pinned');
-    const payload = frame.kind === 'bagup' || frame.kind === 'bag-void' || frame.kind === 'bag-ack'
-      ? encodeBagFrame(frame)
-      : encodeFrame(frame);
+    const payload = 'revision' in frame
+      ? encodeFrame(frame)
+      : encodeBagFrame(frame);
     const data = directPacket(to, peerKey, packetId, payload);
     try {
       await this.io(() => this.gatt.write(TO_RADIO, data));

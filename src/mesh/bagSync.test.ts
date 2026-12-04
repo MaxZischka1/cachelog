@@ -1,5 +1,5 @@
 import type { BagUpEntry, VoidEntry } from '../core/types';
-import { bagAckFor, bagEntryFor, bagFrameFor, decodeBagFrame, encodeBagFrame, matchesBagAck } from './bagSync';
+import { bagAckFor, bagEntryFor, bagFrameFor, decodeBagFrame, encodeBagFrame, matchesBagAck, type RadioLogEntry } from './bagSync';
 
 const bag: BagUpEntry = {
   type: 'bagup', id: 'L5PU4xmXpGV4dAef', blockId: 'north-block', planterId: 'planter-1',
@@ -12,9 +12,23 @@ const correction: VoidEntry = {
   createdAt: '2026-06-11T04:34:18.006Z', deviceId: bag.deviceId, author: bag.author,
   targetId: bag.id, reason: 'Wrong cache picked',
 };
-const outgoing = (entry: BagUpEntry | VoidEntry) => bagFrameFor(entry, bag.blockId, bag.planterId);
+const outgoing = (entry: RadioLogEntry) => bagFrameFor(entry, bag.blockId, bag.planterId);
 
-it.each([bag, correction])('round-trips the original $type log entry from the authenticated context', entry => {
+const context = {
+  blockId: bag.blockId, planterId: bag.planterId, day: bag.day,
+  createdAt: bag.createdAt, deviceId: bag.deviceId, author: bag.author,
+};
+const pin: RadioLogEntry = {
+  ...context, type: 'pin', id: 'yu4maV6EcXSLKpid', kind: 'hazard', position: [-124.353654321, 49.987654321],
+  cacheId: bag.cacheId, pieceId: 'EJkL7CsA8uW4HG2-', note: 'Wasps',
+};
+const barePin: RadioLogEntry = { ...context, type: 'pin', id: 'pin-2', kind: 'note', position: [-123.1, 48.1] };
+const resolution: RadioLogEntry = { ...context, type: 'pin-resolved', id: 'pin-3', pinId: pin.id, note: '' };
+const pieceStatus: RadioLogEntry = {
+  ...context, type: 'piece-status', id: 'status-1', pieceId: 'EJkL7CsA8uW4HG2-', status: 'in-progress',
+};
+
+it.each([bag, correction, pin, barePin, resolution, pieceStatus])('round-trips the original $type log entry from the authenticated context', entry => {
   const frame = outgoing(entry);
   const bytes = encodeBagFrame(frame);
   expect(bytes.length).toBeLessThanOrEqual(200);
@@ -24,6 +38,27 @@ it.each([bag, correction])('round-trips the original $type log entry from the au
   expect(bagEntryFor(decoded, bag.blockId, bag.planterId)).toEqual(entry);
   expect(bagEntryFor(decoded, bag.blockId, 'planter-2')).toBeNull();
   expect(bagEntryFor(decoded, 'west-block', bag.planterId)).toBeNull();
+  expect(matchesBagAck(frame, bagAckFor(frame))).toBe(true);
+});
+
+it('validates the new entry kinds, coordinates, optional IDs and planter stamp', () => {
+  expect(() => encodeBagFrame(outgoing({ ...pin, position: [181, 49] }))).toThrow('Invalid radio log entry');
+  expect(() => encodeBagFrame(outgoing({ ...pin, cacheId: '' }))).toThrow('Invalid radio log entry');
+  expect(() => encodeBagFrame(outgoing({ ...resolution, pinId: resolution.id }))).toThrow('Invalid radio log entry');
+  expect(() => outgoing({ ...pin, planterId: undefined })).toThrow('another block or planter');
+  expect(() => outgoing({ ...pieceStatus, planterId: 'planter-2' })).toThrow('another block or planter');
+  expect(() => encodeBagFrame(outgoing({ ...pin, note: 'é'.repeat(100) }))).toThrow('exceeds 200 bytes');
+});
+
+it('keeps the existing bag-up, void and acknowledgement payloads', () => {
+  const asWire = (frame: Parameters<typeof encodeBagFrame>[0]) =>
+    JSON.parse(new TextDecoder().decode(encodeBagFrame(frame)));
+  const details = (entry: BagUpEntry | VoidEntry) =>
+    [outgoing(entry).scope, entry.id, entry.day, entry.createdAt, entry.deviceId, entry.author];
+  expect(asWire(outgoing(bag))).toEqual(['CB1', 'b', ...details(bag), bag.cacheId, [['Sx', 152], ['Fd', 13]]]);
+  expect(asWire(outgoing(correction))).toEqual(['CB1', 'v', ...details(correction), bag.id, correction.reason]);
+  const ack = bagAckFor(outgoing(bag));
+  expect(asWire(ack)).toEqual(['CB1', 'a', ack.scope, bag.id, ack.digest]);
 });
 
 it('matches persisted acknowledgements to the entry identity, content and scope', () => {

@@ -41,7 +41,7 @@ Legend: **[v1]** spring pilot with one crew · **[v2]** after the pilot · **[la
 - [v2] Camp sync over local Wi-Fi / Starlink (crew boss phone or a camp server)
 - [pilot] iOS BLE with pinned Meshtastic peers carries assignment-only revisions and separate delivery and human confirmation. Full plan files carry map geometry.
 - [pilot] Planter phones queue bag-ups and corrections in the existing append-only log. The boss deduplicates entries across radio and file exchange. A new local SQLite receipt table tracks acknowledged uploads. The plan and crew-update file formats stay compatible.
-- [pilot] The active radio link and pending bag uploads are visible on field screens. Pin and piece-status exchange still uses crew update files.
+- [pilot] The active radio link and pending bag uploads are visible on field screens. Short planter pins, pin resolutions and assigned-piece status upload over the same verified radio link. New field entries carry an optional planterId in the existing JSON record. Older entries remain shareable by file.
 - [Protocol and two-phone acceptance test](docs/crew-radio.md)
 
 ## 4b. Planning together (added in v0.2)

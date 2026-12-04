@@ -16,7 +16,10 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
     async <T extends LogEntry['type']>(type: T, fields: Fields<T>): Promise<EntryOf<T>> => {
       if (!blockId) throw new Error('No block selected.');
       if (!settings) throw new Error('Set up this phone first (name and role).');
-      const e = makeEntry(type, fields, { blockId, day, deviceId: settings.deviceId, author: settings.userName });
+      const e = makeEntry(type, fields, {
+        blockId, day, deviceId: settings.deviceId, author: settings.userName,
+        planterId: settings.role === 'planter' && settings.activeBlockId === blockId ? settings.planterId : undefined,
+      });
       await store.appendLog([e]);
       bump();
       return e;

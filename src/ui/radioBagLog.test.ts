@@ -1,5 +1,5 @@
 import { MemoryStore } from '../db/memoryStore';
-import type { BagUpEntry, PlanVersion, VoidEntry } from '../core/types';
+import type { BagUpEntry, Piece, PieceStatusEntry, PinEntry, PinResolvedEntry, PlanVersion, VoidEntry } from '../core/types';
 import { bagAckFor, bagFrameFor } from '../mesh/bagSync';
 import { nextRadioBag, radioBagOutbox, receiveRadioBag, recordRadioBagAck } from './radioBagLog';
 
@@ -79,4 +79,60 @@ test('gives later entries their turn, spaces retries, and keeps retrying after a
   expect(nextRadioBag([frame, voidFrame], attempts, 316000)).toBe(voidFrame);
   attempts.clear();
   expect(nextRadioBag([frame, voidFrame], attempts, 9999999)).toBe(frame);
+});
+
+test('stores attributed crew pins and resolves a known pin from a later day', async () => {
+  const store = new MemoryStore();
+  await store.addVersion(publication);
+  const pin: PinEntry = {
+    type: 'pin', id: 'pin', blockId: bag.blockId, planterId: bag.planterId,
+    deviceId: bag.deviceId, author: bag.author, day: bag.day, createdAt: bag.createdAt,
+    kind: 'hazard', position: [-122, 54], note: 'Wasps',
+  };
+  const resolution: PinResolvedEntry = {
+    type: 'pin-resolved', id: 'resolved', pinId: pin.id, blockId: bag.blockId, planterId: 'another',
+    deviceId: 'second-device', author: 'Pat', day: '2026-11-27', createdAt: '2026-11-27T12:00:00.000Z',
+  };
+  const pinFrame = bagFrameFor(pin, bag.blockId, bag.planterId);
+  const resolutionFrame = bagFrameFor(resolution, bag.blockId, 'another');
+  expect(await record(store, resolutionFrame, 'another')).toBeNull();
+  expect(await record(store, pinFrame)).toEqual({ ack: bagAckFor(pinFrame), added: true });
+  expect(await record(store, resolutionFrame, 'another')).toEqual({ ack: bagAckFor(resolutionFrame), added: true });
+  expect(await store.listLog(bag.blockId)).toEqual([pin, resolution]);
+  const pinVoid = bagFrameFor({ ...correction, targetId: pin.id }, bag.blockId, 'another');
+  expect(await record(store, pinVoid, 'another')).toBeNull();
+});
+
+test('requires a real piece and a recorded assignment to the authenticated planter', async () => {
+  const store = new MemoryStore();
+  const piece: Piece = { id: 'piece', name: 'Piece A', polygon: [[-122, 54], [-123, 54], [-123, 53]] };
+  await store.addVersion({
+    ...publication,
+    content: {
+      ...publication.content, pieces: [piece], assignments: [{ planterId: bag.planterId, pieceId: piece.id }],
+    },
+  });
+  const update: PieceStatusEntry = {
+    type: 'piece-status', id: 'piece-update', blockId: bag.blockId, planterId: bag.planterId,
+    deviceId: bag.deviceId, author: bag.author, day: bag.day, createdAt: bag.createdAt,
+    pieceId: piece.id, status: 'complete',
+  };
+  const updateFrame = bagFrameFor(update, bag.blockId, bag.planterId);
+  const otherFrame = bagFrameFor({ ...update, planterId: 'another' }, bag.blockId, 'another');
+  const unknownFrame = bagFrameFor({ ...update, pieceId: 'unknown-piece' }, bag.blockId, bag.planterId);
+  expect(await record(store, otherFrame, 'another')).toBeNull();
+  expect(await record(store, unknownFrame)).toBeNull();
+  expect(await record(store, updateFrame)).toEqual({ ack: bagAckFor(updateFrame), added: true });
+  expect(await store.listLog(bag.blockId)).toEqual([update]);
+});
+
+test('offers legacy unassigned entries and unsupported pin voids as file-only', () => {
+  const pin: PinEntry = {
+    type: 'pin', id: 'legacy-pin', blockId: bag.blockId, deviceId: bag.deviceId, author: bag.author,
+    day: bag.day, createdAt: bag.createdAt, kind: 'note', position: [-122, 54],
+  };
+  const pinVoid = { ...correction, targetId: pin.id };
+  const otherPin = { ...pin, id: 'another-pin', planterId: 'another' };
+  expect(radioBagOutbox([pin, pinVoid, otherPin], [], bag.blockId, bag.planterId, bag.deviceId))
+    .toEqual({ pending: [], delivered: 0, fileOnly: 2 });
 });

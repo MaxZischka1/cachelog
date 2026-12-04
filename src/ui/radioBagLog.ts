@@ -1,20 +1,43 @@
 import type { Store } from '../core/store';
-import type { BagUpEntry, LogEntry, RadioBagReceipt, VoidEntry } from '../core/types';
-import { bagAckFor, bagEntryFor, bagFrameFor, matchesBagAck, type BagAck, type BagFrame } from '../mesh/bagSync';
+import type { LogEntry, RadioBagReceipt, VoidEntry } from '../core/types';
+import { bagAckFor, bagEntryFor, bagFrameFor, matchesBagAck, type BagAck, type BagFrame, type RadioLogEntry } from '../mesh/bagSync';
 
-type RadioBagEntry = BagUpEntry | VoidEntry;
-
-function isPlanterBagEntry(entry: LogEntry, planterId: string, find: (id: string) => LogEntry | undefined): entry is RadioBagEntry {
-  let target = entry;
+function voidTarget(entry: VoidEntry, find: (id: string) => LogEntry | undefined): LogEntry | undefined {
+  let target: LogEntry = entry;
   const visited = new Set<string>();
   while (target.type === 'void') {
-    if (visited.has(target.id)) return false;
+    if (visited.has(target.id)) return undefined;
     visited.add(target.id);
     const next = find(target.targetId);
-    if (!next || next.blockId !== entry.blockId || next.day !== entry.day) return false;
+    if (!next || next.blockId !== entry.blockId || next.day !== entry.day) return undefined;
     target = next;
   }
-  return target.type === 'bagup' && target.planterId === planterId;
+  return target;
+}
+
+function isRadioLogEntry(entry: LogEntry): entry is RadioLogEntry {
+  return entry.type === 'bagup' || entry.type === 'void' || entry.type === 'pin' ||
+    entry.type === 'pin-resolved' || entry.type === 'piece-status';
+}
+
+function isAllowedRadioLogEntry(
+  entry: RadioLogEntry, planterId: string, find: (id: string) => LogEntry | undefined,
+): boolean {
+  switch (entry.type) {
+    case 'bagup':
+      return entry.planterId === planterId;
+    case 'void': {
+      const target = voidTarget(entry, find);
+      return target?.type === 'bagup' && target.planterId === planterId;
+    }
+    case 'pin-resolved': {
+      const target = find(entry.pinId);
+      return entry.planterId === planterId && target?.type === 'pin' && target.blockId === entry.blockId;
+    }
+    case 'pin':
+    case 'piece-status':
+      return entry.planterId === planterId;
+  }
 }
 
 export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blockId: string, planterId: string, deviceId: string) {
@@ -26,8 +49,16 @@ export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blo
   let delivered = 0;
   let fileOnly = 0;
   for (const entry of log) {
-    if (entry.blockId !== blockId || entry.deviceId !== deviceId ||
-        !isPlanterBagEntry(entry, planterId, id => entries.get(id))) continue;
+    if (entry.blockId !== blockId || entry.deviceId !== deviceId || !isRadioLogEntry(entry)) continue;
+    if (!isAllowedRadioLogEntry(entry, planterId, id => entries.get(id))) {
+      if ((entry.type === 'pin' || entry.type === 'pin-resolved' || entry.type === 'piece-status') &&
+          (entry.planterId === undefined || entry.planterId === planterId)) fileOnly++;
+      if (entry.type === 'void') {
+        const target = voidTarget(entry, id => entries.get(id));
+        if (target?.type === 'pin' || target?.type === 'pin-resolved' || target?.type === 'piece-status') fileOnly++;
+      }
+      continue;
+    }
     try {
       const frame = bagFrameFor(entry, blockId, planterId);
       const ack = bagAckFor(frame);
@@ -44,7 +75,8 @@ export async function recordRadioBagAck(store: Store, ack: BagAck, blockId: stri
   const log = await store.listLog(blockId);
   const entries = new Map(log.map(entry => [entry.id, entry]));
   const entry = entries.get(ack.entryId);
-  if (!entry || entry.deviceId !== deviceId || !isPlanterBagEntry(entry, planterId, id => entries.get(id))) return false;
+  if (!entry || entry.deviceId !== deviceId || !isRadioLogEntry(entry) ||
+      !isAllowedRadioLogEntry(entry, planterId, id => entries.get(id))) return false;
   if (!matchesBagAck(bagFrameFor(entry, blockId, planterId), ack)) return false;
   return store.saveRadioBagReceipt({ blockId, planterId, entryId: ack.entryId, digest: ack.digest });
 }
@@ -56,8 +88,8 @@ export async function receiveRadioBag(
   if (!entry || !isCurrent()) return null;
   const ack = bagAckFor(frame);
   const matches = (stored: LogEntry | null) => {
-    if (stored?.blockId !== blockId ||
-        (stored.type !== 'void' && (stored.type !== 'bagup' || stored.planterId !== planterId))) return false;
+    if (stored?.blockId !== blockId || stored.type !== entry.type) return false;
+    if (stored.type !== 'void' && (!('planterId' in stored) || stored.planterId !== planterId)) return false;
     try {
       return matchesBagAck(bagFrameFor(stored, blockId, planterId), ack);
     } catch {
@@ -70,11 +102,23 @@ export async function receiveRadioBag(
   if (entry.type === 'void') {
     const log = await store.listLog(blockId, entry.day);
     const entries = new Map(log.map(item => [item.id, item]));
-    if (!isPlanterBagEntry(entry, planterId, id => entries.get(id))) return null;
-  } else if (!existing) {
-    // A lagging planter may still have bag-ups against a cache from an older publication.
+    if (!isAllowedRadioLogEntry(entry, planterId, id => entries.get(id))) return null;
+  } else if (entry.type === 'pin-resolved') {
+    const pin = await store.getLogEntry(entry.pinId);
+    if (!isAllowedRadioLogEntry(entry, planterId, () => pin ?? undefined)) return null;
+  } else if (!existing || entry.type === 'piece-status') {
+    // A planter may still be working from an older publication.
     const versions = await store.listVersions(blockId);
-    if (!versions.some(({ content }) => content.caches.some(cache => cache.id === entry.cacheId))) return null;
+    const knownCache = (id: string) => versions.some(({ content }) => content.caches.some(cache => cache.id === id));
+    if (entry.type === 'bagup' && !knownCache(entry.cacheId)) return null;
+    if (entry.type === 'pin' && (
+      (entry.cacheId && !knownCache(entry.cacheId)) ||
+      (entry.pieceId && !versions.some(({ content }) => content.pieces.some(piece => piece.id === entry.pieceId)))
+    )) return null;
+    if (entry.type === 'piece-status' && !versions.some(({ content }) =>
+      content.pieces.some(piece => piece.id === entry.pieceId) &&
+      content.assignments.some(item => item.planterId === planterId && item.pieceId === entry.pieceId),
+    )) return null;
   }
   if (!isCurrent()) return null;
   if (!existing) await store.appendLog([entry]);

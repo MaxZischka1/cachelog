@@ -303,7 +303,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
           if (connectionAttempt.current === attempt) setBatteryLevel(level);
         },
         onFrame: async (frame, from) => {
-          if (frame.kind === 'bagup' || frame.kind === 'bag-void' || frame.kind === 'bag-ack') {
+          if ('entry' in frame || frame.kind === 'bag-ack') {
             if (Platform.OS !== 'ios' || !blockId || !appIsActive()) return;
             const isCurrent = () => session.current === radioSession && appIsActive();
             try {
@@ -331,7 +331,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
                 if (isCurrent()) await radioSession.send(result.ack, packetId(), from);
               }
             } catch {
-              if (isCurrent()) setMessage('A bag-up update or receipt could not be saved. It will retry.');
+              if (isCurrent()) setMessage('A crew update or receipt could not be saved. It will retry.');
             }
           } else if (frame.kind === 'plan') {
             if (isBoss || !blockId || !planterId) return;
@@ -467,7 +467,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     try {
       await radioSession.send(frame, packetId(), node);
     } catch {
-      if (session.current === radioSession) setMessage('Could not send the bag-up update. Cachelog will retry.');
+      if (session.current === radioSession) setMessage('Could not send the crew update. Cachelog will retry.');
     } finally {
       bagSending.current = false;
     }

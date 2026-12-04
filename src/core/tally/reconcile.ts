@@ -11,7 +11,7 @@ import type {
   TallyEntry,
 } from '../types';
 import { formatCount } from './format';
-import { activeEntries, chronological, entriesForDay } from './log';
+import { activeEntries, compareFieldEntries, entriesForDay } from './log';
 import { addCounts, CountMap, polygonAreaHa, sumCounts, toCounts } from './util';
 
 /**
@@ -237,7 +237,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
  */
 export function pieceStatuses(plan: PlanContent, log: LogEntry[]): Record<ID, PieceStatus> {
   const active = activeEntries(log).filter((e) => e.blockId === plan.blockId && e.day <= plan.day);
-  const statusEntries = chronological(active.filter((e): e is PieceStatusEntry => e.type === 'piece-status'));
+  const statusEntries = active.filter((e): e is PieceStatusEntry => e.type === 'piece-status').sort(compareFieldEntries);
   const latest = new Map<ID, PieceStatus>();
   for (const s of statusEntries) latest.set(s.pieceId, s.status);
   const tallied = new Set(active.filter((e): e is TallyEntry => e.type === 'tally').map((t) => t.pieceId));

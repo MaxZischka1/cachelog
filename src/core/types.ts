@@ -241,6 +241,8 @@ export interface TallyEntry extends LogBase {
 export type PieceStatus = 'not-started' | 'in-progress' | 'complete';
 
 export interface PieceStatusEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'piece-status';
   pieceId: ID;
   status: PieceStatus;
@@ -260,6 +262,8 @@ export interface VoidEntry extends LogBase {
 export type PinKind = 'hazard' | 'cache-low' | 'need-trees' | 'unplantable' | 'access' | 'done' | 'question' | 'note';
 
 export interface PinEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'pin';
   kind: PinKind;
   position: LngLat;
@@ -271,6 +275,8 @@ export interface PinEntry extends LogBase {
 
 /** Marks a pin as dealt with. The pin stays in the log; it just stops showing as open. */
 export interface PinResolvedEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'pin-resolved';
   pinId: ID;
   note?: string;
