@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { bytesToHex } from '@noble/hashes/utils';
-import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { assignmentFor } from '../core/plan/content';
 import { radioReadersFor, readersFor } from '../core/tally/receipts';
@@ -10,9 +10,11 @@ import { parseRadioNodeId, parseRadioPublicKey } from '../mesh/pairing';
 import { MeshSession } from '../mesh/session';
 import { activeRadioAssignment, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
 import { bindCrewRadio, rosterRadios } from './crewRadioRoster';
+import { nextRadioBag, receiveRadioBag, recordRadioBagAck, radioBagOutbox, type BagAttempt } from './radioBagLog';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from './meshBle';
-import { useBlock, useBump, useLatestVersion, useLog, useRadioDispatches, useSettings, useStore, useVersions } from './store';
+import { useBlock, useBump, useLatestVersion, useLog, useRadioDispatches, useSettings, useStore, useStoreQuery, useVersions } from './store';
 
+const BAG_SEND_INTERVAL_MS = 6000;
 const RECONNECT_DELAYS_MS = [1000, 3000, 8000] as const;
 
 function subscribeToAppState(change: () => void) {
@@ -66,28 +68,42 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const latest = queriedLatest && queriedLatest.blockId === blockId ? queriedLatest : null;
   const isBoss = settings?.role === 'crew-boss';
   const { data: versions = [] } = useVersions(isBoss ? blockId : undefined);
-  const { data: log = [] } = useLog(isBoss ? blockId : undefined);
+  const { data: log = [] } = useLog(blockId);
   const baseline = findBaseline(versions, latest);
   const { data: queriedDispatches = [] } = useRadioDispatches(isBoss ? blockId : undefined, latest?.version, latest?.publishedAt);
   const dispatches = queriedDispatches.filter(item =>
     item.blockId === blockId && item.version === latest?.version && item.publishedAt === latest?.publishedAt);
-  const planterId = settings?.planterId;
+  const planterId = isBoss ? undefined : settings?.planterId;
+  const deviceId = settings?.deviceId;
+  const { data: bagReceipts = [] } = useStoreQuery(
+    store => !isBoss && blockId && planterId ? store.listRadioBagReceipts(blockId, planterId) : Promise.resolve([]),
+    [isBoss, blockId, planterId],
+  );
+  const bagOutbox = useMemo(() =>
+    !isBoss && blockId && planterId && deviceId
+      ? radioBagOutbox(log, bagReceipts, blockId, planterId, deviceId)
+      : { pending: [], delivered: 0, fileOnly: 0 },
+    [isBoss, blockId, planterId, deviceId, log, bagReceipts],
+  );
   const [selectedPlanterId, setSelectedPlanterId] = useState('');
   const savedPair = settings?.planterRadioPair;
   const pairScope = JSON.stringify([settings?.role, blockId, planterId]);
-  const pairMatches = !isBoss && !!savedPair && savedPair.blockId === blockId && savedPair.planterId === planterId;
+  const planterPairMatches = !isBoss && !!savedPair && savedPair.blockId === blockId && savedPair.planterId === planterId;
+  const bossPair = isBoss && settings?.bossRadioPair?.blockId === blockId ? settings?.bossRadioPair : undefined;
+  const pairMatches = planterPairMatches || !!bossPair;
   const [pairDraft, setPairDraft] = useState<{ scope: string; localId: string; peerId: string; peerKey: string }>();
   const pairFields = pairDraft?.scope === pairScope ? pairDraft : {
-    localId: pairMatches ? savedPair?.localId ?? '' : '',
-    peerId: pairMatches ? savedPair?.peerId ?? '' : '',
-    peerKey: pairMatches ? savedPair?.peerPublicKey ?? '' : '',
+    localId: bossPair?.localId ?? (planterPairMatches ? savedPair?.localId ?? '' : ''),
+    peerId: planterPairMatches ? savedPair?.peerId ?? '' : '',
+    peerKey: planterPairMatches ? savedPair?.peerPublicKey ?? '' : '',
   };
   const { localId, peerId, peerKey } = pairFields;
   const [activeScope, setActiveScope] = useState(pairScope);
   const [devices, setDevices] = useState<ScannedRadio[]>([]);
   const [selected, setSelected] = useState<ScannedRadio | null>(null);
-  const rememberedRadio = pairMatches && savedPair?.radioId
-    ? { id: savedPair.radioId, name: savedPair.radioName || 'Saved crew radio' } : null;
+  const rememberedPair = bossPair ?? (planterPairMatches ? savedPair : undefined);
+  const rememberedRadio = rememberedPair?.radioId
+    ? { id: rememberedPair.radioId, name: rememberedPair.radioName || 'Saved crew radio' } : null;
   const chosenRadio = selected ?? rememberedRadio;
   const [radioConnected, setRadioConnected] = useState(false);
   const [connectedPeers, setConnectedPeers] = useState<ReadonlySet<number>>(() => new Set());
@@ -132,6 +148,11 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const connectionAttempt = useRef(0);
   const connectionOpening = useRef(false);
 
+  const autoLinkScope = useRef<string | null>(null);
+  const bagSending = useRef(false);
+  const bagAttempts = useRef(new Map<string, BagAttempt>());
+  const activeBagPeer = useRef<number | null>(null);
+
   const closingLink = useRef<Promise<void> | undefined>(undefined);
 
   const planters = latest?.content.planters ?? [];
@@ -157,6 +178,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     cancelDiscovery();
     session.current?.stop();
     session.current = undefined;
+    activeBagPeer.current = null;
+    bagAttempts.current.clear();
     const old = connection.current;
     connection.current = undefined;
     setRadioConnected(false);
@@ -169,6 +192,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   };
 
   const disconnectRadio = async () => {
+    autoLinkScope.current = pairScope;
     setReconnectTarget(null);
     setReconnectAttempt(0);
     await closeLink();
@@ -179,6 +203,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     cancelDiscovery();
     session.current?.stop();
     session.current = undefined;
+    activeBagPeer.current = null;
+    bagAttempts.current.clear();
     const old = connection.current;
     connection.current = undefined;
     assignmentContext.current = null;
@@ -187,6 +213,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   }, [pairScope, cancelDiscovery]);
 
   const scan = async () => {
+    autoLinkScope.current = pairScope;
     if (connectionOpening.current) return;
     setReconnectTarget(null);
     setReconnectAttempt(0);
@@ -227,6 +254,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     if (bindingBusy || connectionOpening.current || session.current) return;
     const radio = retryTarget?.radio ?? chosenRadio;
     const radioFields = retryTarget ?? { localId, peerId, peerKey };
+    autoLinkScope.current = pairScope;
     if (!retryTarget) {
       setReconnectTarget(null);
       setReconnectAttempt(0);
@@ -275,7 +303,37 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
           if (connectionAttempt.current === attempt) setBatteryLevel(level);
         },
         onFrame: async (frame, from) => {
-          if (frame.kind === 'plan') {
+          if (frame.kind === 'bagup' || frame.kind === 'bag-void' || frame.kind === 'bag-ack') {
+            if (Platform.OS !== 'ios' || !blockId || !appIsActive()) return;
+            const isCurrent = () => session.current === radioSession && appIsActive();
+            try {
+              const device = await store.getSettings();
+              if (!device || !isCurrent()) return;
+              if (frame.kind === 'bag-ack') {
+                if (isBoss || peer !== from || !planterId || device.role !== 'planter' ||
+                    device.activeBlockId !== blockId || device.planterId !== planterId ||
+                    parseRadioNodeId(device.planterRadioPair?.peerId ?? '') !== from ||
+                    bytesToHex(parseRadioPublicKey(device.planterRadioPair?.peerPublicKey ?? '') ?? new Uint8Array()) !==
+                      bytesToHex(key ?? new Uint8Array())) return;
+                if (await recordRadioBagAck(store, frame, blockId, planterId, device.deviceId)) {
+                  bagAttempts.current.delete(frame.entryId);
+                  refreshStore();
+                }
+              } else if (isBoss && device.role === 'crew-boss' && device.activeBlockId === blockId) {
+                const pin = pinnedRoster.find(item => item.node === from);
+                const current = await store.getLatestVersion(blockId);
+                const currentPin = pin && current?.content.planters.some(item => item.id === pin.planterId) &&
+                  rosterRadios(device.crewRadioPeers ?? [], blockId, new Set([pin.planterId]))[0];
+                if (!pin || !currentPin || currentPin.node !== from || bytesToHex(currentPin.key) !== bytesToHex(pin.key)) return;
+                const result = await receiveRadioBag(store, frame, blockId, pin.planterId, isCurrent);
+                if (!result) return;
+                if (result.added) refreshStore();
+                if (isCurrent()) await radioSession.send(result.ack, packetId(), from);
+              }
+            } catch {
+              if (isCurrent()) setMessage('A bag-up update or receipt could not be saved. It will retry.');
+            }
+          } else if (frame.kind === 'plan') {
             if (isBoss || !blockId || !planterId) return;
             const [current, device] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
             if (connectionAttempt.current !== attempt || device?.role !== 'planter' ||
@@ -325,20 +383,32 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       session.current = radioSession;
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
+      activeBagPeer.current = isBoss ? null : peer;
       setRadioConnected(true);
       setConnectedPeers(new Set(peers.map(item => item.node)));
-      if (!isBoss && blockId && planterId && Platform.OS === 'ios') {
+      if (blockId && Platform.OS === 'ios') {
         setReconnectTarget({ localId: radioFields.localId, peerId: radioFields.peerId, peerKey: radioFields.peerKey, radio });
         setReconnectAttempt(0);
       }
       if (!retryTarget && !isBoss && blockId && planterId &&
-          (!pairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== radio.id)) {
+          (!planterPairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== radio.id)) {
         try {
           await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey, radioId: radio.id, radioName: radio.name } });
         } catch {
           if (connectionAttempt.current !== attempt) return;
           setMessage('Connected, but Cachelog could not remember the radio settings.');
           setState('ready');
+          return;
+        }
+      }
+      if (isBoss && blockId && Platform.OS === 'ios' &&
+          (!bossPair || bossPair.radioId !== radio.id || bossPair.localId !== radioFields.localId)) {
+        try {
+          await update({ bossRadioPair: { blockId, localId: radioFields.localId, radioId: radio.id, radioName: radio.name } });
+        } catch {
+          if (connectionAttempt.current !== attempt) return;
+          setState('ready');
+          setMessage('Connected, but Cachelog could not remember the radio settings.');
           return;
         }
       }
@@ -368,6 +438,48 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     const timer = setTimeout(() => retryLink(reconnectTarget), delay);
     return () => clearTimeout(timer);
   }, [reconnectTarget, reconnectAttempt, foreground, state, connectionBusy]);
+
+  const resumeSavedLink = useEffectEvent(() => {
+    if (autoLinkScope.current === pairScope || !foreground || !rememberedPair?.radioId ||
+        state !== 'idle' || connectionBusy || (isBoss && !pinnedRoster.length)) return;
+    void startLink({
+      localId: rememberedPair.localId,
+      peerId: isBoss ? '' : savedPair?.peerId ?? '',
+      peerKey: isBoss ? '' : savedPair?.peerPublicKey ?? '',
+      radio: { id: rememberedPair.radioId, name: rememberedPair.radioName || 'Saved crew radio' },
+    });
+  });
+
+  useEffect(() => {
+    resumeSavedLink();
+  }, [pairScope, foreground, rememberedPair?.radioId, state, connectionBusy, pinnedRoster.length]);
+
+  const sendNextBag = useEffectEvent(async () => {
+    const radioSession = session.current;
+    const node = activeBagPeer.current;
+    if (!radioSession || node === null || bagSending.current || !appIsActive() || !bagOutbox.pending.length) return;
+    const now = Date.now();
+    const frame = nextRadioBag(bagOutbox.pending, bagAttempts.current, now);
+    if (!frame) return;
+    bagSending.current = true;
+    const previous = bagAttempts.current.get(frame.entry.id);
+    bagAttempts.current.set(frame.entry.id, { sentAt: now, tries: (previous?.tries ?? 0) + 1 });
+    try {
+      await radioSession.send(frame, packetId(), node);
+    } catch {
+      if (session.current === radioSession) setMessage('Could not send the bag-up update. Cachelog will retry.');
+    } finally {
+      bagSending.current = false;
+    }
+  });
+
+  const hasPendingBags = bagOutbox.pending.length > 0;
+  useEffect(() => {
+    if (isBoss || !foreground || !radioConnected || !hasPendingBags) return;
+    void sendNextBag();
+    const timer = setInterval(() => { void sendNextBag(); }, BAG_SEND_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [isBoss, foreground, radioConnected, hasPendingBags, pairScope]);
 
   const sendAssignments = async (queue: readonly PreparedAssignment[]) => {
     const radioSession = session.current;
@@ -512,7 +624,9 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
 
   const forgetRadio = async () => {
     try {
-      await update({ planterRadioPair: undefined });
+      autoLinkScope.current = pairScope;
+      setReconnectTarget(null);
+      await update(isBoss ? { bossRadioPair: undefined } : { planterRadioPair: undefined });
       setPairDraft(undefined);
       setSelected(null);
     } catch {
@@ -526,6 +640,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,
     disconnectRadio, scan, stopScan, startLink, sendAssignments, acceptIncoming,
     reconnecting, connectionBusy,
+    bagSync: { pending: bagOutbox.pending.length, delivered: bagOutbox.delivered, fileOnly: bagOutbox.fileOnly },
     roster, readyAssignments, sending, binding, setBindingDraft, changeBinding, bindingBusy,
     incomingPiece, incomingCache,
     previousPiece, previousCache, canReviewIncoming, forgetRadio,
@@ -535,14 +650,26 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
 
 type CrewRadio = ReturnType<typeof useCrewRadio>;
 const PlanterRadioContext = createContext<CrewRadio | null>(null);
+type BossRadio = CrewRadio & { selectBlock: (blockId: string) => Promise<void> };
+const BossRadioContext = createContext<BossRadio | null>(null);
 
 export function PlanterRadioProvider({ children }: { children: ReactNode }) {
   const settings = useSettings();
-  const isPlanter = settings.settings?.role === 'planter';
-  const radio = useCrewRadio(isPlanter ? settings.settings?.activeBlockId : undefined, settings);
-  return <PlanterRadioContext.Provider value={isPlanter ? radio : null}>{children}</PlanterRadioContext.Provider>;
+  const role = settings.settings?.role;
+  const activeBlockId = settings.settings?.activeBlockId;
+  const radio = useCrewRadio(activeBlockId, settings);
+  const { update } = settings;
+  const selectBlock = useCallback(async (blockId: string) => {
+    if (role === 'crew-boss' && blockId !== activeBlockId) await update({ activeBlockId: blockId });
+  }, [role, activeBlockId, update]);
+  return (
+    <PlanterRadioContext.Provider value={role === 'planter' ? radio : null}>
+      <BossRadioContext.Provider value={role === 'crew-boss' ? { ...radio, selectBlock } : null}>
+        {children}
+      </BossRadioContext.Provider>
+    </PlanterRadioContext.Provider>
+  );
 }
 
 export const usePlanterRadio = () => useContext(PlanterRadioContext);
-
-
+export const useBossRadio = () => useContext(BossRadioContext);

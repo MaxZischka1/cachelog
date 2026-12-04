@@ -39,7 +39,10 @@ Legend: **[v1]** spring pilot with one crew · **[v2]** after the pilot · **[la
 - [v1] Export a published plan as a single file; share via AirDrop / share sheet
 - [v1] Import a plan file on a planter phone; refuses older versions than the one it has
 - [v2] Camp sync over local Wi-Fi / Starlink (crew boss phone or a camp server)
-- [later] Mid-day plan updates over LoRa tags
+- [pilot] iOS BLE with pinned Meshtastic peers carries assignment-only revisions and separate delivery and human confirmation. Full plan files carry map geometry.
+- [pilot] Planter phones queue bag-ups and corrections in the existing append-only log. The boss deduplicates entries across radio and file exchange. A new local SQLite receipt table tracks acknowledged uploads. The plan and crew-update file formats stay compatible.
+- [pilot] The active radio link and pending bag uploads are visible on field screens. Pin and piece-status exchange still uses crew update files.
+- [Protocol and two-phone acceptance test](docs/crew-radio.md)
 
 ## 4b. Planning together (added in v0.2)
 - [v1] Crew pins: anyone drops a typed pin (hazard, cache low, need trees, can't plant, access, done, question, note) at their GPS spot or on the map

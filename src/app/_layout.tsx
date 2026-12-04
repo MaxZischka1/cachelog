@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PdfRendererHost } from '../pdf/PdfRenderer';
 import { MapPlacementHost } from '../ui/MapPlacement';
 import { PlanterRadioProvider } from '../ui/crewRadio';
+import { RadioStatus } from '../ui/RadioStatus';
 import { StoreProvider } from '../ui/store';
 import { colors, font } from '../ui/theme';
 
@@ -32,6 +33,7 @@ export default function RootLayout() {
               <Stack.Screen name="planter/(tabs)" options={{ headerShown: false, title: 'Today' }} />
               <Stack.Screen name="emergency" options={{ title: 'Emergency', presentation: 'modal', headerTintColor: colors.danger }} />
             </Stack>
+            <RadioStatus />
           </PlanterRadioProvider>
         </StoreProvider>
       </SafeAreaProvider>

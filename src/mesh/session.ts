@@ -1,4 +1,5 @@
 import { decodeFrame, encodeFrame, type Frame } from './codec';
+import { decodeBagFrame, encodeBagFrame, type BagSyncFrame } from './bagSync';
 import { configRequest, directPacket, readRadio, readRadioBattery } from './protobuf';
 
 export const SERVICE_UUID = '6ba1b218-15a8-461f-9fa8-5dcae273eafd';
@@ -17,12 +18,14 @@ export interface RadioPeer {
   key: Uint8Array;
 }
 
+export type MeshFrame = Frame | BagSyncFrame;
+
 interface Options {
   local: number;
   peers: readonly RadioPeer[];
   configId: number;
   onBattery?(level: number): void;
-  onFrame(frame: Frame, from: number): Promise<void> | void;
+  onFrame(frame: MeshFrame, from: number): Promise<void> | void;
   onError(error: Error): void;
 }
 
@@ -137,7 +140,8 @@ export class MeshSession {
           !packet.pkiEncrypted || packet.publicKey.length !== 32 ||
           !packet.publicKey.every((byte, i) => byte === peerKey[i]) ||
           packet.payloadVariant.case !== 'decoded' || packet.payloadVariant.value.portnum !== 256) return;
-      const frame = decodeFrame(packet.payloadVariant.value.payload);
+      const { payload } = packet.payloadVariant.value;
+      const frame = decodeFrame(payload) ?? decodeBagFrame(payload);
       if (frame) await this.options.onFrame(frame, packet.from);
     }
     if (this.state === 'starting' && this.configSeen && this.localSeen) {
@@ -146,12 +150,15 @@ export class MeshSession {
     }
   }
 
-  async send(frame: Frame, packetId: number, to: number) {
+  async send(frame: MeshFrame, packetId: number, to: number) {
     if (this.state !== 'ready') throw new Error('Radio handshake incomplete');
     if (!uint32(packetId)) throw new Error('Invalid packet ID');
     const peerKey = this.pinnedKeys.get(to);
     if (!peerKey) throw new Error('Recipient radio is not pinned');
-    const data = directPacket(to, peerKey, packetId, encodeFrame(frame));
+    const payload = frame.kind === 'bagup' || frame.kind === 'bag-void' || frame.kind === 'bag-ack'
+      ? encodeBagFrame(frame)
+      : encodeFrame(frame);
+    const data = directPacket(to, peerKey, packetId, payload);
     try {
       await this.io(() => this.gatt.write(TO_RADIO, data));
       if (!this.active()) throw new Error('Radio disconnected during write');

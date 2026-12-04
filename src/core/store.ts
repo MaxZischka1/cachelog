@@ -1,4 +1,4 @@
-import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioDispatch, RadioDeliveryStatus } from './types';
+import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from './types';
 
 /**
  * Persistence contract. Implemented by:
@@ -26,12 +26,16 @@ export interface Store {
 
   // Add-only log (appendLog ignores an entry whose id already exists, so re-imports are safe)
   appendLog(entries: LogEntry[]): Promise<void>;
+  getLogEntry(id: ID): Promise<LogEntry | null>;
   listLog(blockId: ID, day?: DayString): Promise<LogEntry[]>; // ascending by createdAt
 
   // Local radio outbox. Only the current publication can be sent or advanced.
   listRadioDispatches(blockId: ID, version: number, publishedAt: string): Promise<RadioDispatch[]>;
   queueRadioDispatch(dispatch: RadioDispatch): Promise<boolean>;
   advanceRadioDispatch(dispatch: RadioDispatch, status: Exclude<RadioDeliveryStatus, 'pending'>): Promise<boolean>;
+
+  listRadioBagReceipts(blockId: ID, planterId: ID): Promise<RadioBagReceipt[]>;
+  saveRadioBagReceipt(receipt: RadioBagReceipt): Promise<boolean>;
 
   // Device settings
   getSettings(): Promise<DeviceSettings | null>;

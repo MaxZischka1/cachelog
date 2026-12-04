@@ -1,6 +1,6 @@
 import type { Store } from '../core/store';
 import { compareBlocks, DuplicateVersionError } from './shared';
-import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioDispatch, RadioDeliveryStatus } from '../core/types';
+import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from '../core/types';
 
 /** All stored data is plain JSON, so a JSON round-trip is a faithful deep copy. */
 function copy<T>(v: T): T {
@@ -22,6 +22,7 @@ export class MemoryStore implements Store {
   private log: LogEntry[] = [];
   private logIds = new Set<ID>();
   private radioDispatches = new Map<string, RadioDispatch>();
+  private radioBagReceipts = new Map<string, RadioBagReceipt>();
   private settings: DeviceSettings | null = null;
 
   async listBlocks(): Promise<Block[]> {
@@ -40,6 +41,9 @@ export class MemoryStore implements Store {
     this.versions.delete(id);
     for (const [key, dispatch] of this.radioDispatches) {
       if (dispatch.blockId === id) this.radioDispatches.delete(key);
+    }
+    for (const [key, receipt] of this.radioBagReceipts) {
+      if (receipt.blockId === id) this.radioBagReceipts.delete(key);
     }
     this.log = this.log.filter((e) => {
       if (e.blockId !== id) return true;
@@ -89,6 +93,11 @@ export class MemoryStore implements Store {
       this.log.push(copy(e));
     }
   }
+  async getLogEntry(id: ID): Promise<LogEntry | null> {
+    const entry = this.log.find(item => item.id === id);
+    return entry ? copy(entry) : null;
+  }
+
   async listLog(blockId: ID, day?: DayString): Promise<LogEntry[]> {
     return this.log
       .map((e, i) => ({ e, i }))
@@ -132,6 +141,18 @@ export class MemoryStore implements Store {
     if (!versions) return false;
     const version = Math.max(...versions.keys());
     return version === dispatch.version && versions.get(version)?.publishedAt === dispatch.publishedAt;
+  }
+
+  async listRadioBagReceipts(blockId: ID, planterId: ID): Promise<RadioBagReceipt[]> {
+    return [...this.radioBagReceipts.values()].filter(item => item.blockId === blockId && item.planterId === planterId).map(copy);
+  }
+
+  async saveRadioBagReceipt(receipt: RadioBagReceipt): Promise<boolean> {
+    if (!this.log.some(item => item.id === receipt.entryId && item.blockId === receipt.blockId)) return false;
+    const key = JSON.stringify([receipt.blockId, receipt.planterId, receipt.entryId, receipt.digest]);
+    if (this.radioBagReceipts.has(key)) return false;
+    this.radioBagReceipts.set(key, copy(receipt));
+    return true;
   }
 
   async getSettings(): Promise<DeviceSettings | null> {

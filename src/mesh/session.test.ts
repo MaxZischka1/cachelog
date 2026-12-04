@@ -1,5 +1,6 @@
 import { encodeFrame, type Frame } from './codec';
-import { FROM_NUM, FROM_RADIO, MeshSession, TO_RADIO, type MeshGatt } from './session';
+import { encodeBagFrame, type BagAck } from './bagSync';
+import { FROM_NUM, FROM_RADIO, MeshSession, TO_RADIO, type MeshFrame, type MeshGatt } from './session';
 
 jest.mock('./protobuf', () => ({
   configRequest: (id: number) => new Uint8Array([0xaa, id]),
@@ -107,11 +108,11 @@ describe('MeshSession GATT handshake and serialized queue', () => {
 
 it('accepts battery readings from the local radio and assignments from the pinned encrypted peer', async () => {
   const gatt = new FakeGatt();
-  const received: Frame[] = [];
+  const received: MeshFrame[] = [];
   const batteryLevels: number[] = [];
   const errors: Error[] = [];
-  let accept: ((frame: Frame) => void) | undefined;
-  const accepted = new Promise<Frame>(resolve => { accept = resolve; });
+  let accept: ((frame: MeshFrame) => void) | undefined;
+  const accepted = new Promise<MeshFrame>(resolve => { accept = resolve; });
   const session = new MeshSession(gatt, {
     local: 1, peers: [{ node: 2, key: new Uint8Array(32).fill(9) }], configId: 7,
     onBattery: level => batteryLevels.push(level),
@@ -141,7 +142,7 @@ it('accepts battery readings from the local radio and assignments from the pinne
   }
 });
 
-it('routes one connected radio to multiple pinned peers and rejects mismatched sender keys', async () => {
+it('routes both assignment and bag-up frames and rejects mismatched sender keys', async () => {
   const gatt = new FakeGatt();
   const senders: number[] = [];
   let resolveLast: (() => void) | undefined;
@@ -156,16 +157,22 @@ it('routes one connected radio to multiple pinned peers and rejects mismatched s
     onError: error => { throw error; },
   });
   const receipt: Frame = { kind: 'received', scope: '0123456789abcdef', revision: 1, digest: 'abcdef0123456789' };
-  const packet = (from: number, key: number) =>
-    Uint8Array.from([3, from, 1, 1, key, 1, ...encodeFrame(receipt)]);
+  const ack: BagAck = { kind: 'bag-ack', scope: '0123456789abcdef', entryId: 'bag-1', digest: 'abcdef0123456789' };
+  const packet = (from: number, key: number, payload: Uint8Array) =>
+    Uint8Array.from([3, from, 1, 1, key, 1, ...payload]);
 
   await session.start();
   try {
     await expect(session.send(receipt, 12, 4)).rejects.toThrow('Recipient radio is not pinned');
     await session.send(receipt, 13, 2);
-    await session.send(receipt, 14, 3);
+    await session.send(ack, 14, 3);
     expect(gatt.writes.slice(1).map(({ data }) => [...data])).toEqual([[0xbb, 13, 2, 9], [0xbb, 14, 3, 8]]);
-    gatt.receive(packet(2, 8), packet(4, 8), packet(2, 9), packet(3, 8));
+    gatt.receive(
+      packet(2, 8, encodeBagFrame(ack)),
+      packet(4, 8, encodeBagFrame(ack)),
+      packet(2, 9, encodeFrame(receipt)),
+      packet(3, 8, encodeBagFrame(ack)),
+    );
     await receivedLast;
     expect(senders).toEqual([2, 3]);
   } finally {

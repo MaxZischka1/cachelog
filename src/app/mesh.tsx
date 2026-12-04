@@ -3,22 +3,30 @@ import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, TextInput } from 'react-native';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { usePlanterRadio, useCrewRadio } from '../ui/crewRadio';
+import { usePlanterRadio, useBossRadio, type useCrewRadio } from '../ui/crewRadio';
 import { Screen } from '../ui/Screen';
 import { Body, InfoRow, Muted } from '../ui/Section';
-import { useSettings } from '../ui/store';
 import { colors, font, radius, spacing, touch } from '../ui/theme';
 
 export default function MeshScreen() {
-  const radio = usePlanterRadio();
-  return radio ? <RadioPanel radio={radio} /> : <BlockRadioPanel />;
-}
-
-function BlockRadioPanel() {
+  const planter = usePlanterRadio();
+  const boss = useBossRadio();
   const { blockId } = useLocalSearchParams<{ blockId?: string }>();
-  const settings = useSettings();
-  const radio = useCrewRadio(blockId || settings.settings?.activeBlockId, settings);
-  return <RadioPanel radio={radio} />;
+  const selectBlock = boss?.selectBlock;
+  const [switchError, setSwitchError] = React.useState('');
+  useEffect(() => {
+    let current = true;
+    if (blockId && selectBlock) {
+      selectBlock(blockId).then(() => { if (current) setSwitchError(''); })
+        .catch(() => { if (current) setSwitchError('Could not open this block’s radio settings. Reopen Crew radio to try again.'); });
+    }
+    return () => { current = false; };
+  }, [blockId, selectBlock]);
+  if (boss && blockId && boss.block?.id !== blockId) {
+    return <Screen><Muted>{switchError || 'Opening block radio…'}</Muted></Screen>;
+  }
+  const radio = planter ?? boss;
+  return radio ? <RadioPanel radio={radio} /> : <Screen><Muted>Choose your crew role to set up a radio.</Muted></Screen>;
 }
 
 function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
@@ -49,6 +57,13 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
         {!radioConnected ? <Muted>Connect a radio to {isBoss ? 'send assignment changes' : 'receive assignment changes'} without cell service.</Muted> : null}
       </Card>
 
+      {!isBoss && block ? (
+        <Card title="Bag-ups and corrections">
+          <InfoRow label="Awaiting boss receipt" value={String(radio.bagSync.pending)} />
+          <InfoRow label="Saved by boss phone" value={String(radio.bagSync.delivered)} />
+          {radio.bagSync.fileOnly ? <Muted>{radio.bagSync.fileOnly} too large for radio. Share your crew update file.</Muted> : null}
+        </Card>
+      ) : null}
       {reconnecting ? (
         <Card title="Reconnecting to your radio">
           <Muted>Keep the radio on and close to your iPhone.</Muted>

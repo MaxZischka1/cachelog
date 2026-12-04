@@ -1,6 +1,6 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { Store } from '../core/store';
-import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioDispatch, RadioDeliveryStatus } from '../core/types';
+import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from '../core/types';
 import { DuplicateVersionError } from './shared';
 
 /**
@@ -59,6 +59,16 @@ export const MIGRATIONS: string[] = [
     digest       TEXT NOT NULL,
     status       INTEGER NOT NULL,
     PRIMARY KEY (block_id, planter_id)
+  );
+  `,
+  // 2 -> 3
+  `
+  CREATE TABLE radio_bag_receipts (
+    block_id   TEXT NOT NULL,
+    planter_id TEXT NOT NULL,
+    entry_id   TEXT NOT NULL,
+    digest     TEXT NOT NULL,
+    PRIMARY KEY (block_id, planter_id, entry_id, digest)
   );
   `,
 ];
@@ -128,6 +138,7 @@ class SqliteStore implements Store {
       await this.db.runAsync('DELETE FROM log WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM versions WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM radio_dispatches WHERE block_id = ?', [id]);
+      await this.db.runAsync('DELETE FROM radio_bag_receipts WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM drafts WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM blocks WHERE id = ?', [id]);
     });
@@ -192,6 +203,10 @@ class SqliteStore implements Store {
     });
   }
 
+  async getLogEntry(id: ID): Promise<LogEntry | null> {
+    return parse<LogEntry>(await this.db.getFirstAsync<JsonRow>('SELECT json FROM log WHERE id = ?', [id]));
+  }
+
   async listLog(blockId: ID, day?: DayString): Promise<LogEntry[]> {
     const rows =
       day === undefined
@@ -248,6 +263,23 @@ class SqliteStore implements Store {
              AND version = (SELECT MAX(version) FROM versions WHERE block_id = ?)
          )`,
       [rank, ...identityFor(dispatch), rank, dispatch.blockId, dispatch.version, dispatch.publishedAt, dispatch.blockId],
+    );
+    return result.changes > 0;
+  }
+
+  async listRadioBagReceipts(blockId: ID, planterId: ID): Promise<RadioBagReceipt[]> {
+    return this.db.getAllAsync<RadioBagReceipt>(
+      `SELECT block_id AS blockId, planter_id AS planterId, entry_id AS entryId, digest
+       FROM radio_bag_receipts WHERE block_id = ? AND planter_id = ?`,
+      [blockId, planterId],
+    );
+  }
+
+  async saveRadioBagReceipt(receipt: RadioBagReceipt): Promise<boolean> {
+    const result = await this.db.runAsync(
+      `INSERT OR IGNORE INTO radio_bag_receipts (block_id, planter_id, entry_id, digest)
+       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM log WHERE id = ? AND block_id = ?)`,
+      [receipt.blockId, receipt.planterId, receipt.entryId, receipt.digest, receipt.entryId, receipt.blockId],
     );
     return result.changes > 0;
   }
