@@ -84,6 +84,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: {
     flex: 1,
+    minWidth: 0,
     minHeight: touch.min,
     borderWidth: 1,
     borderColor: colors.border,

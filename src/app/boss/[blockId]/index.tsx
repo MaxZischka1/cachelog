@@ -1,24 +1,24 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
+import { blockHomeAction, type BlockHomeAction } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
-import { Card } from '../../../ui/Card';
 import { fmtDateTime, fmtDay } from '../../../ui/format';
+import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
 import { pinText, usePins } from '../../../ui/pins';
 import { Screen } from '../../../ui/Screen';
-import { EmptyState, Muted, Section } from '../../../ui/Section';
-import { colors, font, spacing } from '../../../ui/theme';
+import { EmptyState } from '../../../ui/Section';
+import { colors, font, radii, spacing, touch } from '../../../ui/theme';
 
-/**
- * Crew boss block home, laid out in the order of the day:
- * plan it, send it, hear back from the crew, close out the day.
- */
+/** Crew boss block home: where the plan stands, the one next step, and four places to go. */
 export default function BlockHome() {
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const { block, latest, draft, changes, dirty, loading } = usePlanDraft(blockId);
+  const confirmations = useConfirmations(blockId, latest);
   const pins = usePins(blockId);
   const flow = useImportFlow();
   const base = `/boss/${blockId}`;
@@ -26,66 +26,83 @@ export default function BlockHome() {
   if (loading) return <Screen>{null}</Screen>;
   if (!block) return <Screen><EmptyState title="Block not found" /></Screen>;
 
-  const staleDay = latest && !draft && latest.content.day < today();
   const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+  const now = today();
+  const action = blockHomeAction({ publishedDay: latest?.content.day, dirty, today: now, awaiting: confirmations.awaiting.length });
+  const confirmed = confirmations.roster.length - confirmations.awaiting.length;
+  const primary: Record<BlockHomeAction, { title: string; subtitle: string; to: string }> = {
+    'plan-first': { title: 'Plan the first day', subtitle: 'Draw areas, drop caches, add your crew', to: 'plan' },
+    publish: { title: `Publish ${n(changes.length, 'change')}`, subtitle: draft ? `Plan for ${fmtDay(draft.content.day)}` : '', to: 'review' },
+    'plan-today': { title: 'Plan today', subtitle: 'Starts from the last plan', to: 'plan' },
+    send: { title: `Send v${latest?.version} to the crew`, subtitle: `${n(confirmations.awaiting.length, 'planter')} not confirmed`, to: 'share' },
+    edit: { title: 'Change the plan', subtitle: draft ? 'Continue your draft' : 'Starts from what the crew has', to: 'plan' },
+  };
+  const next = primary[action];
+  const stale = !!latest && latest.content.day < now;
+  // A second day is being drafted: today's published plan still needs a way to change.
+  const draftingAnotherDay = !!latest && !!draft && dirty && !stale && draft.content.day !== latest.content.day;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: block.name, headerRight: () => <Button title="Edit" variant="ghost" size="small" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} /> }} />
-      <Button title="EMERGENCY" variant="danger" size="big" onPress={() => router.push(`/emergency?blockId=${blockId}`)} />
+    <Screen footer={<Button title="EMERGENCY" variant="danger" onPress={() => router.push(`/emergency?blockId=${blockId}`)} />}>
+      <Stack.Screen options={{ title: block.name, headerRight: () => <Button title="Edit" variant="ghost" size="small" accessibilityLabel="Edit block details" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} /> }} />
 
-      <Card title="Block plan" tone={dirty ? 'warning' : latest ? 'ok' : 'normal'}>
-        <Text style={styles.big}>{latest ? `Published v${latest.version}` : 'Nothing published yet'}</Text>
+      <View>
+        <Text style={styles.big}>{latest ? `v${latest.version} · ${fmtDay(latest.content.day)}` : 'Nothing published yet'}</Text>
         {latest ? (
-          <Muted>
-            {fmtDay(latest.content.day)} · {fmtDateTime(latest.publishedAt)} by {latest.author}
-            {latest.message ? ` — “${latest.message}”` : ''}
-          </Muted>
+          <Text style={[styles.meta, stale && styles.stale]}>
+            {stale ? 'Old plan. ' : ''}
+            {confirmations.roster.length ? `${confirmed} of ${confirmations.roster.length} planters confirmed` : 'No planters on this plan'}
+          </Text>
         ) : null}
-        {draft ? <Text style={styles.status}>{dirty ? `Draft: ${n(changes.length, 'unpublished change')}` : 'Draft open, no changes yet'}</Text> : null}
-        {staleDay ? <Text style={styles.status}>The published plan is for {fmtDay(latest.content.day)}. Tap Plan to start today’s.</Text> : null}
-      </Card>
+        {latest ? <Text style={styles.meta}>Published {fmtDateTime(latest.publishedAt)}{latest.message ? ` · “${latest.message}”` : ''}</Text> : null}
+      </View>
 
-      <Section title="1 · Plan">
-        <View style={styles.grid}>
-          <Button size="big" title="Plan" subtitle={draft ? `Continue draft · ${fmtDay(draft.content.day)}` : latest ? 'Use the last plan as a starting point' : 'Sketch a planting day'} onPress={() => router.push(`${base}/plan`)} />
-          <Button size="big" title="Review & publish" subtitle={dirty ? n(changes.length, 'change') : 'No changes to publish'} disabled={!dirty} onPress={() => router.push(`${base}/review`)} />
-          {latest ? <Button variant="secondary" title="Quick change" subtitle="Edit one thing and publish right away" onPress={() => router.push(`${base}/quick`)} /> : null}
-        </View>
-      </Section>
+      <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} />
+      {draftingAnotherDay ? <Button variant="secondary" title={`Change the published plan (v${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
-      <Section title="2 · Crew">
-        <View style={styles.grid}>
-          <Button size="big" variant="secondary" title="Share plan" subtitle={latest ? `Send v${latest.version} and the crew's pins` : 'Publish first'} disabled={!latest} onPress={() => router.push(`${base}/share`)} />
-          <Button
-            size="big"
-            variant="secondary"
-            title={pins.open.length ? `Crew pins (${pins.open.length} open)` : 'Crew pins'}
-            subtitle={pins.open.length ? pinText(pins.open[0].pin) : 'Nothing flagged'}
-            onPress={() => router.push(`/pins?blockId=${blockId}`)}
-          />
-          <Button variant="secondary" title="Import a file" subtitle="Crew updates, a suggestion, or a newer plan" busy={flow.busy} onPress={flow.pick} />
-        </View>
-      </Section>
+      <View style={styles.tiles}>
+        {action !== 'plan-first' && action !== 'edit' && action !== 'plan-today' ? <Tile icon="map" title="Edit plan" onPress={() => router.push(`${base}/plan`)} /> : null}
+        {action !== 'send' ? <Tile icon="share" title="Send plan" disabled={!latest} detail={latest ? undefined : 'Publish first'} onPress={() => router.push(`${base}/share`)} /> : null}
+        <Tile icon="flag" title="Crew pins" detail={pins.open.length ? `${pins.open.length} open: ${pinText(pins.open[0].pin)}` : 'Nothing flagged'} alert={pins.open.length > 0} onPress={() => router.push(`/pins?blockId=${blockId}`)} />
+        <Tile icon="stats-chart" title="Tallies" disabled={!latest} onPress={() => router.push(`${base}/tallies`)} />
+        <Tile icon="download" title="Open updates" detail="Files from the crew" onPress={flow.pick} />
+      </View>
 
-      <Section title="3 · End of day">
-        <View style={styles.grid}>
-          <Button size="big" variant="secondary" title="Tallies" subtitle="Tallies, caches, earnings, CSV" disabled={!latest} onPress={() => router.push(`${base}/tallies`)} />
-        </View>
-      </Section>
-
-      <Section title="Block setup">
-        <View style={styles.grid}>
-          <Button variant="ghost" title="Map layers" subtitle={n(block.layers.length, 'layer')} onPress={() => router.push(`${base}/layers`)} />
-          <Button variant="ghost" title="History" subtitle="Past versions, revert" disabled={!latest} onPress={() => router.push(`${base}/history`)} />
-        </View>
-      </Section>
+      <View style={styles.setup}>
+        <Button style={styles.flex} size="small" variant="ghost" title="Crew radio" onPress={() => router.push(`/mesh?blockId=${blockId}`)} />
+        <Button style={styles.flex} size="small" variant="ghost" title="Map layers" onPress={() => router.push(`${base}/layers`)} />
+        <Button style={styles.flex} size="small" variant="ghost" title="History" disabled={!latest} onPress={() => router.push(`${base}/history`)} />
+      </View>
     </Screen>
   );
 }
 
+function Tile({ icon, title, detail, alert, disabled, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; detail?: string; alert?: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, disabled && styles.off, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={26} color={alert ? colors.warning : colors.primary} />
+      <Text style={styles.tileTitle}>{title}</Text>
+      {detail ? <Text style={[styles.tileDetail, alert && styles.stale]} numberOfLines={2}>{detail}</Text> : null}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   big: { fontSize: font.title, fontWeight: '800', color: colors.text },
-  status: { fontSize: font.body, fontWeight: '700', color: colors.warning },
-  grid: { gap: spacing.md },
+  meta: { fontSize: font.body, color: colors.textMuted, marginTop: spacing.xs },
+  stale: { color: colors.warning, fontWeight: '700' },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big * 1.6, backgroundColor: colors.surface, borderRadius: radii.card, padding: spacing.lg, gap: spacing.xs },
+  tileTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  tileDetail: { fontSize: font.small, color: colors.textMuted },
+  off: { opacity: 0.4 },
+  pressed: { opacity: 0.7 },
+  setup: { flexDirection: 'row' },
 });

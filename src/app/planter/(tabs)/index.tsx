@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
 import { formatCents, formatCount } from '../../../core/tally';
-import type { BagUpEntry, ID, LogEntry } from '../../../core/types';
+import type { ID, LogEntry } from '../../../core/types';
 import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { usePlanterRadio } from '../../../ui/crewRadio';
@@ -69,7 +69,7 @@ export default function Today() {
   const matchId = match?.id;
   useEffect(() => {
     if (matchId) d.update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
-  }, [matchId]);
+  }, [matchId, d.update]);
 
   if (d.loading) return <View style={styles.screen} />;
 
@@ -177,6 +177,7 @@ export default function Today() {
             <Text style={[styles.assignmentMeta, stale && styles.staleText]}>
               {stale ? `Old plan, for ${fmtDay(d.plan.day)}` : 'Your assignment'} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}
             </Text>
+            {!stale && !d.radioAssignment && d.latest?.message ? <Text style={styles.assignmentMeta} numberOfLines={2}>“{d.latest.message}”</Text> : null}
           </View>
           <Ionicons name={d.cache ? 'map' : 'chevron-forward'} size={24} color={colors.primary} />
         </Pressable>

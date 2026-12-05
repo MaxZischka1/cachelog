@@ -54,15 +54,8 @@ export default function BossHome() {
           </Card>
         ))}
       </Section>
-      <Button title="New block from a map" subtitle="GeoPDF, PDF, photo, or other map file" size="big" busy={flow.busy} onPress={flow.pick} />
-      <Button title="+ New block (blank)" variant="secondary" onPress={() => router.push('/boss/block-form')} />
-      <Button
-        title="Import a file"
-        subtitle="A plan from another crew boss, crew updates, a suggestion, or a map"
-        variant="secondary"
-        busy={flow.busy}
-        onPress={flow.pick}
-      />
+      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew updates" size="big" busy={flow.busy} onPress={flow.pick} />
+      <Button title="New blank block" variant="secondary" onPress={() => router.push('/boss/block-form')} />
     </Screen>
   );
 }

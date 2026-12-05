@@ -32,7 +32,7 @@ Legend: **[v1]** spring pilot with one crew · **[v2]** after the pilot · **[la
 - [v1] Publish: numbered version with timestamp and author
 - [v1] Discard draft / revert to a published version
 - [v1] History list of published versions
-- [v1] Quick publish for a single mid-day change (no full review screen)
+- [v1] Quick publish for a single mid-day change: edit the plan, review on one screen, "Publish and send". While another day is being drafted, the published plan can still be changed directly without publishing that draft.
 - [v2] Map diff view (ghosted old positions)
 
 ## 4. Sharing the plan (sync)

@@ -1,108 +1,59 @@
+import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { centroid, distanceM, loadList, newId, polygonAreaHa } from '../../core/plan';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { loadList } from '../../core/plan';
 import type { ID, PlanContent } from '../../core/types';
-import { confirm, showError } from '../alerts';
+import { showError } from '../alerts';
 import { Button } from '../Button';
 import { Card } from '../Card';
-import { fmtCountsInline, fmtHa, fmtInt } from '../format';
-import { TextField } from '../NumberField';
-import { ChipPicker } from '../Pickers';
-import { EmptyState, Muted, Section } from '../Section';
-import { TextPromptSheet } from '../Sheet';
-import { removePlanter, setAssignment, upsertPlanter } from '../planEdits';
-import { colors, font, spacing } from '../theme';
+import { fmtCountsInline, fmtInt } from '../format';
+import { useOtherCrew } from '../hooks/useOtherCrew';
+import { EmptyState, Section } from '../Section';
+import { colors, font, radii, spacing, touch } from '../theme';
+import { copyCrew } from './crewEdits';
+import { AddPlanters, PlanterSheet } from './CrewSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
 
-function nearestCache(content: PlanContent, pieceId: ID): ID | undefined {
-  const piece = content.pieces.find((p) => p.id === pieceId);
-  if (!piece || piece.polygon.length < 3 || content.caches.length === 0) return undefined;
-  const c = centroid(piece.polygon);
-  let best: { id: ID; d: number } | undefined;
-  for (const cache of content.caches) {
-    const d = distanceM(c, cache.position);
-    if (!best || d < best.d) best = { id: cache.id, d };
-  }
-  return best?.id;
-}
-
-export function PlantersPanel({ content, onEdit }: { content: PlanContent; onEdit: Edit }) {
-  const [newName, setNewName] = useState('');
-  const [renaming, setRenaming] = useState<ID | null>(null);
-
+/** The crew at a glance, one row each. Tap a row to change that planter. */
+export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; content: PlanContent; onEdit: Edit }) {
+  const [open, setOpen] = useState<ID | null>(null);
+  const other = useOtherCrew(blockId);
   const run = (fn: (c: PlanContent) => PlanContent) => onEdit(fn).catch((e) => showError('Could not save the change', e));
-
-  const add = () => {
-    const name = newName.trim();
-    if (!name) return;
-    if (content.planters.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
-      showError('Name already used', `${name} is already on the crew list. Use a last initial to tell them apart.`);
-      return;
-    }
-    setNewName('');
-    void run(upsertPlanter({ id: newId(), name }));
-  };
-
-  const pieceOptions = content.pieces.map((p) => ({ value: p.id, label: p.name, sublabel: fmtHa(polygonAreaHa(p.polygon)) }));
-  const cacheOptions = content.caches.map((c) => ({ value: c.id, label: c.name }));
 
   return (
     <View style={styles.wrap}>
-      <Section title={`Crew (${content.planters.length})`}>
-        <View style={styles.addRow}>
-          <TextField style={styles.flex} value={newName} onChangeText={setNewName} placeholder="Planter name" onSubmitEditing={add} returnKeyType="done" autoCapitalize="words" />
-          <Button title="Add" onPress={add} disabled={!newName.trim()} />
-        </View>
-        {content.planters.length === 0 ? <EmptyState title="No planters yet" message="Add your crew, then give each one a piece and a cache." /> : null}
-      </Section>
-
-      {content.planters.map((p) => {
-        const a = content.assignments.find((x) => x.planterId === p.id);
-        return (
-          <Card key={p.id} title={p.name}>
-            <Text style={styles.label}>Piece</Text>
-            {pieceOptions.length === 0 ? <Muted>Draw pieces on the map first.</Muted> : null}
-            <ChipPicker
-              options={pieceOptions}
-              value={a?.pieceId}
-              allowNone
-              noneLabel="Unassigned"
-              onChange={(pieceId) => {
-                const cacheId = a?.cacheId ?? (pieceId ? nearestCache(content, pieceId) : undefined);
-                void run(setAssignment(p.id, pieceId, cacheId));
-              }}
+      <AddPlanters content={content} onAdd={(fn) => void run(fn)} />
+      {content.planters.length === 0 ? (
+        <>
+          {other ? (
+            <Button
+              title={`Copy the crew from ${other.blockName}`}
+              subtitle={`${other.planters.length} ${other.planters.length === 1 ? 'planter' : 'planters'}`}
+              size="big"
+              onPress={() => void run(copyCrew(other.planters))}
             />
-            <Text style={styles.label}>Cache</Text>
-            <ChipPicker options={cacheOptions} value={a?.cacheId} allowNone noneLabel="No cache" onChange={(cacheId) => void run(setAssignment(p.id, a?.pieceId, cacheId))} />
-            <View style={styles.row}>
-              <Button style={styles.flex} size="small" variant="secondary" title="Rename" onPress={() => setRenaming(p.id)} />
-              <Button
-                style={styles.flex}
-                size="small"
-                variant="danger"
-                title="Remove"
-                onPress={async () => {
-                  if (await confirm(`Remove ${p.name}?`, 'They will be taken off the plan when you publish.', 'Remove', true)) void run(removePlanter(p.id));
-                }}
-              />
-            </View>
-          </Card>
-        );
-      })}
-
-      <TextPromptSheet
-        visible={renaming !== null}
-        title="Rename planter"
-        placeholder={content.planters.find((p) => p.id === renaming)?.name}
-        confirmLabel="Rename"
-        onCancel={() => setRenaming(null)}
-        onSubmit={(name) => {
-          const id = renaming;
-          setRenaming(null);
-          if (id) void run(upsertPlanter({ id, name }));
-        }}
-      />
+          ) : null}
+          <EmptyState title="No planters yet" message="Type or paste your crew above. Then tap a piece on the map to put people on it." />
+        </>
+      ) : (
+        <View style={styles.roster}>
+          {content.planters.map((p) => {
+            const a = content.assignments.find((x) => x.planterId === p.id);
+            const where = [content.pieces.find((x) => x.id === a?.pieceId)?.name, content.caches.find((x) => x.id === a?.cacheId)?.name].filter(Boolean).join(' · ');
+            return (
+              <Pressable key={p.id} accessibilityRole="button" onPress={() => setOpen(p.id)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
+                <View style={styles.flex}>
+                  <Text style={styles.name}>{p.name}</Text>
+                  <Text style={[styles.where, !a?.cacheId && styles.missing]}>{where ? (a?.cacheId ? where : `${where} · no cache`) : 'Not assigned'}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+      <PlanterSheet planterId={open} content={content} onEdit={onEdit} onClose={() => setOpen(null)} />
     </View>
   );
 }
@@ -142,9 +93,12 @@ export function LoadListPanel({ content }: { content: PlanContent }) {
 const styles = StyleSheet.create({
   wrap: { gap: spacing.lg },
   flex: { flex: 1 },
-  addRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' },
-  row: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  label: { fontSize: font.body, fontWeight: '700', color: colors.text, marginTop: spacing.xs },
+  roster: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg },
+  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  pressed: { opacity: 0.6 },
+  name: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  where: { fontSize: font.small, color: colors.textMuted },
+  missing: { color: colors.warning, fontWeight: '700' },
   body: { fontSize: font.body, color: colors.text },
   loadRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
   loadTotal: { borderBottomWidth: 0, borderTopWidth: 2, borderTopColor: colors.border },

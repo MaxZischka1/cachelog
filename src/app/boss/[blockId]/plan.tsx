@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { fmtDay, shiftDay } from '../../../ui/format';
@@ -11,8 +11,6 @@ import { Segmented } from '../../../ui/Pickers';
 import { LoadListPanel, PlantersPanel } from '../../../ui/plan/PlantersPanel';
 import { PlanMapEditor } from '../../../ui/plan/PlanMapEditor';
 import { Screen } from '../../../ui/Screen';
-import { TextField } from '../../../ui/NumberField';
-import { setPlanNotes } from '../../../ui/planEdits';
 import { colors, spacing } from '../../../ui/theme';
 
 type Tab = 'map' | 'crew' | 'load';
@@ -41,10 +39,11 @@ export default function PlanEditor() {
       await plan.edit(c => ({ ...c, day })).catch(e => showError('Could not change planting day', e));
     }
   };
+  // Always reachable: the note for the crew is written on the review screen.
   const reviewButton = (
     <Button
-      title={plan.dirty ? `Review & publish (${plan.changes.length})` : 'No changes yet'}
-      disabled={!plan.dirty}
+      title={plan.dirty ? `Review & publish (${plan.changes.length})` : 'Add a note for the crew'}
+      variant={plan.dirty ? 'primary' : 'secondary'}
       onPress={() => router.push(`/boss/${blockId}/review`)}
     />
   );
@@ -72,33 +71,14 @@ export default function PlanEditor() {
         <PlanMapEditor block={plan.block} content={content} onEdit={plan.edit} footer={reviewButton} pins={pins.mapPins} />
       ) : tab === 'crew' ? (
         <Screen footer={reviewButton}>
-          <PlantersPanel content={content} onEdit={plan.edit} />
+          <PlantersPanel blockId={blockId} content={content} onEdit={plan.edit} />
         </Screen>
       ) : (
         <Screen footer={reviewButton}>
           <LoadListPanel content={content} />
-          <NotesField value={content.notes ?? ''} onSave={(t) => plan.edit(setPlanNotes(t)).catch((e) => showError('Could not save notes', e))} />
         </Screen>
       )}
     </View>
-  );
-}
-
-/** Day notes, saved on blur so typing doesn't create a draft write per keystroke. */
-function NotesField({ value, onSave }: { value: string; onSave: (t: string) => void }) {
-  const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
-  return (
-    <TextField
-      label="Notes for the crew"
-      value={text}
-      onChangeText={setText}
-      onBlur={() => {
-        if (text !== value) onSave(text);
-      }}
-      placeholder="e.g. Truck leaves 6:15. Heli lift at 10."
-      multiline
-    />
   );
 }
 

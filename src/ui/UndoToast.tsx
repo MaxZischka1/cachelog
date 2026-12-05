@@ -15,12 +15,15 @@ export interface Undoable {
 /** "Done, undo?" at the bottom of a screen. Mistakes are undone, never confirmed up front. */
 export function UndoToast({ item, onDone }: { item: Undoable | null; onDone: () => void }) {
   const done = useRef(onDone);
-  done.current = onDone;
   useEffect(() => {
-    if (!item) return;
+    done.current = onDone;
+  });
+  const id = item?.id;
+  useEffect(() => {
+    if (!id) return;
     const timer = setTimeout(() => done.current(), UNDO_MS);
     return () => clearTimeout(timer);
-  }, [item?.id]);
+  }, [id]);
 
   if (!item) return null;
   return (

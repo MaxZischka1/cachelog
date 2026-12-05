@@ -1,16 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { centroid, newId, polygonAreaHa } from '../../core/plan';
-import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, Planter, SketchMark } from '../../core/types';
+import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
 import { chooseSheet, confirm, showError } from '../alerts';
 import { Button } from '../Button';
 import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
-import { TextField } from '../NumberField';
-import { Chip } from '../Pickers';
 import { Sheet, TextPromptSheet } from '../Sheet';
-import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, setAssignment, upsertCache, upsertHazard, upsertPiece, upsertPlanter, upsertSketchMark } from '../planEdits';
+import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
 import { colors, font, radius, spacing } from '../theme';
+import { inheritedPiece } from './crewEdits';
+import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, PieceSheet } from './FeatureSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
@@ -61,8 +61,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   const [sheet, setSheet] = useState<SheetState>(null);
   const [sketchMenu, setSketchMenu] = useState(false);
   const [mark, setMark] = useState<SketchMark | null>(null);
-  const [crew, setCrew] = useState<{ cacheId: ID; planterIds: ID[]; added: Planter[] } | null>(null);
-  const [newCrewName, setNewCrewName] = useState('');
+  const [crew, setCrew] = useState<CrewTarget | null>(null);
   const speciesOptions = useMemo(() => speciesFromBlock(block, content), [block, content]);
 
   const run = async (fn: (c: PlanContent) => PlanContent) => {
@@ -75,6 +74,35 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
 
   const toView = () => setTool({ kind: 'view' });
 
+  /** A new cache loaded like the last one. */
+  const freshCache = (position: LngLat): Cache => {
+    const like = [...content.caches].reverse().find((c) => c.trees.length > 0);
+    return { id: newId(), name: nextName('Cache', content.caches), position, trees: like ? like.trees.map((t) => ({ ...t })) : [] };
+  };
+
+  // Once there is something to copy, a new cache or piece is saved straight away and left selected,
+  // with what it copied on show. Only the first one stops at the form.
+  const addCache = (position: LngLat) => {
+    const cache = freshCache(position);
+    if (!cache.trees.length) return setSheet({ type: 'cache', isNew: true, value: cache });
+    setSelection({ type: 'cache', id: cache.id });
+    void run(upsertCache(cache));
+  };
+
+  const addPiece = (ring: LngLat[], withCache: boolean) => {
+    const prescription = inheritedPiece(content.pieces);
+    const piece: Piece = { id: newId(), name: nextName('Piece', content.pieces), polygon: ring, prescription };
+    if (!prescription) return setSheet({ type: 'piece', isNew: true, withCache, value: piece });
+    setSelection({ type: 'piece', id: piece.id });
+    savePiece(piece, withCache);
+  };
+
+  const savePiece = (piece: Piece, withCache: boolean) => {
+    if (!withCache) return void run(upsertPiece(piece));
+    const cache = freshCache(centroid(piece.polygon));
+    void run((c) => upsertCache(cache)(upsertPiece(piece)(c)));
+  };
+
   const mode: MapMode = (() => {
     switch (tool.kind) {
       case 'add-cache':
@@ -82,7 +110,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           kind: 'place-point',
           onPlace: (p: LngLat) => {
             toView();
-            setSheet({ type: 'cache', isNew: true, value: { id: newId(), name: nextName('Cache', content.caches), position: p, trees: [] } });
+            addCache(p);
           },
         };
       case 'add-hazard-point':
@@ -108,7 +136,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             if (existing) {
               void run(upsertPiece({ ...existing, polygon: ring }));
             } else {
-              setSheet({ type: 'piece', isNew: true, value: { id: newId(), name: nextName('Piece', content.pieces), polygon: ring } });
+              addPiece(ring, false);
             }
           },
         };
@@ -189,7 +217,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     if (what === 'hazard') {
       setSheet({ type: 'hazard', isNew: true, value: { id: newId(), kind: 'area', geometry: ring, note: '' } });
     } else if (what === 'piece' || what === 'cache-area') {
-      setSheet({ type: 'piece', isNew: true, withCache: what === 'cache-area', value: { id: newId(), name: nextName('Piece', content.pieces), polygon: ring } });
+      addPiece(ring, what === 'cache-area');
     }
   };
 
@@ -229,19 +257,6 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   };
 
   const selectedInfo = describe(selection, content);
-  const crewList = [...content.planters, ...(crew?.added ?? [])];
-  const addCrewMember = () => {
-    const name = newCrewName.trim();
-    if (!crew || !name) return;
-    if (crewList.some((planter) => planter.name.toLowerCase() === name.toLowerCase())) {
-      showError('Name already used', 'Select that planter or add a last initial.');
-      return;
-    }
-    const planter = { id: newId(), name };
-    setCrew({ ...crew, added: [...crew.added, planter], planterIds: [...crew.planterIds, planter.id] });
-    setNewCrewName('');
-  };
-
   return (
     <View style={styles.flex}>
       <BlockMap
@@ -275,18 +290,11 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           <View style={styles.selPanel}>
             <Text style={styles.selTitle}>{selectedInfo.title}</Text>
             {selectedInfo.detail ? <Text style={styles.selDetail}>{selectedInfo.detail}</Text> : null}
-            {selection.type === 'cache' ? (
-              <Button size="small" title="Assign crew" onPress={() => {
-                setNewCrewName('');
-                setCrew({
-                  cacheId: selection.id,
-                  planterIds: content.assignments.filter((assignment) => assignment.cacheId === selection.id).map((assignment) => assignment.planterId),
-                  added: [],
-                });
-              }} />
+            {selection.type === 'cache' || selection.type === 'piece' ? (
+              <Button title="Choose planters" onPress={() => setCrew({ type: selection.type as 'cache' | 'piece', id: selection.id })} />
             ) : null}
             <View style={styles.selButtons}>
-              <Button style={styles.flex} size="small" title="Edit" onPress={openSelected} />
+              <Button style={styles.flex} size="small" variant="secondary" title="Edit" onPress={openSelected} />
               {selection.type === 'piece' ? (
                 <Button style={styles.flex} size="small" variant="secondary" title="Redraw" onPress={() => setTool({ kind: 'draw-piece', redrawId: selection.id })} />
               ) : selectedInfo.movable ? (
@@ -335,48 +343,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           setMark(null);
         }}
       />
-      <Sheet
-        visible={!!crew}
-        title={`Crew at ${content.caches.find((cache) => cache.id === crew?.cacheId)?.name ?? 'cache'}`}
-        onClose={() => setCrew(null)}
-        actions={<Button title="Save crew" disabled={!crew || crewList.length === 0} onPress={() => {
-          if (!crew) return;
-          const { cacheId, planterIds, added } = crew;
-          const selectedIds = new Set(planterIds);
-          setCrew(null);
-          void run((plan) => {
-            if (!plan.caches.some((cache) => cache.id === cacheId)) return plan;
-            const withNewPlanters = added.reduce((updated, planter) => upsertPlanter(planter)(updated), plan);
-            return withNewPlanters.planters.reduce((updated, planter) => {
-              const assignment = updated.assignments.find((entry) => entry.planterId === planter.id);
-              const selected = selectedIds.has(planter.id);
-              if (selected === (assignment?.cacheId === cacheId)) return updated;
-              return setAssignment(planter.id, assignment?.pieceId, selected ? cacheId : undefined)(updated);
-            }, withNewPlanters);
-          });
-        }} />}
-      >
-        <View style={styles.selButtons}>
-          <TextField style={styles.flex} label="New planter" value={newCrewName} onChangeText={setNewCrewName} onSubmitEditing={addCrewMember} />
-          <Button title="Add" disabled={!newCrewName.trim()} onPress={addCrewMember} />
-        </View>
-        {crewList.length > 0 ? (
-          <View style={styles.crewList}>
-            {crewList.map((planter) => {
-              const assigned = content.assignments.find((assignment) => assignment.planterId === planter.id);
-              const other = assigned?.cacheId === crew?.cacheId ? undefined : content.caches.find((cache) => cache.id === assigned?.cacheId);
-              return <Chip key={planter.id} label={planter.name} sublabel={other?.name} selected={crew?.planterIds.includes(planter.id)} onPress={() => {
-                setCrew((current) => current && {
-                  ...current,
-                  planterIds: current.planterIds.includes(planter.id)
-                    ? current.planterIds.filter((id) => id !== planter.id)
-                    : [...current.planterIds, planter.id],
-                });
-              }} />;
-            })}
-          </View>
-        ) : null}
-      </Sheet>
+      <AssignSheet target={crew} content={content} onEdit={onEdit} onClose={() => setCrew(null)} />
       <CacheSheet
         value={sheet?.type === 'cache' ? sheet.value : null}
         isNew={!!sheet?.isNew}
@@ -397,9 +364,8 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         onSave={(p) => {
           const withCache = sheet?.type === 'piece' && sheet.withCache;
           setSheet(null);
-          if (!withCache) return void run(upsertPiece(p));
-          const cache: Cache = { id: newId(), name: nextName('Cache', content.caches), position: centroid(p.polygon), trees: [] };
-          void run((c) => upsertCache(cache)(upsertPiece(p)(c)));
+          setSelection({ type: 'piece', id: p.id });
+          savePiece(p, !!withCache);
         }}
         onDelete={() => sheet?.type === 'piece' && deleteFeature({ type: 'piece', id: sheet.value.id }, sheet.value.name)}
       />
@@ -433,7 +399,9 @@ function describe(sel: Selection, c: PlanContent): { title: string; detail?: str
     const x = c.pieces.find((v) => v.id === sel.id);
     if (!x) return null;
     const who = c.assignments.filter((a) => a.pieceId === x.id).map((a) => c.planters.find((p) => p.id === a.planterId)?.name).filter(Boolean);
-    return { title: x.name, detail: `${fmtHa(polygonAreaHa(x.polygon))}${who.length ? ` · ${who.join(', ')}` : ''}`, movable: false };
+    const rx = x.prescription;
+    const spec = [rx?.densityPerHa ? `${rx.densityPerHa}/ha` : null, rx?.spacingM ? `${rx.spacingM} m` : null, rx?.species?.join(', ') || null].filter(Boolean).join(' · ');
+    return { title: x.name, detail: [fmtHa(polygonAreaHa(x.polygon)), spec, who.join(', ') || 'nobody yet'].filter(Boolean).join(' · '), movable: false };
   }
   const x = c.hazards.find((v) => v.id === sel.id);
   return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? 'Area' : undefined, movable: x.kind === 'point' } : null;
@@ -471,6 +439,5 @@ const styles = StyleSheet.create({
   selPanel: { backgroundColor: colors.bg, borderRadius: radius, borderWidth: 2, borderColor: colors.border, padding: spacing.md, gap: spacing.sm },
   selTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
-  crewList: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   selButtons: { flexDirection: 'row', gap: spacing.sm },
 });

@@ -1,51 +1,32 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { makePlanFile, PLAN_FILE_EXTENSION, serializePlanFile } from '../../../core/plan';
 import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { shareTextFile } from '../../../ui/files';
-import { radioReadersFor, readersFor } from '../../../core/tally/receipts';
 import { pinEntriesForSharing } from '../../../core/tally';
 import { attachImages } from '../../../ui/planFileImages';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
+import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { fmtDateTime, fmtDay, safeFileName } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, InfoRow, Muted } from '../../../ui/Section';
-import { useBlock, useDraft, useLatestVersion, useLog, useStore, useSettings, useRadioDispatches } from '../../../ui/store';
+import { useBlock, useDraft, useLatestVersion, useStore } from '../../../ui/store';
 
 /** Export the latest published version as a single file and open the share sheet (AirDrop). */
 export default function ShareScreen() {
-  const { blockId } = useLocalSearchParams<{ blockId: string }>();
+  const { blockId, send } = useLocalSearchParams<{ blockId: string; send?: string }>();
   const { data: block } = useBlock(blockId);
   const { data: latest } = useLatestVersion(blockId);
   const { data: draft } = useDraft(blockId);
   const [busy, setBusy] = useState(false);
   const store = useStore();
-  const { settings } = useSettings();
-  const log = useLog(blockId);
-  const dispatches = useRadioDispatches(blockId, latest?.version, latest?.publishedAt);
+  const confirmations = useConfirmations(blockId, latest);
   const importer = useImportFlow();
 
-  if (!block || !latest) {
-    return (
-      <Screen>
-        <EmptyState title="Nothing to share" message="Publish a plan first." />
-      </Screen>
-    );
-  }
-
-  const readers = readersFor(latest, log.data ?? []);
-  const radioReaders = radioReadersFor(latest, [
-    ...(settings?.radioAssignmentReceipts ?? []),
-    ...(dispatches.data ?? []).filter(item => item.status === 'confirmed'),
-  ]);
-  const roster = latest.content.planters;
-  const awaiting = roster.filter(({ id }) => !readers.has(id) && !radioReaders.has(id));
-  const assignmentOnly = roster.filter(({ id }) => !readers.has(id) && radioReaders.has(id));
-  const fullPlan = roster.filter(({ id }) => readers.has(id));
-
   const share = async () => {
+    if (!block || !latest) return;
     setBusy(true);
     try {
       const crewPins = pinEntriesForSharing(await store.listLog(block.id), block.id);
@@ -63,6 +44,34 @@ export default function ShareScreen() {
     }
   };
 
+  // Arriving from "Publish and send": open the share sheet once, for that version only.
+  const autoSent = useRef(false);
+  const shareRef = useRef<() => Promise<void>>(undefined);
+  useEffect(() => {
+    shareRef.current = block && latest ? share : undefined;
+  });
+  const ready = !!block && !!latest && send === String(latest.version);
+  useEffect(() => {
+    if (!ready || autoSent.current) return;
+    // Let the screen finish arriving; iOS drops a share sheet presented mid-transition.
+    const timer = setTimeout(() => {
+      autoSent.current = true;
+      void shareRef.current?.();
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [ready]);
+
+  if (!block || !latest) {
+    return (
+      <Screen>
+        <EmptyState title="Nothing to share" message="Publish a plan first." />
+      </Screen>
+    );
+  }
+
+  const { roster, awaiting, assignmentOnly, fullPlan } = confirmations;
+
+
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Share plan' }} />
@@ -76,7 +85,7 @@ export default function ShareScreen() {
       <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />
       <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
       <Body>AirDrop the file to each planter. On their phone: open Cachelog → Import plan → pick the file from Downloads or Files.</Body>
-      {roster.length > 0 && log.data ? (
+      {roster.length > 0 && confirmations.loaded ? (
         <Card title={`Read confirmations · ${fullPlan.length}/${roster.length}`}>
           {awaiting.length > 0 ? (
             <Body>{awaiting.length} {awaiting.length === 1 ? 'planter has' : 'planters have'} yet to confirm.</Body>
