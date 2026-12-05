@@ -3,9 +3,9 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
-import { blockHomeAction, type BlockHomeAction } from '../../../ui/blockHome';
+import { blockHomeAction, canPlanTomorrow, type BlockHomeAction } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
-import { fmtDateTime, fmtDay } from '../../../ui/format';
+import { fmtDateTime, fmtDay, shiftDay } from '../../../ui/format';
 import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
@@ -58,6 +58,9 @@ export default function BlockHome() {
       </View>
 
       <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} />
+      {canPlanTomorrow({ publishedDay: latest?.content.day, dirty, today: now }) ? (
+        <Button variant="secondary" title="Plan tomorrow" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: shiftDay(now, 1) } })} />
+      ) : null}
       {draftingAnotherDay ? <Button variant="secondary" title={`Change the published plan (v${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
       <View style={styles.tiles}>

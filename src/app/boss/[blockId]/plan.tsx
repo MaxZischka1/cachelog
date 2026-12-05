@@ -17,16 +17,19 @@ type Tab = 'map' | 'crew' | 'load';
 
 /** Plan editor: map (caches, pieces, hazards), crew assignments, load list. Edits go to the draft. */
 export default function PlanEditor() {
-  const { blockId, tab: selectedTab } = useLocalSearchParams<{ blockId: string; tab?: Tab }>();
+  const { blockId, tab: selectedTab, day: askedDay } = useLocalSearchParams<{ blockId: string; tab?: Tab; day?: string }>();
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
   const tab: Tab = selectedTab === 'crew' || selectedTab === 'load' ? selectedTab : 'map';
 
-  // Open (or create) the draft as soon as the editor opens.
+  // Open (or create) the draft as soon as the editor opens, for the asked day if there is one.
   useEffect(() => {
-    if (!plan.loading && !plan.draft) plan.ensureDraft().catch((e) => showError('Could not start the draft', e));
+    if (plan.loading || (plan.draft && !askedDay)) return;
+    plan.ensureDraft(askedDay)
+      .then(() => { if (askedDay) router.setParams({ day: undefined }); })
+      .catch((e) => showError('Could not start the draft', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan.loading, plan.draft]);
+  }, [plan.loading, plan.draft, askedDay]);
 
   const content = plan.draft?.content;
   const chooseDay = async () => {

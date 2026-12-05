@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { diffPlans, hasChanges, makeSuggestion, publish, PublishConflictError, rebaseDraft, startWorkingDraft, updateDraft } from '../../core/plan';
-import type { Draft, ID, PlanChange, PlanContent, PlanSuggestion, PlanVersion } from '../../core/types';
+import type { DayString, Draft, ID, PlanChange, PlanContent, PlanSuggestion, PlanVersion } from '../../core/types';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../store';
 
 /**
@@ -75,17 +75,22 @@ export function usePlanDraft(blockId: ID | undefined) {
     [store, bump],
   );
 
-  /** Returns the draft, creating one from the latest published version (for today) if needed. */
-  const ensureDraft = useCallback(async (): Promise<Draft> => {
+  /**
+   * Returns the draft, creating one from the latest published version if needed. With `day`, an
+   * untouched draft for another day is replaced; a draft with changes is always kept.
+   */
+  const ensureDraft = useCallback(async (day?: DayString): Promise<Draft> => {
     if (!blockId) throw new Error('No block selected.');
-    if (localRef.current) return localRef.current;
-    const stored = await store.getDraft(blockId);
-    if (stored) {
-      localRef.current = stored;
-      setLocal(stored);
-      return stored;
+    const existing = localRef.current ?? (await store.getDraft(blockId));
+    const published = await store.getLatestVersion(blockId);
+    if (existing && (!day || existing.content.day === day || hasChanges(existing, published))) {
+      if (!localRef.current) {
+        localRef.current = existing;
+        setLocal(existing);
+      }
+      return existing;
     }
-    const fresh = startWorkingDraft(blockId, await store.getLatestVersion(blockId));
+    const fresh = startWorkingDraft(blockId, published, day);
     localRef.current = fresh;
     setLocal(fresh);
     await persist(fresh);

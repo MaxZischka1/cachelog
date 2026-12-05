@@ -22,7 +22,7 @@ export function RadioStatus() {
     <Pressable accessibilityRole="button" accessibilityLabel={`${details.join(', ')}. Open crew radio`}
       onPress={() => router.push(blockId ? { pathname: '/mesh', params: { blockId } } : '/mesh')}
       style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.xs) }]}>
-      <Text style={styles.caption}>{details.join(' · ')}</Text>
+      <Text style={styles.caption}>{details.join(' · ')}{radio.radioConnected || radio.reconnecting ? '' : ' · Tap to connect'}</Text>
     </Pressable>
   );
 }

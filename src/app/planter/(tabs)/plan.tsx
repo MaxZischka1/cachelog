@@ -81,7 +81,7 @@ export default function Plan() {
           </View>
         ) : null}
 
-        {d.planter && plan.day === localDay && !pins.loading ? (
+        {d.planter && plan.day >= localDay && !pins.loading ? (
           <View style={styles.card}>
             {readersFor(d.latest, pins.log).has(d.planter.id) ? (
               <>

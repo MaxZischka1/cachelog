@@ -141,7 +141,9 @@ export default function Today() {
   const vs = my.data?.yesterday != null ? trees - my.data.yesterday : null;
   const lastTrees = last?.blockId === d.blockId && last?.trees[0] && speciesOptions.includes(last.trees[0].species) ? last.trees[0] : undefined;
   const subtitle = [d.planter.name, fmtDay(day), d.block.name].join(' · ');
-  const stale = d.plan.day !== day;
+  // A plan published the evening before is upcoming, not old.
+  const stale = d.plan.day < day;
+  const upcoming = d.plan.day > day;
   const unread = !stale && !!d.latest && !pins.loading && !readersFor(d.latest, pins.log).has(planterId);
   const summary = [
     `${day$} earned`,
@@ -175,9 +177,9 @@ export default function Today() {
           <View style={styles.flex}>
             <Text style={styles.assignmentTitle}>{[d.piece?.name, d.cache?.name].filter(Boolean).join(' · ') || 'No assignment yet'}</Text>
             <Text style={[styles.assignmentMeta, stale && styles.staleText]}>
-              {stale ? `Old plan, for ${fmtDay(d.plan.day)}` : 'Your assignment'} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}
+              {stale ? `Old plan, for ${fmtDay(d.plan.day)}` : upcoming ? `Next shift, ${fmtDay(d.plan.day)}` : 'Your assignment'} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}
             </Text>
-            {!stale && !d.radioAssignment && d.latest?.message ? <Text style={styles.assignmentMeta} numberOfLines={2}>“{d.latest.message}”</Text> : null}
+            {unread && !d.radioAssignment && d.latest?.message ? <Text style={styles.assignmentMeta} numberOfLines={2}>“{d.latest.message}”</Text> : null}
           </View>
           <Ionicons name={d.cache ? 'map' : 'chevron-forward'} size={24} color={colors.primary} />
         </Pressable>
@@ -352,7 +354,7 @@ const styles = StyleSheet.create({
   repeat: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 92,
+    minHeight: 80,
     borderRadius: radii.card,
     backgroundColor: colors.primary,
     paddingLeft: spacing.xl,

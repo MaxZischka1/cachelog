@@ -11,6 +11,7 @@ import { showError } from '../alerts';
 import { Button } from '../Button';
 import { useLogWriter } from '../hooks/useLogWriter';
 import { TextField } from '../NumberField';
+import { pinFixOk } from '../pinFix';
 import { pinNeedsWords } from '../pinKinds';
 import { Sheet } from '../Sheet';
 import type { Undoable } from '../UndoToast';
@@ -55,10 +56,14 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
   const [choice, setChoice] = useState<{ kind: PinKind; note?: string; ready: boolean } | null>(null);
   const [note, setNote] = useState('');
   const saving = useRef(false);
+  const [openedAt] = useState(() => Date.now());
+  /** The planter looked at a rough or old fix and said to use it. */
+  const [anyway, setAnyway] = useState(false);
+  const good = pinFixOk(loc, openedAt);
 
   // Save as soon as both the kind and a GPS fix are in, whichever arrives last.
   useEffect(() => {
-    if (!choice?.ready || !loc.position || saving.current) return;
+    if (!choice?.ready || !loc.position || !(good || anyway) || saving.current) return;
     saving.current = true;
     const accuracy = loc.accuracyM ? ` (±${Math.round(loc.accuracyM)} m)` : '';
     add('pin', { kind: choice.kind, position: loc.position, note: choice.note })
@@ -76,7 +81,7 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
         setChoice(null);
         showError('Could not save the pin', e);
       });
-  }, [choice, loc.position, loc.accuracyM, add, voidIt, onClose, onSaved]);
+  }, [choice, good, anyway, loc.position, loc.accuracyM, add, voidIt, onClose, onSaved]);
 
   const onMap = (kind: PinKind) => {
     onClose();
@@ -96,15 +101,20 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
 
   if (choice) {
     const denied = loc.permission === 'denied';
+    const old = loc.timestamp != null && loc.timestamp < openedAt - 10_000;
+    const rough = loc.position
+      ? `${old ? 'Only an old GPS fix' : 'GPS is rough'}${loc.accuracyM ? `: ±${Math.round(loc.accuracyM)} m` : ''}`
+      : 'Waiting for GPS…';
     return (
       <>
         <View style={styles.waiting}>
           {denied ? null : <ActivityIndicator color={colors.primary} />}
-          <Text style={styles.status}>{denied ? 'Location is off for Cachelog.' : 'Waiting for GPS…'}</Text>
+          <Text style={styles.status}>{denied ? 'Location is off for Cachelog.' : rough}</Text>
         </View>
-        <Text style={styles.help}>Nothing is saved yet.</Text>
+        <Text style={styles.help}>Nothing is saved yet.{denied ? '' : ' It saves by itself when GPS is good.'}</Text>
+        {loc.position && !denied ? <Button title="Save here anyway" size="big" variant="secondary" onPress={() => setAnyway(true)} /> : null}
         <Button title="Tap the spot on the map" size="big" onPress={() => onMap(choice.kind)} />
-        <Button title="Back" variant="ghost" onPress={() => setChoice(null)} />
+        <Button title="Back" variant="ghost" onPress={() => { setChoice(null); setAnyway(false); }} />
       </>
     );
   }
@@ -125,7 +135,7 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
           </Pressable>
         ))}
       </View>
-      <Text style={styles.help}>{loc.position ? 'Saves at your location.' : 'Finding your location…'}</Text>
+      <Text style={styles.help}>{good ? 'Saves at your location.' : 'Finding your location…'}</Text>
     </>
   );
 }

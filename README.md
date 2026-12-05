@@ -8,7 +8,7 @@ See `SPEC.md` for the feature checklist and `CONTRACTS.md` for how the modules f
 
 ## Sketch tomorrow’s block
 
-Open a block, choose **Plan**, then tap the date and choose **Tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a cache and choose **Assign crew** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, publish, and share the full plan file so the crew receives the drawings.
+Open a block and choose **Plan tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a piece or cache and choose **Choose planters** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, choose **Publish and send**, and share the full plan file so the crew receives the drawings.
 
 Try the [Cedar 07 practice plan](docs/examples/cedar-day-sketch.cachelog) on an updated pilot build. Sam and Jo start at the west landing, Alex starts at the east landing, and the arrow points uphill to the flagged timber edge.
 
@@ -37,9 +37,9 @@ npx expo export --platform ios   # confirms the app bundles
 
 Every file ends in `.cachelog`. Tap one that was AirDropped to you and it opens in the app, or use any Import button; the app works out which kind it is.
 
-- **Plan (boss → crew):** Share plan → AirDrop. Carries the block, the published version, the map images and every crew pin. Older or identical versions are skipped.
+- **Plan (boss → crew):** Publish and send (or Send plan on the block screen) → AirDrop. Carries the block, the published version, the map images and every crew pin. Older or identical versions are skipped.
 - **Crew updates (anyone → boss):** "Send my updates" carries that phone's bag-ups, pins and piece status. Importing the same file twice is safe.
-- **Suggestion (boss/foreman → publishing boss):** Review → "Send as a suggestion instead". The receiver sees the change list and loads it into their draft; nothing is published until they review it.
+- **Suggestion (boss/foreman → publishing boss):** Review → "Suggest instead". The receiver sees the change list and loads it into their draft; nothing is published until they review it.
 
 See `docs/GAP-REVIEW.md` for what changed in v0.2 and why.
 
