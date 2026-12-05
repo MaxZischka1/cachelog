@@ -1,6 +1,6 @@
 # Mesh sync: review and implementation plan (awaiting approval)
 
-Date: 2026-12-05. Status: proposal. No product code has been written.
+Date: 2026-12-05. Status: proposal, decisions below answered. No mesh code has been written.
 
 ## 1. Intent
 
@@ -154,12 +154,11 @@ upload, relay, store and forward, battery; each item marked pass/fail by you), `
 
 ## 8. Decisions
 
-Needed before work starts:
+Answered 2026-12-05:
 
-1. **Pairing trust.** Recommended: the boss approves a join request after matching a short code. Stricter
-   alternative: identities travel only inside AirDropped files, at one extra AirDrop per planter.
-2. **Boards.** Which are assembled and bootloaded (PlanterBoard, stock RAK4631, or both), and has either
-   run firmware?
+1. **Pairing trust.** The boss approves a join request in the app after matching a short code.
+2. **Boards.** None assembled; the PCB has not arrived. Every bench step and the hardware checkpoint
+   wait for it.
 
 Defaults used unless you object:
 

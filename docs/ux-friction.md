@@ -16,7 +16,7 @@ not MapLibre, and none of this is verified on an iPhone yet. Tap counts exclude 
 | Boss: set up the crew on a new block | type every name again | 1 (copy crew) |
 | Boss: publish and send | Review, Publish, alert, Share plan, Share/AirDrop | Review, Publish and send |
 | Boss: start tomorrow's plan in the evening | 3 (Plan, date, Tomorrow) | 1 (Plan tomorrow) |
-| Boss: know what to do next | read a 9-button menu | one primary button that follows the plan's state |
+| Boss: read the block screen | 9-button menu | status and tiles; a big button only while editing (or before the first plan) |
 
 Mid-day changes now go through the plan editor and the review screen. The separate quick-change
 screen appears only while a different day is drafted. Tap count is the same as before.

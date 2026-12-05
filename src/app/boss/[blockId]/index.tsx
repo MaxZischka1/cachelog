@@ -3,7 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
-import { blockHomeAction, canPlanTomorrow, type BlockHomeAction } from '../../../ui/blockHome';
+import { blockHomeAction, canPlanTomorrow } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
 import { fmtDateTime, fmtDay, shiftDay } from '../../../ui/format';
 import { useConfirmations } from '../../../ui/hooks/useConfirmations';
@@ -14,7 +14,7 @@ import { Screen } from '../../../ui/Screen';
 import { EmptyState } from '../../../ui/Section';
 import { colors, font, radii, spacing, touch } from '../../../ui/theme';
 
-/** Crew boss block home: where the plan stands, the one next step, and four places to go. */
+/** Crew boss block home: where the plan stands and places to go. A big button only while editing. */
 export default function BlockHome() {
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const { block, latest, draft, changes, dirty, loading } = usePlanDraft(blockId);
@@ -28,16 +28,13 @@ export default function BlockHome() {
 
   const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
   const now = today();
-  const action = blockHomeAction({ publishedDay: latest?.content.day, dirty, today: now, awaiting: confirmations.awaiting.length });
+  const action = blockHomeAction({ publishedDay: latest?.content.day, dirty });
   const confirmed = confirmations.roster.length - confirmations.awaiting.length;
-  const primary: Record<BlockHomeAction, { title: string; subtitle: string; to: string }> = {
-    'plan-first': { title: 'Plan the first day', subtitle: 'Draw areas, drop caches, add your crew', to: 'plan' },
-    publish: { title: `Publish ${n(changes.length, 'change')}`, subtitle: draft ? `Plan for ${fmtDay(draft.content.day)}` : '', to: 'review' },
-    'plan-today': { title: 'Plan today', subtitle: 'Starts from the last plan', to: 'plan' },
-    send: { title: `Send v${latest?.version} to the crew`, subtitle: `${n(confirmations.awaiting.length, 'planter')} not confirmed`, to: 'share' },
-    edit: { title: 'Change the plan', subtitle: draft ? 'Continue your draft' : 'Starts from what the crew has', to: 'plan' },
-  };
-  const next = primary[action];
+  const next = action === 'publish'
+    ? { title: `Publish ${n(changes.length, 'change')}`, subtitle: draft ? `Plan for ${fmtDay(draft.content.day)}` : '', to: 'review' }
+    : action === 'plan-first'
+      ? { title: 'Plan the first day', subtitle: 'Draw areas, drop caches, add your crew', to: 'plan' }
+      : undefined;
   const stale = !!latest && latest.content.day < now;
   // A second day is being drafted: today's published plan still needs a way to change.
   const draftingAnotherDay = !!latest && !!draft && dirty && !stale && draft.content.day !== latest.content.day;
@@ -57,15 +54,27 @@ export default function BlockHome() {
         {latest ? <Text style={styles.meta}>Published {fmtDateTime(latest.publishedAt)}{latest.message ? ` · “${latest.message}”` : ''}</Text> : null}
       </View>
 
-      <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} />
-      {canPlanTomorrow({ publishedDay: latest?.content.day, dirty, today: now }) ? (
-        <Button variant="secondary" title="Plan tomorrow" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: shiftDay(now, 1) } })} />
-      ) : null}
+      {next ? <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} /> : null}
       {draftingAnotherDay ? <Button variant="secondary" title={`Change the published plan (v${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
       <View style={styles.tiles}>
-        {action !== 'plan-first' && action !== 'edit' && action !== 'plan-today' ? <Tile icon="map" title="Edit plan" onPress={() => router.push(`${base}/plan`)} /> : null}
-        {action !== 'send' ? <Tile icon="share" title="Send plan" disabled={!latest} detail={latest ? undefined : 'Publish first'} onPress={() => router.push(`${base}/share`)} /> : null}
+        {action !== 'plan-first' ? (
+          <Tile
+            icon="map"
+            title={stale && !dirty ? 'Plan today' : 'Edit plan'}
+            onPress={() => router.push(stale && !dirty ? { pathname: '/boss/[blockId]/plan', params: { blockId, day: now } } : `${base}/plan`)}
+          />
+        ) : null}
+        {canPlanTomorrow({ publishedDay: latest?.content.day, dirty, today: now }) ? (
+          <Tile icon="calendar" title="Plan tomorrow" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: shiftDay(now, 1) } })} />
+        ) : null}
+        <Tile
+          icon="share"
+          title="Send plan"
+          disabled={!latest}
+          detail={!latest ? 'Publish first' : confirmations.awaiting.length ? `${n(confirmations.awaiting.length, 'planter')} not confirmed` : undefined}
+          onPress={() => router.push(`${base}/share`)}
+        />
         <Tile icon="flag" title="Crew pins" detail={pins.open.length ? `${pins.open.length} open: ${pinText(pins.open[0].pin)}` : 'Nothing flagged'} alert={pins.open.length > 0} onPress={() => router.push(`/pins?blockId=${blockId}`)} />
         <Tile icon="stats-chart" title="Tallies" disabled={!latest} onPress={() => router.push(`${base}/tallies`)} />
         <Tile icon="download" title="Open updates" detail="Files from the crew" onPress={flow.pick} />

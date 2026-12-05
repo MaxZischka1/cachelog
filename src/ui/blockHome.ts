@@ -1,13 +1,14 @@
 import type { DayString } from '../core/types';
 
-export type BlockHomeAction = 'plan-first' | 'publish' | 'plan-today' | 'send' | 'edit';
+export type BlockHomeAction = 'plan-first' | 'publish';
 
-/** The one thing the crew boss most likely wants to do next on a block. */
-export function blockHomeAction(s: { publishedDay: DayString | undefined; dirty: boolean; today: DayString; awaiting: number }): BlockHomeAction {
+/**
+ * The block screen's one big button: only while there is something being edited (or nothing yet to
+ * show). Once a plan is out, the screen is status and places to go.
+ */
+export function blockHomeAction(s: { publishedDay: DayString | undefined; dirty: boolean }): BlockHomeAction | undefined {
   if (s.dirty) return 'publish';
-  if (!s.publishedDay) return 'plan-first';
-  if (s.publishedDay < s.today) return 'plan-today';
-  return s.awaiting > 0 ? 'send' : 'edit';
+  return s.publishedDay ? undefined : 'plan-first';
 }
 
 /** Offer to start the next day's plan once nothing unpublished is in the way and none is out yet. */
