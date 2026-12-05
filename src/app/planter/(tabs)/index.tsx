@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
-import { formatCents, formatCount } from '../../../core/tally';
+import { formatCount } from '../../../core/tally';
 import type { ID, LogEntry } from '../../../core/types';
 import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
@@ -99,7 +99,7 @@ export default function Today() {
     return (
       <View style={styles.screen}>
         <TopBar title="Which one is you?" subtitle={d.block.name} blockId={d.blockId} />
-        <ScrollView contentContainerStyle={[styles.content, compact && styles.contentCompact]}>
+        <ScrollView contentContainerStyle={styles.content}>
           {d.plan.planters.map((p) => (
             <Button key={p.id} title={p.name} size="big" variant="secondary" onPress={() => d.update({ planterId: p.id }).catch((e) => showError('Could not save', e))} />
           ))}
@@ -159,7 +159,8 @@ export default function Today() {
     if (id) setSelection({ ...current, publication, cacheId: id });
   };
 
-  const day$ = my.data ? formatCents(my.data.cents) : '$0.00';
+  // Whole dollars: it is an estimate until the boss tallies.
+  const dollars = formatCount(Math.round((my.data?.cents ?? 0) / 100));
   const trees = my.data?.trees ?? 0;
   const vs = my.data?.yesterday != null ? trees - my.data.yesterday : null;
   const lastTrees = last?.blockId === d.blockId && last?.trees[0] && speciesOptions.includes(last.trees[0].species) ? last.trees[0] : undefined;
@@ -169,7 +170,7 @@ export default function Today() {
   const upcoming = d.plan.day > day;
   const unread = !stale && !!d.latest && !pins.loading && !readersFor(d.latest, pins.log).has(planterId);
   const summary = [
-    `about ${day$}`,
+    `about $${dollars}`,
     `${my.data?.bagups.length ?? 0} bag-up${my.data?.bagups.length === 1 ? '' : 's'}`,
     vs == null ? null : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))} vs yesterday`,
   ].filter(Boolean).join(' · ');
@@ -182,7 +183,7 @@ export default function Today() {
     <View style={styles.screen}>
       <TopBar title="Today" subtitle={subtitle} blockId={d.blockId} />
       <View style={styles.flex}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, compact && styles.contentCompact]}>
           <View>
             <View style={styles.hero}>
               <Text style={[styles.heroNumber, compact && styles.heroNumberCompact]} accessibilityLabel={`${trees} trees today`}>
@@ -256,14 +257,14 @@ export default function Today() {
 
           <Button title="Send my day to the crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
         </ScrollView>
+        <UndoToast item={undo} onDone={() => setUndo(null)} />
+        {/* Drawn over the undo message, which keeps its own timer underneath. */}
         {held ? (
           <View style={styles.held} accessibilityLiveRegion="assertive">
             <Ionicons name="hand-left" size={20} color={colors.warning} />
             <Text style={styles.heldText}>{held.text}</Text>
           </View>
-        ) : (
-          <UndoToast item={undo} onDone={() => setUndo(null)} />
-        )}
+        ) : null}
       </View>
 
       <View style={styles.pad}>
@@ -274,12 +275,12 @@ export default function Today() {
               accessibilityRole="button"
               accessibilityState={{ selected: s === species }}
               onPress={() => setSelection({ ...current, publication, species: s })}
-              style={[styles.chip, s === species && styles.chipOn]}
+              style={[styles.chip, !compact && styles.chipTall, s === species && styles.chipOn]}
             >
               <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
             </Pressable>
           ))}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${cache?.name ?? 'no cache'}. Change cache`} onPress={pickCache} style={styles.cacheLink}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${cache?.name ?? 'no cache'}. Change cache`} onPress={pickCache} style={[styles.cacheLink, !compact && styles.chipTall]}>
             <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
             <Text style={styles.cacheText} numberOfLines={1}>{cache ? cache.name : 'Pick cache'}</Text>
             <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
@@ -388,6 +389,7 @@ const styles = StyleSheet.create({
 
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chip: { minHeight: 48, minWidth: 56, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  chipTall: { minHeight: touch.min },
   chipOn: { backgroundColor: colors.text },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipTextOn: { color: colors.bg },
