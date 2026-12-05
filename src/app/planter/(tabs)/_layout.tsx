@@ -17,11 +17,13 @@ export default function PlanterTabs() {
   const radio = usePlanterRadio();
   return (
     <Tabs
+      // The radio bar sits under the tabs and takes the home-indicator inset, so the tabs don't.
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.borderLight, height: 88, paddingTop: 6 },
+        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.borderLight, height: 62, paddingTop: 6 },
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
         sceneStyle: { backgroundColor: colors.bg },
       }}

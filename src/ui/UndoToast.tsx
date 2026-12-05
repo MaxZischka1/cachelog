@@ -3,7 +3,7 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, font, radii, spacing, touch } from './theme';
 
-const UNDO_MS = 6000;
+const UNDO_MS = 12000;
 
 export interface Undoable {
   /** Changes whenever there is something new to undo, which restarts the timer. */
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: spacing.lg,
     right: spacing.lg,
-    bottom: spacing.lg,
+    bottom: spacing.sm,
     minHeight: touch.min,
     borderRadius: radii.control,
     backgroundColor: colors.surfaceRaised,
