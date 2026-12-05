@@ -151,7 +151,7 @@ export function earningsFor(trees: SpeciesCount[], pricesCents: Block['pricesCen
  *
  * Flags:
  *  - "Tallied 200 more than bagged" / "Tallied 200 fewer than bagged" — only when the planter
- *    logged bag-ups that day (no bag-ups = crew isn't using bag-up logging, nothing to compare).
+ *    has both bag-ups and a tally that day (nothing to compare until the boss has tallied).
  *    Tolerance: see TALLY_TOLERANCE.
  *  - "Species mix differs from bag-ups (Pl +300)" — totals agree but species don't.
  *  - "Tallied on Piece 6, not assigned" / "Tallied on a piece not in the plan".
@@ -184,7 +184,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
     if (!planter) flags.push('Not in the plan');
 
     // tallied vs bagged
-    if (bagups.length > 0) {
+    if (bagups.length > 0 && tallies.length > 0) {
       const diff = totalTallied - totalBagged;
       if (!withinTolerance(diff, totalBagged)) {
         flags.push(`Tallied ${formatCount(Math.abs(diff))} ${diff > 0 ? 'more' : 'fewer'} than bagged`);

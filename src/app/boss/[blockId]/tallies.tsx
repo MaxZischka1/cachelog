@@ -65,15 +65,16 @@ export default function TalliesScreen() {
   };
 
   const base = `/boss/${blockId}`;
+  const tallied = summary.planters.some((p) => p.tallied.length > 0);
 
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Tallies' }} />
       <DaySwitcher day={day} onChange={setDay} />
 
-      <Card tone="ok">
-        <InfoRow label="Trees tallied" value={fmtInt(summary.total)} big />
-        <InfoRow label="Earnings" value={formatCents(summary.earningsCents)} big />
+      <Card tone={tallied ? 'ok' : 'normal'}>
+        <InfoRow label="Trees tallied" value={tallied ? fmtInt(summary.total) : 'Not entered'} big />
+        {tallied ? <InfoRow label="Earnings" value={formatCents(summary.earningsCents)} big /> : null}
         {summary.bySpecies.length ? <Muted>{fmtCountsInline(summary.bySpecies)}</Muted> : null}
       </Card>
 
@@ -83,13 +84,13 @@ export default function TalliesScreen() {
           <Card key={p.planterId} onPress={() => router.push(`${base}/tally/${p.planterId}?day=${day}`)}>
             <View style={styles.rowBetween}>
               <Text style={styles.name}>{p.name}</Text>
-              <Text style={styles.big}>{fmtInt(p.totalTallied)}</Text>
+              <Text style={styles.big}>{p.tallied.length ? fmtInt(p.totalTallied) : '—'}</Text>
             </View>
             <View style={styles.rowBetween}>
-              <Muted>{p.tallied.length ? fmtCountsInline(p.tallied) : 'No tally yet — tap to enter'}</Muted>
-              <Text style={styles.money}>{formatCents(p.earningsCents)}</Text>
+              <Muted>{p.tallied.length ? fmtCountsInline(p.tallied) : p.bagged.length ? `Bagged ${fmtCountsInline(p.bagged)} · tap to tally` : 'Tap to tally'}</Muted>
+              {p.tallied.length ? <Text style={styles.money}>{formatCents(p.earningsCents)}</Text> : null}
             </View>
-            {p.flags.map((f, i) => <Flag key={i} text={f} />)}
+            {p.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
           </Card>
         ))}
       </Section>

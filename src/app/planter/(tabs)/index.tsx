@@ -146,7 +146,7 @@ export default function Today() {
   const upcoming = d.plan.day > day;
   const unread = !stale && !!d.latest && !pins.loading && !readersFor(d.latest, pins.log).has(planterId);
   const summary = [
-    `${day$} earned`,
+    `about ${day$}`,
     `${my.data?.bagups.length ?? 0} bag-up${my.data?.bagups.length === 1 ? '' : 's'}`,
     vs == null ? null : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))} vs yesterday`,
   ].filter(Boolean).join(' · ');

@@ -67,11 +67,11 @@ export default function PlanterTally() {
     <Screen>
       <Stack.Screen options={{ title: `${planter.name} · ${fmtDay(day)}` }} />
       {pd ? (
-        <Card tone={pd.flags.length ? 'warning' : 'ok'}>
-          <InfoRow label="Tallied today" value={fmtInt(pd.totalTallied)} big />
-          <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} />
+        <Card tone={!pd.tallied.length ? 'normal' : pd.flags.length ? 'warning' : 'ok'}>
+          <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not entered'} big />
+          {pd.tallied.length ? <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} /> : null}
           {pd.bagged.length ? <InfoRow label="Bagged" value={fmtCountsInline(pd.bagged)} /> : null}
-          {pd.flags.map((f, i) => <Flag key={i} text={f} />)}
+          {pd.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
         </Card>
       ) : null}
 
