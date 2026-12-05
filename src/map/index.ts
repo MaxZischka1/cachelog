@@ -1,4 +1,5 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { Platform } from 'react-native';
 import type { BlockMap as BlockMapImpl } from './BlockMap';
 import type { downloadOfflineRegion as DownloadImpl } from './offline';
 
@@ -9,9 +10,11 @@ export const mapAvailable = Constants.executionEnvironment !== ExecutionEnvironm
  * Full builds: MapLibre with a basemap. Expo Go: the Avenza-style picture map (the imported PDF is
  * the map), which needs no native map library.
  */
-export const BlockMap: typeof BlockMapImpl = mapAvailable ? require('./BlockMap').BlockMap : require('./ImageMap').ImageMap;
+const nativeLibre = mapAvailable && Platform.OS !== 'web';
 
-export const downloadOfflineRegion: typeof DownloadImpl = mapAvailable
+export const BlockMap: typeof BlockMapImpl = nativeLibre ? require('./BlockMap').BlockMap : require('./ImageMap').ImageMap;
+
+export const downloadOfflineRegion: typeof DownloadImpl = nativeLibre
   ? require('./offline').downloadOfflineRegion
   : async () => {
       throw new Error('Offline maps need the full Cachelog build, not Expo Go.');
