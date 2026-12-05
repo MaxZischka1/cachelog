@@ -81,6 +81,8 @@ export function usePlanDraft(blockId: ID | undefined) {
    */
   const ensureDraft = useCallback(async (day?: DayString): Promise<Draft> => {
     if (!blockId) throw new Error('No block selected.');
+    // Every edit comes through here: don't touch the database when the draft is already open.
+    if (localRef.current && !day) return localRef.current;
     const existing = localRef.current ?? (await store.getDraft(blockId));
     const published = await store.getLatestVersion(blockId);
     if (existing && (!day || existing.content.day === day || hasChanges(existing, published))) {
