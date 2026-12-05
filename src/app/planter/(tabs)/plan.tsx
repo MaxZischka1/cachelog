@@ -81,6 +81,29 @@ export default function Plan() {
           </View>
         ) : null}
 
+        {d.planter && plan.day === localDay && !pins.loading ? (
+          <View style={styles.card}>
+            {readersFor(d.latest, pins.log).has(d.planter.id) ? (
+              <>
+                <Text style={styles.rowTitle}>You confirmed v{d.latest.version}</Text>
+                <Text style={styles.muted}>Share your updates so the crew boss can see your confirmation.</Text>
+                <Button title="Share my updates" variant="secondary" busy={updates.sending} onPress={updates.send} />
+              </>
+            ) : (
+              <Button title={`I’ve read plan v${d.latest.version}`} busy={saving} onPress={async () => {
+                if (!d.planter || !d.latest) return;
+                setSaving(true);
+                try {
+                  await add('plan-read', { planterId: d.planter.id, version: d.latest.version, publishedAt: d.latest.publishedAt });
+                } catch (error) {
+                  showError('Could not save confirmation', error);
+                } finally {
+                  setSaving(false);
+                }
+              }} />
+            )}
+          </View>
+        ) : null}
         <View>
           <Text style={styles.pieceName}>{piece?.name ?? d.cache?.name ?? 'No assignment yet'}</Text>
           <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : d.cache ? `Start at this cache · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
@@ -176,29 +199,6 @@ export default function Plan() {
           <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
         </Pressable>
 
-        {d.planter && plan.day === localDay && !pins.loading ? (
-          <View style={styles.card}>
-            {readersFor(d.latest, pins.log).has(d.planter.id) ? (
-              <>
-                <Text style={styles.rowTitle}>You confirmed v{d.latest.version}</Text>
-                <Text style={styles.muted}>Share your updates so the crew boss can see your confirmation.</Text>
-                <Button title="Share my updates" variant="secondary" busy={updates.sending} onPress={updates.send} />
-              </>
-            ) : (
-              <Button title={`I’ve read plan v${d.latest.version}`} busy={saving} onPress={async () => {
-                if (!d.planter || !d.latest) return;
-                setSaving(true);
-                try {
-                  await add('plan-read', { planterId: d.planter.id, version: d.latest.version, publishedAt: d.latest.publishedAt });
-                } catch (error) {
-                  showError('Could not save confirmation', error);
-                } finally {
-                  setSaving(false);
-                }
-              }} />
-            )}
-          </View>
-        ) : null}
         <View style={styles.footer}>
           <Text style={styles.meta}>
             Plan v{d.latest.version} · published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}

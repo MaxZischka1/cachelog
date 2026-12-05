@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
+import { readersFor } from '../../../core/tally/receipts';
 import { formatCents, formatCount } from '../../../core/tally';
 import type { BagUpEntry, ID, LogEntry } from '../../../core/types';
-import { choose, showError } from '../../../ui/alerts';
+import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { usePlanterRadio } from '../../../ui/crewRadio';
 import { fmtDay, fmtTime, speciesFromBlock } from '../../../ui/format';
@@ -16,14 +17,18 @@ import { useMyDay } from '../../../ui/hooks/useMyDay';
 import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
 import { NumberField } from '../../../ui/NumberField';
+import { usePins } from '../../../ui/pins';
+import { matchPlanter } from '../../../ui/planterMatch';
+import { QuickPinSheet } from '../../../ui/planter/QuickPin';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
+import { UndoToast, type Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { colors, font, radii, spacing, tabular, touch } from '../../../ui/theme';
 
 /** Bundle-of-trees amounts offered as one-tap buttons. */
 const AMOUNTS = [100, 200, 300, 400];
-const UNDO_MS = 6000;
+const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
 /**
  * Today: the planter's numbers and the bag-up log. Picking a species then tapping an amount logs
@@ -37,6 +42,7 @@ export default function Today() {
   const { add, voidIt } = useLogWriter(d.blockId, day);
   const updates = useSendUpdates(d.blockId);
   const flow = useImportFlow();
+  const pins = usePins(d.blockId);
 
   const speciesOptions = useMemo(() => {
     const fromCache = d.cache?.trees.map((t) => t.species) ?? [];
@@ -49,18 +55,21 @@ export default function Today() {
   const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string }>();
   const current = selection?.publication === publication ? selection : undefined;
   const cacheId = current?.cacheId ?? d.cache?.id ?? d.plan?.caches[0]?.id;
-  const [undo, setUndo] = useState<BagUpEntry | null>(null);
+  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [flagging, setFlagging] = useState(false);
   const [custom, setCustom] = useState(false);
   const [customCount, setCustomCount] = useState<number | undefined>();
   const [voidTarget, setVoidTarget] = useState<LogEntry | null>(null);
-  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const last = my.data?.last ?? null;
   const recentSpecies = last?.trees[0]?.species;
   const species = current?.species ?? (recentSpecies && speciesOptions.includes(recentSpecies) ? recentSpecies : speciesOptions[0]);
-  useEffect(() => () => {
-    if (undoTimer.current) clearTimeout(undoTimer.current);
-  }, []);
+  // The name typed at setup usually is the roster name: don't ask twice.
+  const match = !d.planter && d.plan && d.settings ? matchPlanter(d.settings.userName, d.plan.planters) : undefined;
+  const matchId = match?.id;
+  useEffect(() => {
+    if (matchId) d.update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
+  }, [matchId]);
 
   if (d.loading) return <View style={styles.screen} />;
 
@@ -78,10 +87,14 @@ export default function Today() {
   if (!d.planter) {
     return (
       <View style={styles.screen}>
-        <TopBar title="Today" subtitle={d.block.name} blockId={d.blockId} />
-        <EmptyState title="Which planter are you?" message="Pick your name once and this phone shows your piece, cache and numbers.">
-          <Button title="Pick my name" size="big" onPress={() => router.push('/planter/who')} style={styles.wide} />
-        </EmptyState>
+        <TopBar title="Which one is you?" subtitle={d.block.name} blockId={d.blockId} />
+        <ScrollView contentContainerStyle={styles.content}>
+          {d.plan.planters.map((p) => (
+            <Button key={p.id} title={p.name} size="big" variant="secondary" onPress={() => d.update({ planterId: p.id }).catch((e) => showError('Could not save', e))} />
+          ))}
+          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you, then import the new plan." /> : null}
+          <Button title="Import a newer plan" variant="ghost" busy={flow.busy} onPress={flow.pick} />
+        </ScrollView>
       </View>
     );
   }
@@ -95,27 +108,27 @@ export default function Today() {
     try {
       const e = await add('bagup', { planterId, cacheId, trees: [{ species: sp, count }] });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setUndo(e);
-      if (undoTimer.current) clearTimeout(undoTimer.current);
-      undoTimer.current = setTimeout(() => setUndo(null), UNDO_MS);
+      setUndo({
+        id: e.id,
+        text: `Logged +${formatCount(count)} ${sp}`,
+        undo: () => void voidIt(e, 'Undone right after logging').catch((err) => showError('Could not undo', err)),
+      });
     } catch (err) {
       showError('Could not log the bag-up', err);
     }
   };
 
-  const undoLast = async () => {
-    const e = undo;
-    setUndo(null);
-    if (!e) return;
-    try {
-      await voidIt(e, 'Undone right after logging');
-    } catch (err) {
-      showError('Could not undo', err);
-    }
+  const voidBagUp = async (target: LogEntry) => {
+    const picked = await chooseSheet('Void this bag-up?', 'It stays in your log, struck out, but no longer counts.', [
+      ...VOID_REASONS.map((reason) => ({ label: reason, value: reason, destructive: true })),
+      { label: 'Other reason…', value: 'other' },
+    ]);
+    if (picked === 'other') setVoidTarget(target);
+    else if (picked) voidIt(target, picked).catch((err) => showError('Could not void the bag-up', err));
   };
 
   const pickCache = async () => {
-    const id = await choose(
+    const id = await chooseSheet(
       'Bagging up from',
       undefined,
       d.plan!.caches.map((c) => ({ label: c.id === d.cache?.id ? `${c.name} (yours)` : c.name, value: c.id })),
@@ -127,46 +140,56 @@ export default function Today() {
   const trees = my.data?.trees ?? 0;
   const vs = my.data?.yesterday != null ? trees - my.data.yesterday : null;
   const lastTrees = last?.blockId === d.blockId && last?.trees[0] && speciesOptions.includes(last.trees[0].species) ? last.trees[0] : undefined;
-  const subtitle = [fmtDay(day), d.piece?.name, d.block.name].filter(Boolean).join(' · ');
+  const subtitle = [d.planter.name, fmtDay(day), d.block.name].join(' · ');
+  const stale = d.plan.day !== day;
+  const unread = !stale && !!d.latest && !pins.loading && !readersFor(d.latest, pins.log).has(planterId);
+  const summary = [
+    `${day$} earned`,
+    `${my.data?.bagups.length ?? 0} bag-up${my.data?.bagups.length === 1 ? '' : 's'}`,
+    vs == null ? null : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))} vs yesterday`,
+  ].filter(Boolean).join(' · ');
+  const oneSpecies = speciesOptions.length <= 1;
 
   return (
     <View style={styles.screen}>
       <TopBar title="Today" subtitle={subtitle} blockId={d.blockId} />
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.panel}>
-          <Text style={styles.repeatLabel}>{d.plan.day === day ? 'Your assignment' : `Plan for ${fmtDay(d.plan.day)}`} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}</Text>
-          <Text style={styles.panelTitle}>{[d.piece?.name, d.cache?.name].filter(Boolean).join(' · ') || 'No assignment yet'}</Text>
-          {!d.radioAssignment && d.latest?.message ? <Text style={styles.muted}>{d.latest.message}</Text> : null}
-          {d.cache ? (
-            <Button title="Show cache on map" onPress={() => {
-              router.navigate({ pathname: '/planter/map', params: { showCache: String(Date.now()) } });
-            }} />
-          ) : null}
-          <Button title="Review plan" variant="ghost" size="small" onPress={() => router.navigate('/planter/plan')} />
-        </View>
-        <Button
-          title={radio?.canReviewIncoming ? 'Review new assignment' : 'Crew radio'}
-          subtitle={radio?.canReviewIncoming
-            ? [radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')
-            : radio?.radioConnected ? 'Listening for changes' : radio?.reconnecting ? 'Reconnecting to radio' : 'Connect to receive assignment changes'}
-          variant={radio?.canReviewIncoming ? 'primary' : 'secondary'}
-          onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
-        />
-        <View style={styles.hero}>
-          <Text style={styles.heroNumber} accessibilityLabel={`${trees} trees today`}>
-            {formatCount(trees)}
-          </Text>
-          <Text style={styles.heroLabel}>trees today</Text>
-        </View>
-
-        <View style={styles.stats}>
-          <Stat value={day$} label="earned" />
-          <Stat value={String(my.data?.bagups.length ?? 0)} label="bag-ups" />
-          <Stat
-            value={vs == null ? '—' : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))}`}
-            label="vs yesterday"
-            tone={vs == null ? undefined : vs >= 0 ? 'up' : 'down'}
+        {radio?.canReviewIncoming ? (
+          <Button
+            title="Review new assignment"
+            subtitle={[radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')}
+            size="big"
+            onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
           />
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={d.cache ? 'Shows your cache on the map' : 'Opens the plan'}
+          onPress={() => {
+            if (d.cache) router.navigate({ pathname: '/planter/map', params: { showCache: String(Date.now()) } });
+            else router.navigate('/planter/plan');
+          }}
+          style={({ pressed }) => [styles.assignment, stale && styles.assignmentStale, pressed && styles.pressed]}
+        >
+          <View style={styles.flex}>
+            <Text style={styles.assignmentTitle}>{[d.piece?.name, d.cache?.name].filter(Boolean).join(' · ') || 'No assignment yet'}</Text>
+            <Text style={[styles.assignmentMeta, stale && styles.staleText]}>
+              {stale ? `Old plan, for ${fmtDay(d.plan.day)}` : 'Your assignment'} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}
+            </Text>
+          </View>
+          <Ionicons name={d.cache ? 'map' : 'chevron-forward'} size={24} color={colors.primary} />
+        </Pressable>
+        {unread ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={() => router.navigate('/planter/plan')} /> : null}
+
+        <View>
+          <View style={styles.hero}>
+            <Text style={styles.heroNumber} accessibilityLabel={`${trees} trees today`}>
+              {formatCount(trees)}
+            </Text>
+            <Text style={styles.heroLabel}>trees today</Text>
+          </View>
+          <Text style={styles.summary}>{summary}</Text>
         </View>
 
         {lastTrees ? (
@@ -190,26 +213,28 @@ export default function Today() {
 
         <View style={styles.panel}>
           <View style={styles.panelHead}>
-            <Text style={styles.panelTitle}>{lastTrees ? 'Different bag-up' : 'Log a bag-up'}</Text>
+            <Text style={styles.panelTitle}>{oneSpecies && species ? `Bag up ${species}` : 'Bag up'}</Text>
             <Pressable accessibilityRole="button" onPress={pickCache} hitSlop={10} style={styles.cacheLink}>
               <Ionicons name="cube-outline" size={16} color={colors.textMuted} />
-              <Text style={styles.cacheText}>{cache ? `from ${cache.name}` : 'pick cache'}</Text>
+              <Text style={styles.cacheText} numberOfLines={1}>{cache ? cache.name : 'Pick cache'}</Text>
               <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
             </Pressable>
           </View>
-          <View style={styles.chips}>
-            {speciesOptions.map((s) => (
-              <Pressable
-                key={s}
-                accessibilityRole="button"
-                accessibilityState={{ selected: s === species }}
-                onPress={() => setSelection({ ...current, publication, species: s })}
-                style={[styles.chip, s === species && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
-              </Pressable>
-            ))}
-          </View>
+          {oneSpecies ? null : (
+            <View style={styles.chips}>
+              {speciesOptions.map((s) => (
+                <Pressable
+                  key={s}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: s === species }}
+                  onPress={() => setSelection({ ...current, publication, species: s })}
+                  style={[styles.chip, s === species && styles.chipOn]}
+                >
+                  <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
           <View style={styles.amounts}>
             {AMOUNTS.map((n) => (
               <Pressable
@@ -223,7 +248,11 @@ export default function Today() {
               </Pressable>
             ))}
           </View>
-          <Button title="Other amount" variant="ghost" size="small" onPress={() => { setCustomCount(undefined); setCustom(true); }} />
+        </View>
+
+        <View style={styles.secondRow}>
+          <Button style={styles.flex} title="Other amount" variant="secondary" onPress={() => { setCustomCount(undefined); setCustom(true); }} />
+          <Button style={styles.flex} title="Flag this spot" variant="secondary" onPress={() => setFlagging(true)} />
         </View>
 
         <View style={styles.logHead}>
@@ -245,7 +274,7 @@ export default function Today() {
                 accessibilityRole="button"
                 accessibilityHint={voided ? undefined : 'Void this bag-up'}
                 disabled={voided}
-                onPress={() => setVoidTarget(e)}
+                onPress={() => void voidBagUp(e)}
                 style={styles.row}
               >
                 <Text style={styles.rowTime}>{fmtTime(e.createdAt)}</Text>
@@ -260,17 +289,8 @@ export default function Today() {
         <Button title="Send my day to the crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
       </ScrollView>
 
-      {undo ? (
-        <View style={styles.toast} accessibilityLiveRegion="polite">
-          <Ionicons name="checkmark-circle" size={22} color={colors.ok} />
-          <Text style={styles.toastText} numberOfLines={1}>
-            Logged +{formatCount(undo.trees[0]?.count ?? 0)} {undo.trees[0]?.species}
-          </Text>
-          <Pressable accessibilityRole="button" onPress={undoLast} hitSlop={10} style={styles.toastBtn}>
-            <Text style={styles.toastUndo}>Undo</Text>
-          </Pressable>
-        </View>
-      ) : null}
+      <UndoToast item={undo} onDone={() => setUndo(null)} />
+      <QuickPinSheet visible={flagging} blockId={d.blockId} onClose={() => setFlagging(false)} onSaved={setUndo} />
 
       <Sheet
         visible={custom}
@@ -294,7 +314,7 @@ export default function Today() {
       <TextPromptSheet
         visible={!!voidTarget}
         title="Void this bag-up?"
-        message="It stays in your log, struck out, but no longer counts. Say why:"
+        message="Say why:"
         placeholder="e.g. logged twice"
         confirmLabel="Void bag-up"
         destructive
@@ -309,20 +329,9 @@ export default function Today() {
   );
 }
 
-function Stat({ value, label, tone }: { value: string; label: string; tone?: 'up' | 'down' }) {
-  return (
-    <View style={styles.stat}>
-      <Text style={[styles.statValue, tone === 'up' && { color: colors.ok }, tone === 'down' && { color: colors.danger }]} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
-      </Text>
-      <Text style={styles.statLabel}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: 120, gap: spacing.lg },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: 120, gap: spacing.md },
   flex: { flex: 1 },
   wide: { alignSelf: 'stretch' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
@@ -331,10 +340,13 @@ const styles = StyleSheet.create({
   heroNumber: { fontSize: font.hero, fontWeight: '800', color: colors.text, letterSpacing: -2, ...tabular },
   heroLabel: { fontSize: font.large, fontWeight: '600', color: colors.textMuted },
 
-  stats: { flexDirection: 'row', marginTop: -spacing.sm },
-  stat: { flex: 1, gap: 2 },
-  statValue: { fontSize: font.title - 4, fontWeight: '700', color: colors.text, ...tabular },
-  statLabel: { fontSize: font.small - 1, color: colors.textMuted },
+  summary: { fontSize: font.body, fontWeight: '600', color: colors.textMuted, ...tabular },
+  assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  assignmentStale: { backgroundColor: colors.warningBg },
+  assignmentTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  assignmentMeta: { fontSize: font.small, color: colors.textMuted },
+  staleText: { color: colors.warning, fontWeight: '700' },
+  secondRow: { flexDirection: 'row', gap: spacing.sm },
 
   repeat: {
     flexDirection: 'row',
@@ -352,8 +364,8 @@ const styles = StyleSheet.create({
   panel: { backgroundColor: colors.surface, borderRadius: radii.card, padding: spacing.lg, gap: spacing.md },
   panelHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   panelTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  cacheLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32 },
-  cacheText: { fontSize: font.small, color: colors.textMuted, fontWeight: '600' },
+  cacheLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 32, flexShrink: 1 },
+  cacheText: { fontSize: font.small, color: colors.textMuted, fontWeight: '600', flexShrink: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: { minHeight: 48, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, justifyContent: 'center' },
   chipOn: { backgroundColor: colors.text },
@@ -375,25 +387,4 @@ const styles = StyleSheet.create({
   rowCache: { fontSize: font.small, color: colors.textMuted },
   voidTag: { fontSize: 12, fontWeight: '800', color: colors.danger, letterSpacing: 1 },
   muted: { fontSize: font.small, color: colors.textMuted, paddingVertical: spacing.md },
-
-  toast: {
-    position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
-    bottom: spacing.lg,
-    minHeight: 56,
-    borderRadius: radii.control,
-    backgroundColor: colors.surfaceRaised,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.lg,
-    shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-  },
-  toastText: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text },
-  toastBtn: { height: 56, paddingHorizontal: spacing.lg, justifyContent: 'center' },
-  toastUndo: { fontSize: font.body, fontWeight: '800', color: colors.primary },
 });

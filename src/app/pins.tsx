@@ -13,6 +13,7 @@ import { useLogWriter } from '../ui/hooks/useLogWriter';
 import { usePlanDraft } from '../ui/hooks/usePlanDraft';
 import { useSendUpdates } from '../ui/hooks/useSendUpdates';
 import { Segmented } from '../ui/Pickers';
+import { pinNeedsWords } from '../ui/pinKinds';
 import { PinSheet, pinText, toMapPins, usePins } from '../ui/pins';
 import { Screen } from '../ui/Screen';
 import { EmptyState, Muted } from '../ui/Section';
@@ -27,7 +28,7 @@ type Tab = 'map' | 'list';
  * and can turn a pin into a hazard in the plan.
  */
 export default function PinsScreen() {
-  const { blockId } = useLocalSearchParams<{ blockId: string }>();
+  const { blockId, place } = useLocalSearchParams<{ blockId: string; place?: PinKind }>();
   const { settings } = useSettings();
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
@@ -36,7 +37,9 @@ export default function PinsScreen() {
   const updates = useSendUpdates(blockId);
 
   const [tab, setTab] = useState<Tab>('map');
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState(!!place);
+  /** Kind already chosen on the way here ("Flag this spot" without GPS). */
+  const [chosen, setChosen] = useState<PinKind | undefined>(place);
   const [pending, setPending] = useState<{ position: LngLat; where: string } | null>(null);
   const [selectedId, setSelectedId] = useState<ID | null>(null);
   const [showResolved, setShowResolved] = useState(false);
@@ -52,7 +55,8 @@ export default function PinsScreen() {
         kind: 'place-point',
         onPlace: (p) => {
           setPlacing(false);
-          setPending({ position: p, where: 'At the spot you tapped' });
+          if (chosen && !pinNeedsWords(chosen)) void saveAt(p, chosen, undefined);
+          else setPending({ position: p, where: 'At the spot you tapped' });
         },
       }
     : { kind: 'view' };
@@ -62,15 +66,19 @@ export default function PinsScreen() {
     setPending({ position: loc.position, where: `At your location${loc.accuracyM ? ` (±${Math.round(loc.accuracyM)} m)` : ''}` });
   };
 
-  const save = async (kind: PinKind, note: string | undefined) => {
-    if (!pending) return;
+  const saveAt = async (position: LngLat, kind: PinKind, note: string | undefined) => {
     try {
-      const e = await add('pin', { kind, position: pending.position, note });
+      const e = await add('pin', { kind, position, note });
+      setChosen(undefined);
       setPending(null);
       setSelectedId(e.id);
     } catch (err) {
       showError('Could not save the pin', err);
     }
+  };
+
+  const save = async (kind: PinKind, note: string | undefined) => {
+    if (pending) await saveAt(pending.position, kind, note);
   };
 
   const resolve = async (s: PinState, note?: string) => {
@@ -174,7 +182,7 @@ export default function PinsScreen() {
             ) : placing ? (
               <>
                 <Text style={styles.hint}>Tap the map where the pin goes.</Text>
-                <Button title="Cancel" variant="secondary" onPress={() => setPlacing(false)} />
+                <Button title="Cancel" variant="secondary" onPress={() => { setPlacing(false); setChosen(undefined); }} />
               </>
             ) : (
               <View style={styles.row}>
@@ -204,7 +212,7 @@ export default function PinsScreen() {
         </Screen>
       )}
 
-      <PinSheet visible={!!pending} where={pending?.where ?? ''} onSave={save} onClose={() => setPending(null)} />
+      <PinSheet visible={!!pending} initialKind={chosen} where={pending?.where ?? ''} onSave={save} onClose={() => setPending(null)} />
     </View>
   );
 }
