@@ -9,7 +9,7 @@ import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Polygon, Polyline } from 'react-native-svg';
-import { bearingDeg, compass, distanceM, pointInPolygon } from '../core/plan';
+import { distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
 import { makeStyles, useColors } from '../ui/appearance';
 import { font, palettes, radii, spacing } from '../ui/theme';
@@ -18,9 +18,12 @@ import { font, palettes, radii, spacing } from '../ui/theme';
 const colors = palettes.night;
 import type { BlockMapProps } from './BlockMap';
 import { buildGhostFeatures, buildPinFeatures, buildPlanFeatures, type FC } from './features';
-import { projectionAround, projectionFromCorners, type ImageProjection, type Norm } from './imageProjection';
-import { clampCamera, declutterLabels, fitRect, markerScale, zoomLimits, type Insets, type LabelBox, type Rect } from './fit';
-import { COLORS } from './style';
+import { projectionAround } from './imageProjection';
+import { declutterLabels, fitRect, markerScale, type Insets, type LabelBox, type Rect } from './fit';
+import { looseCamera, mapZoomLimits } from './loose';
+import { TileLayer } from './TileLayer';
+import { byCentre, formatDistance, formatFar, makeFrame, niceDistance, tilesInView, tileZoomFor, viewKey, type MapFrame, type TileRef } from './tiles';
+import { BASEMAP_TILES, COLORS } from './style';
 import { isValidLngLat } from './geo';
 import { lassoToRing, segDist, strokeToLine } from './simplify';
 import { useUserLocationInternal } from './useUserLocation';
@@ -142,8 +145,9 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const pinFC = useMemo(() => buildPinFeatures(pins, highlightIds), [pins, highlightIds]);
   const vectors = useMemo(() => block.layers.filter((l) => l.kind === 'vector'), [block.layers]);
 
-  const proj: ImageProjection | null = useMemo(() => {
-    if (picture && !imgFailed) return projectionFromCorners(picture.corners);
+  /** The sheet's corners on the ground (TL, TR, BR, BL): the picture's georeference, or a north-up sheet around the plan. */
+  const corners = useMemo((): [LngLat, LngLat, LngLat, LngLat] | null => {
+    if (picture && !imgFailed) return picture.corners;
     const pts = [
       ...allPoints(features.pieces),
       ...allPoints(features.caches),
@@ -153,16 +157,16 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
       ...allPoints(features.sketchLabels),
       ...vectors.flatMap((v) => allPoints(v.geojson as FC)),
     ];
-    return projectionAround(pts);
+    const sheet = projectionAround(pts, 0.6);
+    if (!sheet) return null;
+    return [sheet.toLngLat([0, 0]), sheet.toLngLat([1, 0]), sheet.toLngLat([1, 1]), sheet.toLngLat([0, 1])];
   }, [picture, imgFailed, features, vectors]);
 
-  // Content size in points: the picture fills the view's width at scale 1.
+  // Content space: north-up Web Mercator, as wide as the view at scale 1. The picture is placed in it rotated by its georeference.
+  const frame: MapFrame | null = useMemo(() => (corners && view ? makeFrame(corners, view.w) : null), [corners, view?.w]);
   const cw = view?.w ?? 1;
-  const ch = proj ? cw * proj.aspect : cw;
-  const toPx = useCallback((ll: LngLat): Pt => {
-    const [x, y] = proj!.toNorm(ll);
-    return [x * cw, y * ch];
-  }, [proj, cw, ch]);
+  const ch = frame ? frame.h : cw;
+  const toPx = useCallback((ll: LngLat): Pt => (frame ? frame.toPx(ll) : [0, 0]), [frame]);
 
   const ci = props.contentInsets;
   const insets: Insets = useMemo(
@@ -171,7 +175,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   );
   /** The whole picture as large as it goes in the view; every zoom limit and marker size hangs off it. */
   const wholeFit = useMemo(() => fitRect({ x: 0, y: 0, w: cw, h: ch }, view ?? { w: cw, h: cw }, insets, FIT_PAD), [cw, ch, view, insets]);
-  const limits = useMemo(() => zoomLimits(wholeFit.scale), [wholeFit.scale]);
+  const limits = useMemo(() => mapZoomLimits(wholeFit.scale), [wholeFit.scale]);
 
   // ---- camera ----
   const scale = useSharedValue(1);
@@ -198,7 +202,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const applyCamera = useCallback(
     (cam: { scale: number; tx: number; ty: number }, animate: boolean) => {
       if (!view) return;
-      const c = clampCamera(cam, { w: cw, h: ch }, view, insets);
+      const c = looseCamera(cam, { w: cw, h: ch }, view, insets);
       const set = (sv: SharedValue<number>, v: number) => (sv.value = animate ? withTiming(v, { duration: 260 }) : v);
       set(scale, c.scale);
       set(tx, c.tx);
@@ -231,7 +235,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
 
   /** Where the plan sits on the picture, in picture points; null with nothing planned. */
   const planRect = useMemo((): Rect | null => {
-    if (!proj || !view) return null;
+    if (!frame || !view) return null;
     const pts = [
       ...allPoints(features.pieces),
       ...allPoints(features.caches),
@@ -239,7 +243,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
       ...allPoints(features.hazardAreas),
     ].map(toPx);
     return boundsOf(pts);
-  }, [proj, view, features, toPx]);
+  }, [frame, view, features, toPx]);
 
   /** The rectangle the first view shows: the piece in focus, the plan, or the whole picture. */
   const firstView = useMemo((): Rect => {
@@ -256,10 +260,10 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
 
   const fitAll = useCallback(
     (animate = true) => {
-      if (!proj) return;
+      if (!frame) return;
       fitToRect(firstView, animate);
     },
-    [proj, firstView, fitToRect],
+    [frame, firstView, fitToRect],
   );
   /** The whole picture, edge to edge. */
   const fitWhole = useCallback(
@@ -271,26 +275,53 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
 
   const fitted = useRef<'none' | 'whole' | 'plan'>('none');
   useEffect(() => {
-    if (!view || !proj) return;
+    if (!view || !frame) return;
     const wantsPlan = !!planRect;
     if (fitted.current === 'none' || (fitted.current === 'whole' && wantsPlan && !touched.current)) {
       fitted.current = wantsPlan ? 'plan' : 'whole';
       if (startAtCache && cacheTarget) focusPoint(toPx(cacheTarget), false);
       else fitAll(false);
     }
-  }, [view, proj, planRect, fitAll, focusPoint, toPx, startAtCache, cacheTarget]);
+  }, [view, frame, planRect, fitAll, focusPoint, toPx, startAtCache, cacheTarget]);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
   }));
 
+  // ---- basemap tiles: which ones the camera shows ----
+  const [tiles, setTiles] = useState<TileRef[]>([]);
+  const refreshTiles = useCallback(() => {
+    if (!frame || !view) return;
+    const s = scale.value;
+    if (!(s > 0)) return;
+    const z = tileZoomFor(s, frame.mpu, BASEMAP_TILES.minZoom, BASEMAP_TILES.maxZoom);
+    const win = { x0: -tx.value / s, y0: -ty.value / s, x1: (view.w - tx.value) / s, y1: (view.h - ty.value) / s };
+    const next = byCentre(tilesInView(frame, z, win, 1, 80), frame, (win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2);
+    setTiles((prev) => (prev.length === next.length && prev.every((t, i) => t.z === next[i].z && t.x === next[i].x && t.y === next[i].y) ? prev : next));
+  }, [frame, view, scale, tx, ty]);
+  useEffect(() => {
+    refreshTiles();
+  }, [refreshTiles]);
+  const tileFrame = frame ? { ox: frame.ox, oy: frame.oy, mpu: frame.mpu } : null;
+  const viewW = view?.w ?? 0;
+  const viewH = view?.h ?? 0;
+  useAnimatedReaction(
+    () => {
+      if (!tileFrame || !(viewW > 0)) return '';
+      const s = scale.value;
+      const z = tileZoomFor(s, tileFrame.mpu, BASEMAP_TILES.minZoom, BASEMAP_TILES.maxZoom);
+      return viewKey(tileFrame.ox, tileFrame.oy, tileFrame.mpu, z, { x0: -tx.value / s, y0: -ty.value / s, x1: (viewW - tx.value) / s, y1: (viewH - ty.value) / s });
+    },
+    (cur, prev) => {
+      if (cur !== prev && cur !== '') runOnJS(refreshTiles)();
+    },
+    [tileFrame?.ox, tileFrame?.oy, tileFrame?.mpu, viewW, viewH, refreshTiles],
+  );
+
   // ---- taps ----
   const screenToLngLat = (x: number, y: number): LngLat | null => {
-    if (!proj) return null;
-    const cx = (x - tx.value) / scale.value;
-    const cy = (y - ty.value) / scale.value;
-    const n: Norm = [cx / cw, cy / ch];
-    return proj.toLngLat(n);
+    if (!frame) return null;
+    return frame.fromPx([(x - tx.value) / scale.value, (y - ty.value) / scale.value]);
   };
   const toScreen = (ll: LngLat): Pt => {
     const [x, y] = toPx(ll);
@@ -396,12 +427,12 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
     const ring = openStroke
       ? strokeToLine(pts, 2.5 / scale.value, 8 / scale.value)
       : lassoToRing(pts, 2.5 / scale.value, 24 / scale.value);
-    if (!ring || !proj || mode.kind !== 'draw-freehand') {
+    if (!ring || !frame || mode.kind !== 'draw-freehand') {
       setLasso([]);
       if (pts.length) setLassoHint(openStroke ? 'Drag a longer line.' : 'Too small. Drag around the whole area.');
       return;
     }
-    const lls = ring.map(([x, y]) => proj.toLngLat([x / cw, y / ch]));
+    const lls = ring.map((p) => frame.fromPx(p));
     if (!lls.every(isValidLngLat)) {
       setLasso([]);
       setLassoHint('Could not place the drawing. Try again.');
@@ -464,8 +495,9 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
 
   // ---- GPS ----
   const me = showUserLocation ? loc.position : null;
-  const meNorm = me && proj ? proj.toNorm(me) : null;
-  const offMap = meNorm && (meNorm[0] < -0.02 || meNorm[0] > 1.02 || meNorm[1] < -0.02 || meNorm[1] > 1.02);
+  const mePx = me && frame ? frame.toPx(me) : null;
+  /** Genuinely away from the map: further than half the map's size beyond its edge. The basemap still shows the dot nearer than that. */
+  const offMap = !!mePx && !!frame && (mePx[0] < -frame.w * 0.5 || mePx[0] > frame.w * 1.5 || mePx[1] < -frame.h * 0.5 || mePx[1] > frame.h * 1.5);
   const centerOnMe = () => {
     if (!me || !view) return;
     const [x, y] = toPx(me);
@@ -474,7 +506,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
     tx.value = withTiming(insets.left + (view.w - insets.left - insets.right) / 2 - x * s, { duration: 260 });
     ty.value = withTiming(insets.top + (view.h - insets.top - insets.bottom) / 2 - y * s, { duration: 260 });
   };
-  const mapCentre = proj ? proj.toLngLat([0.5, 0.5]) : null;
+  const mapCentre = frame ? frame.fromPx([frame.w / 2, frame.h / 2]) : null;
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -488,7 +520,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const ik = markerScale(zoom, wholeFit.scale, ICON_MIN_K);
   const lk = markerScale(zoom, wholeFit.scale, LABEL_MIN_K);
   const labelItems = useMemo((): LabelItem[] => {
-    if (!proj) return [];
+    if (!frame) return [];
     const out: LabelItem[] = [];
     for (const { ring, props: p } of rings(features.pieces)) {
       const c = ring.reduce<Pt>((a, q) => [a[0] + q[0] / ring.length, a[1] + q[1] / ring.length], [0, 0]) as LngLat;
@@ -503,7 +535,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
       out.push({ id: `c:${f.properties?.id}`, kind: 'cache', at: toPx((f.geometry as any).coordinates), text, hl: !!f.properties?.highlight, size1: 16 * Math.max(1, text.split('\n').length) });
     }
     return out;
-  }, [proj, features, toPx]);
+  }, [frame, features, toPx]);
 
   const shownLabels = useMemo(() => {
     const boxes: LabelBox[] = [];
@@ -523,7 +555,25 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
     return declutterLabels(boxes);
   }, [labelItems, features, pinFC, toPx, zoom, ik, lk]);
 
-  if (!proj) {
+  /** Scale bar: a round distance that fits in about 110 points at the current zoom. */
+  const bar = useMemo(() => {
+    if (!frame) return null;
+    const metresPerPoint = (frame.mpu * frame.groundPerMerc) / Math.max(zoom, 1e-6);
+    const dist = niceDistance(metresPerPoint * 110);
+    return dist > 0 ? { width: Math.round(dist / metresPerPoint), label: formatDistance(dist) } : null;
+  }, [frame, zoom]);
+
+  /** Zoom about the middle of the part of the view the screen leaves free. */
+  const zoomBy = (factor: number) => {
+    if (!view) return;
+    const s = Math.min(limits.max, Math.max(limits.min, scale.value * factor));
+    const k = s / scale.value;
+    const cx = insets.left + (view.w - insets.left - insets.right) / 2;
+    const cy = insets.top + (view.h - insets.top - insets.bottom) / 2;
+    applyCamera({ scale: s, tx: cx - (cx - tx.value) * k, ty: cy - (cy - ty.value) * k }, true);
+  };
+
+  if (!corners) {
     return (
       <View style={[styles.wrap, styles.empty, { backgroundColor: day.surface }, style]}>
         <Ionicons name="map-outline" size={48} color={day.textFaint} />
@@ -542,11 +592,15 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
       <GestureDetector gesture={gesture}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated.View style={[styles.content, { width: cw, height: ch }, contentStyle]}>
-            {picture && !imgFailed ? (
-              <Image source={{ uri: picture.imageUri }} style={{ width: cw, height: ch }} resizeMode="stretch" onError={() => setImgFailed(true)} />
-            ) : (
-              <View style={[styles.sheet, { width: cw, height: ch }]} />
-            )}
+            {frame ? <TileLayer src={BASEMAP_TILES} frame={frame} tiles={tiles} /> : null}
+            {frame && picture && !imgFailed ? (
+              <Image
+                source={{ uri: picture.imageUri }}
+                resizeMode="stretch"
+                onError={() => setImgFailed(true)}
+                style={[styles.picture, { left: frame.quad[0][0], top: frame.quad[0][1], width: frame.pic.w, height: frame.pic.h, transform: [{ rotate: `${frame.pic.rotation}rad` }] }]}
+              />
+            ) : null}
             <Svg width={cw} height={ch} style={StyleSheet.absoluteFill}>
               {vectors.flatMap((v) =>
                 rings(v.geojson as FC).map((r, i) => (
@@ -646,7 +700,7 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
               <View style={[styles.vertex, i === 0 && styles.vertexFirst]} />
             </Marker>
           ))}
-          {me && meNorm && !offMap ? (
+          {me && mePx && !offMap ? (
             <Marker at={toPx(me)} {...cam} minK={0.8} h={ME_HALO_PX}>
               <View style={styles.meHalo}>
                 <View style={styles.me} />
@@ -671,18 +725,36 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
           </Text>
         </View>
       ) : offMap && me && mapCentre ? (
-        <View style={[ctl.banner, { marginBottom: insets.bottom }]} pointerEvents="none">
-          <Text style={ctl.bannerText}>
-            You're off this map · {formatKm(distanceM(me, mapCentre))} {compass(bearingDeg(me, mapCentre))} to the block
-          </Text>
+        <View style={[ctl.chip, { top: insets.top + 10 }]} pointerEvents="none">
+          <Ionicons name="navigate-outline" size={14} color={day.textMuted} />
+          <Text style={ctl.chipText}>{formatFar(distanceM(me, mapCentre))} away</Text>
         </View>
       ) : null}
 
-      <View style={[ctl.side, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+      {/* Small round buttons on the left, zoom on the right, scale bar bottom-left. */}
+      <View style={[ctl.left, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
         {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
         {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
         <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
-        {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || !!offMap} onPress={centerOnMe} /> : null}
+        {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
+      </View>
+      <View style={[ctl.zoom, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" hitSlop={4} onPress={() => zoomBy(1.8)} style={({ pressed }) => [ctl.zoomBtn, pressed && ctl.pressed]}>
+          <Ionicons name="add" size={24} color={day.text} />
+        </Pressable>
+        <View style={ctl.zoomDivider} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" hitSlop={4} onPress={() => zoomBy(1 / 1.8)} style={({ pressed }) => [ctl.zoomBtn, pressed && ctl.pressed]}>
+          <Ionicons name="remove" size={24} color={day.text} />
+        </Pressable>
+      </View>
+      {bar ? (
+        <View style={[ctl.scale, { marginBottom: insets.bottom + 10 }]} pointerEvents="none">
+          <View style={[ctl.scaleLine, { width: bar.width }]} />
+          <Text style={ctl.scaleText}>{bar.label}</Text>
+        </View>
+      ) : null}
+      <View style={[ctl.credit, { marginBottom: insets.bottom + 6 }]} pointerEvents="none">
+        <Text style={ctl.creditText}>{BASEMAP_TILES.attribution}</Text>
       </View>
 
       {mode.kind === 'draw-freehand' ? (
@@ -711,10 +783,6 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   );
 }
 
-function formatKm(m: number) {
-  return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
-}
-
 /**
  * A view pinned to a map point. It does not scale with the picture: it is `minK` of its design size
  * on the whole-map view, growing to full size when zoomed in, never larger. `h` centres it on the
@@ -741,7 +809,7 @@ function RoundButton({ icon, label, onPress, disabled }: { icon: React.Component
   const day = useColors();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
-      <Ionicons name={icon} size={24} color={day.text} />
+      <Ionicons name={icon} size={22} color={day.text} />
     </Pressable>
   );
 }
@@ -757,12 +825,22 @@ function BarButton({ label, onPress, disabled, primary }: { label: string; onPre
 
 /** Controls laid over the map follow day/night; the map picture and its markers stay as they are. */
 const useCtl = makeStyles((c) => ({
-  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 84, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 72, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   bannerAboveBar: { bottom: spacing.xl + 68 },
   bannerText: { color: c.text, fontSize: font.body, fontWeight: '700' },
-  side: { position: 'absolute', right: spacing.md, bottom: spacing.xl, gap: spacing.sm },
-  round: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
-  drawBar: { position: 'absolute', left: spacing.lg, right: 84, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
+  chip: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  chipText: { color: c.textMuted, fontSize: 13, fontWeight: '600' },
+  left: { position: 'absolute', left: spacing.md, bottom: spacing.sm, gap: spacing.sm },
+  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
+  zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, width: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, overflow: 'hidden' },
+  zoomBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  zoomDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.borderLight, marginHorizontal: 8 },
+  scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  scaleLine: { height: 7, borderWidth: 2, borderTopWidth: 0, borderColor: '#222', backgroundColor: 'transparent' },
+  scaleText: { fontSize: 11, fontWeight: '700', color: '#222', textShadowColor: 'rgba(255,255,255,0.9)', textShadowRadius: 3 },
+  credit: { position: 'absolute', right: spacing.md, bottom: spacing.sm, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 4, paddingHorizontal: 4 },
+  creditText: { fontSize: 9, color: '#333' },
+  drawBar: { position: 'absolute', left: spacing.lg, right: 72, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
   bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
   barPrimary: { backgroundColor: c.primary, borderColor: c.primary },
   barText: { color: c.text, fontSize: font.body, fontWeight: '700' },
@@ -772,12 +850,12 @@ const useCtl = makeStyles((c) => ({
 }));
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#1d1f1c' },
+  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#e9e7de' },
   empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl, backgroundColor: colors.surface },
   emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   emptyBody: { fontSize: font.body, color: colors.textMuted, textAlign: 'center' },
   content: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
-  sheet: { backgroundColor: '#2a2d28' },
+  picture: { position: 'absolute', transformOrigin: 'top left' },
   markerAnchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'visible' },
   markerInner: { position: 'absolute', width: 160, left: -80, top: 0, alignItems: 'center' },
   cache: { width: CACHE_PX, height: CACHE_PX, borderRadius: CACHE_PX / 2, backgroundColor: COLORS.cache, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },

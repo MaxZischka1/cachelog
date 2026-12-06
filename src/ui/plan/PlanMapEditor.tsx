@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, Text, View } from 'react-native';
 import { centroid, newId, polygonAreaHa } from '../../core/plan';
 import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
@@ -8,7 +9,7 @@ import { Button } from '../Button';
 import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
 import { Sheet, TextPromptSheet } from '../Sheet';
 import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
-import { makeStyles } from '../appearance';
+import { makeStyles, useColors } from '../appearance';
 import { font, radius, spacing } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
@@ -280,10 +281,10 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {tool.kind === 'view' ? (
           <View style={styles.toolbar}>
-            <Button style={styles.toolMain} title="Draw area" onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw an area by dragging: cache area, piece or hazard zone" />
-            <Button style={styles.tool} variant="secondary" title="+ Cache" onPress={() => setTool({ kind: 'add-cache' })} />
-            <Button style={styles.tool} variant="secondary" title="Sketch" onPress={() => setSketchMenu(true)} />
-            <Button style={styles.tool} variant="secondary" title="More" onPress={more} />
+            <ToolItem icon="scan-outline" label="Draw area" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw an area by dragging: cache area, piece or hazard zone" />
+            <ToolItem icon="cube-outline" label="Add cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
+            <ToolItem icon="brush-outline" label="Sketch on the map" onPress={() => setSketchMenu(true)} />
+            <ToolItem icon="ellipsis-horizontal" label="More: add a piece or hazard" onPress={more} />
           </View>
         ) : null}
       </View>
@@ -386,6 +387,18 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   );
 }
 
+/** One compact item of the floating tool pill. */
+function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; main?: boolean; onPress: () => void; accessibilityLabel?: string }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.toolItem, main && styles.toolItemMain, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={18} color={main ? colors.primaryText : colors.text} />
+      {main ? <Text style={[styles.toolText, styles.toolTextMain]}>{label}</Text> : null}
+    </Pressable>
+  );
+}
+
 function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; movable: boolean } | null {
   if (!sel) return null;
   if (sel.type === 'sketch') {
@@ -424,9 +437,11 @@ const useStyles = makeStyles((colors) => ({
     color: colors.text,
     overflow: 'hidden',
   },
-  toolbar: { flexDirection: 'row', gap: spacing.sm },
-  tool: { flex: 1, paddingHorizontal: spacing.xs },
-  toolMain: { flex: 1.4, paddingHorizontal: spacing.xs },
+  toolbar: { alignSelf: 'center', flexDirection: 'row', gap: 2, padding: 4, borderRadius: 999, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  toolItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: 44, paddingHorizontal: 11, borderRadius: 20 },
+  toolItemMain: { backgroundColor: colors.primary },
+  toolText: { fontSize: 14, fontWeight: '700', color: colors.text },
+  toolTextMain: { color: colors.primaryText },
   modeBar: {
     flexDirection: 'row',
     alignItems: 'center',
