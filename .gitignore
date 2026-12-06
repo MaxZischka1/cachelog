@@ -41,3 +41,5 @@ yarn-error.*
 /android
 samples/
 src/pdf/pdfjsSource.generated.ts
+docs/test-maps/_nogit/
+.webtest/

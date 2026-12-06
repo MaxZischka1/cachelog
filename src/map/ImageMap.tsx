@@ -7,10 +7,11 @@ import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { bearingDeg, compass, distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
+import { useColors } from '../ui/appearance';
 import { font, palettes, radii, spacing } from '../ui/theme';
 
 /** The map is dark in both appearances, so everything drawn over it keeps the night colours. */
@@ -18,15 +19,47 @@ const colors = palettes.night;
 import type { BlockMapProps } from './BlockMap';
 import { buildGhostFeatures, buildPinFeatures, buildPlanFeatures, type FC } from './features';
 import { projectionAround, projectionFromCorners, type ImageProjection, type Norm } from './imageProjection';
+import { clampCamera, declutterLabels, fitRect, markerScale, zoomLimits, type Insets, type LabelBox, type Rect } from './fit';
 import { COLORS } from './style';
 import { isValidLngLat } from './geo';
 import { lassoToRing, segDist, strokeToLine } from './simplify';
 import { useUserLocationInternal } from './useUserLocation';
 
-const MIN_SCALE = 0.6;
-const MAX_SCALE = 14;
 /** Screen-space tap radius for markers: 52 px square, generous for gloves. */
 const HIT_PX = 26;
+/** Space kept clear around what the first view shows. */
+const FIT_PAD = 6;
+/** Marker size on the whole-map view; they grow to full size as the map is zoomed in. */
+const ICON_MIN_K = 0.62;
+const LABEL_MIN_K = 0.85;
+/** Share of the picture the plan must cover for the first view to show the whole picture. */
+const WHOLE_PICTURE_SHARE = 0.6;
+
+/** Marker design sizes (points, before the whole-map shrink). */
+const CACHE_PX = 26;
+const CACHE_HL_PX = 34;
+const HAZARD_PX = 22;
+const PIN_PX = 24;
+const ME_HALO_PX = 30;
+
+interface LabelItem {
+  id: string;
+  kind: 'piece' | 'cache' | 'sketch';
+  at: Pt;
+  text: string;
+  hl: boolean;
+  /** Piece size in picture points, to skip names wider than the piece. */
+  size?: [number, number];
+  /** Height of the label at full size. */
+  size1: number;
+}
+
+/** Optional layout hints a screen can pass when it covers part of the map with its own controls. */
+export interface ImageMapLayout {
+  /** Pixels of the map the screen covers (a top card, a bottom bar); the first view avoids them. */
+  contentInsets?: Partial<Insets>;
+}
+export type ImageMapProps = BlockMapProps & ImageMapLayout;
 
 type Pt = [number, number];
 
@@ -59,8 +92,36 @@ function rings(fc: FC): { ring: LngLat[]; props: Record<string, any> }[] {
   return out;
 }
 
-export function ImageMap(props: BlockMapProps): JSX.Element {
+function boundsOf(pts: Pt[]): Rect | null {
+  if (!pts.length) return null;
+  let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of pts) {
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
+  }
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+}
+
+/** Grow a rectangle by a share of its size on each side, and by at least `min` points. */
+function growRect(r: Rect, share: number, min: number): Rect {
+  const gx = Math.max(r.w * share, min);
+  const gy = Math.max(r.h * share, min);
+  return { x: r.x - gx, y: r.y - gy, w: r.w + gx * 2, h: r.h + gy * 2 };
+}
+
+/** Widen a rectangle around its centre so a single marker never zooms the picture to pixels. */
+function withMinWidth(r: Rect, minW: number): Rect {
+  return r.w >= minW ? r : { ...r, x: r.x - (minW - r.w) / 2, w: minW };
+}
+
+function clipTo(r: Rect, box: Rect): Rect {
+  const x1 = Math.max(r.x, box.x), y1 = Math.max(r.y, box.y);
+  const x2 = Math.min(r.x + r.w, box.x + box.w), y2 = Math.min(r.y + r.h, box.y + box.h);
+  return x2 > x1 && y2 > y1 ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : box;
+}
+
+export function ImageMap(props: ImageMapProps): JSX.Element {
   const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, onSelectSketch, pins, style } = props;
+  const day = useColors();
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
   const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
   const loc = props.userLocation ?? ownLocation;
@@ -102,51 +163,121 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     return [x * cw, y * ch];
   }, [proj, cw, ch]);
 
+  const ci = props.contentInsets;
+  const insets: Insets = useMemo(
+    () => ({ top: ci?.top ?? 0, right: ci?.right ?? 0, bottom: ci?.bottom ?? 0, left: ci?.left ?? 0 }),
+    [ci?.top, ci?.right, ci?.bottom, ci?.left],
+  );
+  /** The whole picture as large as it goes in the view; every zoom limit and marker size hangs off it. */
+  const wholeFit = useMemo(() => fitRect({ x: 0, y: 0, w: cw, h: ch }, view ?? { w: cw, h: cw }, insets, FIT_PAD), [cw, ch, view, insets]);
+  const limits = useMemo(() => zoomLimits(wholeFit.scale), [wholeFit.scale]);
+
   // ---- camera ----
   const scale = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
+  const fitSv = useSharedValue(1);
   const start = useRef({ s: 1, x: 0, y: 0 });
+  const touched = useRef(false);
+  useEffect(() => {
+    fitSv.value = wholeFit.scale;
+  }, [wholeFit.scale, fitSv]);
 
-  const fitTo = useCallback(
-    (pts: Pt[], animate = true, maxScale = MAX_SCALE) => {
-      if (!view || !pts.length) return;
-      let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity];
-      for (const [x, y] of pts) {
-        x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
-      }
-      const pad = 48;
-      const s = Math.min(maxScale, Math.max(MIN_SCALE, Math.min((view.w - pad * 2) / Math.max(x2 - x1, 1), (view.h - pad * 2 - 80) / Math.max(y2 - y1, 1))));
-      const nx = view.w / 2 - ((x1 + x2) / 2) * s;
-      const ny = view.h / 2 - ((y1 + y2) / 2) * s;
-      const set = (sv: SharedValue<number>, v: number) => (sv.value = animate ? withTiming(v, { duration: 260 }) : v);
-      set(scale, s);
-      set(tx, nx);
-      set(ty, ny);
+  /** Zoom bucket (one step is about 9%): drives stroke widths and label decluttering, not the gestures. */
+  const [bucket, setBucket] = useState(0);
+  useAnimatedReaction(
+    () => Math.round(Math.log2(Math.max(scale.value, 1e-3)) * 8),
+    (cur, prev) => {
+      if (cur !== prev) runOnJS(setBucket)(cur);
     },
-    [view, scale, tx, ty],
+    [],
   );
+  const zoom = Math.pow(2, bucket / 8);
+
+  const applyCamera = useCallback(
+    (cam: { scale: number; tx: number; ty: number }, animate: boolean) => {
+      if (!view) return;
+      const c = clampCamera(cam, { w: cw, h: ch }, view);
+      const set = (sv: SharedValue<number>, v: number) => (sv.value = animate ? withTiming(v, { duration: 260 }) : v);
+      set(scale, c.scale);
+      set(tx, c.tx);
+      set(ty, c.ty);
+    },
+    [view, cw, ch, scale, tx, ty],
+  );
+
+  /** Show a rectangle of the picture (picture points) as large as the view allows. */
+  const fitToRect = useCallback(
+    (rect: Rect, animate = true) => {
+      if (!view) return;
+      const f = fitRect(rect, view, insets, FIT_PAD);
+      applyCamera({ ...f, scale: Math.min(limits.max, Math.max(limits.min, f.scale)) }, animate);
+    },
+    [view, insets, limits, applyCamera],
+  );
+
+  /** Centre on one point at a working zoom. */
+  const focusPoint = useCallback(
+    ([x, y]: Pt, animate = true) => {
+      if (!view) return;
+      const s = Math.min(limits.max, Math.max(3, wholeFit.scale * 3));
+      const cx = insets.left + (view.w - insets.left - insets.right) / 2;
+      const cy = insets.top + (view.h - insets.top - insets.bottom) / 2;
+      applyCamera({ scale: s, tx: cx - x * s, ty: cy - y * s }, animate);
+    },
+    [view, insets, limits, wholeFit.scale, applyCamera],
+  );
+
+  /** Where the plan sits on the picture, in picture points; null with nothing planned. */
+  const planRect = useMemo((): Rect | null => {
+    if (!proj || !view) return null;
+    const pts = [
+      ...allPoints(features.pieces),
+      ...allPoints(features.caches),
+      ...allPoints(features.hazardPoints),
+      ...allPoints(features.hazardAreas),
+    ].map(toPx);
+    return boundsOf(pts);
+  }, [proj, view, features, toPx]);
+
+  /** The rectangle the first view shows: the piece in focus, the plan, or the whole picture. */
+  const firstView = useMemo((): Rect => {
+    const whole: Rect = { x: 0, y: 0, w: cw, h: ch };
+    const focus = rings(features.pieces).filter((r) => r.props.highlight).flatMap((r) => r.ring);
+    const cacheHl = features.caches.features.filter((f) => f.properties?.highlight).map((f) => (f.geometry as any).coordinates as LngLat);
+    const hl = boundsOf([...focus, ...cacheHl].map(toPx));
+    if (hl) return clipTo(withMinWidth(growRect(hl, 0.25, Math.max(cw, ch) * 0.02), cw * 0.08), whole);
+    if (!planRect) return whole;
+    // A plan that fills most of the picture shows the picture; a small block on a big sheet shows the block.
+    if (planRect.w >= cw * WHOLE_PICTURE_SHARE || planRect.h >= ch * WHOLE_PICTURE_SHARE) return whole;
+    return clipTo(withMinWidth(growRect(planRect, 0.35, Math.max(cw, ch) * 0.03), cw * 0.15), whole);
+  }, [features, planRect, toPx, cw, ch]);
 
   const fitAll = useCallback(
     (animate = true) => {
       if (!proj) return;
-      const focus = rings(features.pieces).filter((r) => r.props.highlight).flatMap((r) => r.ring);
-      const cacheHl = features.caches.features.filter((f) => f.properties?.highlight).map((f) => (f.geometry as any).coordinates as LngLat);
-      const pts = [...focus, ...cacheHl];
-      if (pts.length) fitTo(pts.map(toPx), animate);
-      else fitTo([[0, 0], [cw, ch]], animate);
+      fitToRect(firstView, animate);
     },
-    [proj, features, fitTo, toPx, cw, ch],
+    [proj, firstView, fitToRect],
+  );
+  /** The whole picture, edge to edge. */
+  const fitWhole = useCallback(
+    (animate = true) => {
+      applyCamera(wholeFit, animate);
+    },
+    [applyCamera, wholeFit],
   );
 
-  const fitted = useRef(false);
+  const fitted = useRef<'none' | 'whole' | 'plan'>('none');
   useEffect(() => {
-    if (view && proj && !fitted.current) {
-      fitted.current = true;
-      if (startAtCache && cacheTarget) fitTo([toPx(cacheTarget)], false, 3);
+    if (!view || !proj) return;
+    const wantsPlan = !!planRect;
+    if (fitted.current === 'none' || (fitted.current === 'whole' && wantsPlan && !touched.current)) {
+      fitted.current = wantsPlan ? 'plan' : 'whole';
+      if (startAtCache && cacheTarget) focusPoint(toPx(cacheTarget), false);
       else fitAll(false);
     }
-  }, [view, proj, fitAll, fitTo, toPx, startAtCache, cacheTarget]);
+  }, [view, proj, planRect, fitAll, focusPoint, toPx, startAtCache, cacheTarget]);
 
   const contentStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: scale.value }],
@@ -216,6 +347,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     .runOnJS(true)
     .averageTouches(true)
     .onStart(() => {
+      touched.current = true;
       start.current = { s: scale.value, x: tx.value, y: ty.value };
     })
     .onUpdate((e) => {
@@ -225,10 +357,11 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   const pinch = Gesture.Pinch()
     .runOnJS(true)
     .onStart(() => {
+      touched.current = true;
       start.current = { s: scale.value, x: tx.value, y: ty.value };
     })
     .onUpdate((e) => {
-      const s = Math.min(MAX_SCALE, Math.max(MIN_SCALE, start.current.s * e.scale));
+      const s = Math.min(limits.max, Math.max(limits.min, start.current.s * e.scale));
       const k = s / start.current.s;
       // keep the point under the fingers still
       tx.value = e.focalX - (e.focalX - start.current.x) * k;
@@ -240,7 +373,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     .numberOfTaps(2)
     .onEnd((e, ok) => {
       if (!ok || mode.kind !== 'view') return;
-      const s = Math.min(MAX_SCALE, scale.value * 2);
+      const s = Math.min(limits.max, scale.value * 2);
       const k = s / scale.value;
       tx.value = withTiming(e.x - (e.x - tx.value) * k, { duration: 220 });
       ty.value = withTiming(e.y - (e.y - ty.value) * k, { duration: 220 });
@@ -311,6 +444,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     .minPointers(2)
     .averageTouches(true)
     .onStart(() => {
+      touched.current = true;
       start.current = { s: scale.value, x: tx.value, y: ty.value };
     })
     .onUpdate((e) => {
@@ -334,10 +468,10 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   const centerOnMe = () => {
     if (!me || !view) return;
     const [x, y] = toPx(me);
-    const s = Math.max(scale.value, 3);
+    const s = Math.max(scale.value, 3, wholeFit.scale * 3);
     scale.value = withTiming(s, { duration: 260 });
-    tx.value = withTiming(view.w / 2 - x * s, { duration: 260 });
-    ty.value = withTiming(view.h / 2 - y * s, { duration: 260 });
+    tx.value = withTiming(insets.left + (view.w - insets.left - insets.right) / 2 - x * s, { duration: 260 });
+    ty.value = withTiming(insets.top + (view.h - insets.top - insets.bottom) / 2 - y * s, { duration: 260 });
   };
   const mapCentre = proj ? proj.toLngLat([0.5, 0.5]) : null;
 
@@ -348,16 +482,58 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
 
   const drawing = mode.kind === 'draw-polygon';
 
+  // ---- labels: which names fit without piling up ----
+  const cam = { scale, tx, ty, fit: fitSv };
+  const ik = markerScale(zoom, wholeFit.scale, ICON_MIN_K);
+  const lk = markerScale(zoom, wholeFit.scale, LABEL_MIN_K);
+  const labelItems = useMemo((): LabelItem[] => {
+    if (!proj) return [];
+    const out: LabelItem[] = [];
+    for (const { ring, props: p } of rings(features.pieces)) {
+      const c = ring.reduce<Pt>((a, q) => [a[0] + q[0] / ring.length, a[1] + q[1] / ring.length], [0, 0]) as LngLat;
+      const b = boundsOf(ring.map(toPx));
+      out.push({ id: `p:${p.id}`, kind: 'piece', at: toPx(c), text: String(p.name ?? ''), hl: !!p.highlight, size: b ? [b.w, b.h] : undefined, size1: 20 });
+    }
+    for (const { geometry, properties } of features.sketchLabels.features) {
+      if (geometry.type === 'Point') out.push({ id: `s:${properties.id}`, kind: 'sketch', at: toPx(geometry.coordinates as LngLat), text: String(properties.label ?? ''), hl: !!properties.highlight, size1: 20 });
+    }
+    for (const f of features.caches.features) {
+      const text = String(f.properties?.label ?? '');
+      out.push({ id: `c:${f.properties?.id}`, kind: 'cache', at: toPx((f.geometry as any).coordinates), text, hl: !!f.properties?.highlight, size1: 16 * Math.max(1, text.split('\n').length) });
+    }
+    return out;
+  }, [proj, features, toPx]);
+
+  const shownLabels = useMemo(() => {
+    const boxes: LabelBox[] = [];
+    const icon = (id: string, at: Pt, px: number) => boxes.push({ id, x: at[0] * zoom - (px * ik) / 2, y: at[1] * zoom - (px * ik) / 2, w: px * ik, h: px * ik, priority: 1000 });
+    for (const f of features.caches.features) icon(`ic:${f.properties?.id}`, toPx((f.geometry as any).coordinates), f.properties?.highlight ? CACHE_HL_PX : CACHE_PX);
+    for (const f of features.hazardPoints.features) icon(`ih:${f.properties?.id}`, toPx((f.geometry as any).coordinates), HAZARD_PX);
+    for (const f of pinFC.features) icon(`ip:${f.properties?.id}`, toPx((f.geometry as any).coordinates), PIN_PX);
+    for (const l of labelItems) {
+      const lines = l.text.split('\n');
+      const w = (Math.max(...lines.map((t) => t.length), 1) * 7 + 12) * lk;
+      const h = l.size1 * lk;
+      // A piece name that is wider than the piece itself would only cover its neighbours.
+      if (l.kind === 'piece' && !l.hl && l.size && l.size[0] * zoom < w * 0.7 && l.size[1] * zoom < w * 0.7) continue;
+      const below = l.kind === 'cache' ? ((l.hl ? CACHE_HL_PX : CACHE_PX) / 2) * ik + 2 : -h / 2;
+      boxes.push({ id: l.id, x: l.at[0] * zoom - w / 2, y: l.at[1] * zoom + below, w, h, priority: l.hl ? 2000 : l.kind === 'cache' ? 50 : l.kind === 'sketch' ? 30 : 10 });
+    }
+    return declutterLabels(boxes);
+  }, [labelItems, features, pinFC, toPx, zoom, ik, lk]);
+
   if (!proj) {
     return (
-      <View style={[styles.wrap, styles.empty, style]}>
-        <Ionicons name="map-outline" size={48} color={colors.textFaint} />
-        <Text style={styles.emptyTitle}>No map for this block yet</Text>
-        <Text style={styles.emptyBody}>The crew boss imports the block's PDF map, then it shows here with your piece and caches.</Text>
+      <View style={[styles.wrap, styles.empty, { backgroundColor: day.surface }, style]}>
+        <Ionicons name="map-outline" size={48} color={day.textFaint} />
+        <Text style={[styles.emptyTitle, { color: day.text }]}>No map for this block yet</Text>
+        <Text style={[styles.emptyBody, { color: day.textMuted }]}>The crew boss imports the block's PDF map, then it shows here with your piece and caches.</Text>
       </View>
     );
   }
 
+  /** Line widths in screen points: the picture is scaled, so divide by the zoom (works without vectorEffect). */
+  const sw = (px: number) => px / zoom;
   const poly = (ring: LngLat[]) => ring.map((p) => toPx(p).map((v) => v.toFixed(1)).join(',')).join(' ');
 
   return (
@@ -373,11 +549,11 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
             <Svg width={cw} height={ch} style={StyleSheet.absoluteFill}>
               {vectors.flatMap((v) =>
                 rings(v.geojson as FC).map((r, i) => (
-                  <Polygon key={`${v.id}-${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.vector} strokeWidth={2} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+                  <Polygon key={`${v.id}-${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.vector} strokeWidth={sw(2)} strokeDasharray={`${sw(6)} ${sw(4)}`} />
                 )),
               )}
               {rings(ghost.polygons).map((r, i) => (
-                <Polygon key={`g${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.ghost} strokeWidth={2} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+                <Polygon key={`g${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.ghost} strokeWidth={sw(2)} strokeDasharray={`${sw(4)} ${sw(4)}`} />
               ))}
               {rings(features.pieces).map(({ ring, props: p }) => (
                 <Polygon
@@ -386,17 +562,16 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
                   fill={p.fillColor}
                   fillOpacity={Math.max(p.fillOpacity, p.highlight ? 0.18 : 0.06)}
                   stroke={p.highlight ? '#FFFFFF' : p.lineColor}
-                  strokeWidth={p.highlight ? 4 : 2.5}
-                  vectorEffect="non-scaling-stroke"
+                  strokeWidth={sw(p.highlight ? 3.5 : 2)}
                 />
               ))}
               {rings(features.hazardAreas).map(({ ring, props: p }) => (
-                <Polygon key={p.id} points={poly(ring)} fill={COLORS.hazardAreaFill} fillOpacity={0.25} stroke={COLORS.hazardAreaLine} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
+                <Polygon key={p.id} points={poly(ring)} fill={COLORS.hazardAreaFill} fillOpacity={0.25} stroke={COLORS.hazardAreaLine} strokeWidth={sw(2)} />
               ))}
               {features.sketchLines.features.map(({ geometry, properties }, index) => geometry.type === 'LineString' ? (
                 <Polyline key={`${properties.id}-${index}`} points={poly(geometry.coordinates as LngLat[])}
-                  fill="none" stroke={properties.color} strokeWidth={properties.lineWidth}
-                  strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                  fill="none" stroke={properties.color} strokeWidth={sw(properties.lineWidth)}
+                  strokeLinecap="round" strokeLinejoin="round" />
               ) : null)}
               {lasso.length > 1 ? (
                 <Polyline
@@ -404,52 +579,56 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
                   fill={openStroke ? 'none' : COLORS.draft}
                   fillOpacity={0.15}
                   stroke={COLORS.draft}
-                  strokeWidth={3}
+                  strokeWidth={sw(3)}
                   strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
                 />
               ) : null}
               {draft.length > 1 ? (
-                <Polyline points={poly(draft.length > 2 ? [...draft, draft[0]] : draft)} fill={draft.length > 2 ? COLORS.draft : 'none'} fillOpacity={0.15} stroke={COLORS.draft} strokeWidth={3} vectorEffect="non-scaling-stroke" />
+                <Polyline points={poly(draft.length > 2 ? [...draft, draft[0]] : draft)} fill={draft.length > 2 ? COLORS.draft : 'none'} fillOpacity={0.15} stroke={COLORS.draft} strokeWidth={sw(3)} />
               ) : null}
             </Svg>
           </Animated.View>
 
-          {/* Markers keep their size while the map zooms. */}
-          {rings(features.pieces).map(({ ring, props: p }) => {
-            const c = ring.reduce<Pt>((s, q) => [s[0] + q[0] / ring.length, s[1] + q[1] / ring.length], [0, 0]) as LngLat;
-            return (
-              <Marker key={`l${p.id}`} at={toPx(c)} scale={scale} tx={tx} ty={ty} minScale={0.9}>
-                <Text style={[styles.pieceLabel, p.highlight && styles.pieceLabelHl]} numberOfLines={1}>
-                  {p.name}
-                </Text>
-              </Marker>
-            );
-          })}
-          {features.sketchLabels.features.map(({ geometry, properties }) => geometry.type === 'Point' ? (
-            <Marker key={properties.id} at={toPx(geometry.coordinates as LngLat)} scale={scale} tx={tx} ty={ty}>
-              <Text style={[styles.pieceLabel, properties.highlight && styles.pieceLabelHl]} numberOfLines={1}>{properties.label}</Text>
+          {/* Markers stay a readable size: smaller on the whole-map view, full size once zoomed in, never bigger. */}
+          {labelItems.filter((l) => l.kind === 'piece' && shownLabels.has(l.id)).map((l) => (
+            <Marker key={l.id} at={l.at} {...cam} minK={LABEL_MIN_K} h={20}>
+              <Text style={[styles.pieceLabel, l.hl && styles.pieceLabelHl]} numberOfLines={1}>{l.text}</Text>
             </Marker>
-          ) : null)}
-          {features.caches.features.map((f) => (
-            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
-              <View style={[styles.cache, f.properties?.highlight && styles.cacheHl]}>
-                <Ionicons name="cube" size={f.properties?.highlight ? 20 : 16} color="#fff" />
-              </View>
-              <Text style={styles.markerLabel} numberOfLines={2}>
-                {f.properties?.label}
-              </Text>
+          ))}
+          {labelItems.filter((l) => l.kind === 'sketch' && shownLabels.has(l.id)).map((l) => (
+            <Marker key={l.id} at={l.at} {...cam} minK={LABEL_MIN_K} h={20}>
+              <Text style={[styles.pieceLabel, l.hl && styles.pieceLabelHl]} numberOfLines={1}>{l.text}</Text>
             </Marker>
           ))}
           {features.hazardPoints.features.map((f) => (
-            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
+            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} {...cam} minK={ICON_MIN_K} h={HAZARD_PX}>
               <View style={[styles.dot, { backgroundColor: COLORS.hazardPoint }]}>
-                <Ionicons name="warning" size={14} color="#fff" />
+                <Ionicons name="warning" size={12} color="#fff" />
               </View>
             </Marker>
           ))}
+          {features.caches.features.map((f) => {
+            const hl = !!f.properties?.highlight;
+            const id = `c:${f.properties?.id}`;
+            const at = toPx((f.geometry as any).coordinates);
+            const size = hl ? CACHE_HL_PX : CACHE_PX;
+            return (
+              <React.Fragment key={f.properties?.id}>
+                <Marker at={at} {...cam} minK={ICON_MIN_K} h={size}>
+                  <View style={[styles.cache, hl && styles.cacheHl]}>
+                    <Ionicons name="cube" size={hl ? 18 : 14} color="#fff" />
+                  </View>
+                </Marker>
+                {shownLabels.has(id) ? (
+                  <Marker at={at} {...cam} minK={LABEL_MIN_K} dy={(size / 2) * ik + 2}>
+                    <Text style={styles.markerLabel} numberOfLines={2}>{f.properties?.label}</Text>
+                  </Marker>
+                ) : null}
+              </React.Fragment>
+            );
+          })}
           {pinFC.features.map((f) => (
-            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
+            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} {...cam} minK={ICON_MIN_K} h={PIN_PX}>
               <View
                 style={[
                   styles.pin,
@@ -457,17 +636,17 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
                   f.properties?.resolved && styles.resolved,
                 ]}
               >
-                <Ionicons name="flag" size={14} color="#fff" />
+                <Ionicons name="flag" size={12} color="#fff" />
               </View>
             </Marker>
           ))}
           {draft.map((p, i) => (
-            <Marker key={`d${i}`} at={toPx(p)} scale={scale} tx={tx} ty={ty}>
+            <Marker key={`d${i}`} at={toPx(p)} {...cam} minK={0.9} h={i === 0 ? 24 : 18}>
               <View style={[styles.vertex, i === 0 && styles.vertexFirst]} />
             </Marker>
           ))}
           {me && meNorm && !offMap ? (
-            <Marker at={toPx(me)} scale={scale} tx={tx} ty={ty}>
+            <Marker at={toPx(me)} {...cam} minK={0.8} h={ME_HALO_PX}>
               <View style={styles.meHalo}>
                 <View style={styles.me} />
               </View>
@@ -477,7 +656,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       </GestureDetector>
 
       {mode.kind !== 'view' ? (
-        <View style={[styles.banner, (drawing || freehand) && styles.bannerAboveBar]} pointerEvents="none">
+        <View style={[styles.banner, (drawing || freehand) && styles.bannerAboveBar, { marginBottom: insets.bottom }]} pointerEvents="none">
           <Text style={styles.bannerText}>
             {mode.kind === 'draw-freehand'
               ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag a finger around the area. Two fingers move the map.')
@@ -491,27 +670,28 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
           </Text>
         </View>
       ) : offMap && me && mapCentre ? (
-        <View style={styles.banner} pointerEvents="none">
+        <View style={[styles.banner, { marginBottom: insets.bottom }]} pointerEvents="none">
           <Text style={styles.bannerText}>
             You're off this map · {formatKm(distanceM(me, mapCentre))} {compass(bearingDeg(me, mapCentre))} to the block
           </Text>
         </View>
       ) : null}
 
-      <View style={styles.side} pointerEvents="box-none">
-        {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => fitTo([toPx(cacheTarget)], true, 3)} /> : null}
-        <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitAll(true)} />
+      <View style={[styles.side, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+        {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
+        {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="locate-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
+        <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
         {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || !!offMap} onPress={centerOnMe} /> : null}
       </View>
 
       {mode.kind === 'draw-freehand' ? (
-        <View style={styles.drawBar} pointerEvents="box-none">
+        <View style={[styles.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
           <BarButton label="Cancel" onPress={() => { lassoRef.current = []; setLasso([]); mode.onCancel(); }} />
         </View>
       ) : null}
 
       {drawing ? (
-        <View style={styles.drawBar} pointerEvents="box-none">
+        <View style={[styles.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
           <BarButton label="Cancel" onPress={() => { setDraft([]); mode.onCancel(); }} />
           <BarButton label="Undo" disabled={draft.length === 0} onPress={() => setDraft((d) => d.slice(0, -1))} />
           <BarButton
@@ -534,16 +714,23 @@ function formatKm(m: number) {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
 }
 
-/** A view pinned to a map point that stays the same size on screen. */
-function Marker({ at, scale, tx, ty, children, minScale }: { at: Pt; scale: SharedValue<number>; tx: SharedValue<number>; ty: SharedValue<number>; children: React.ReactNode; minScale?: number }) {
+/**
+ * A view pinned to a map point. It does not scale with the picture: it is `minK` of its design size
+ * on the whole-map view, growing to full size when zoomed in, never larger. `h` centres it on the
+ * point; `dy` puts its top edge that far below the point instead.
+ */
+function Marker({ at, scale, tx, ty, fit, children, minK, h, dy }: { at: Pt; scale: SharedValue<number>; tx: SharedValue<number>; ty: SharedValue<number>; fit: SharedValue<number>; children: React.ReactNode; minK: number; h?: number; dy?: number }) {
   const [x, y] = at;
   const st = useAnimatedStyle(() => ({
-    opacity: minScale && scale.value < minScale ? 0 : 1,
-    transform: [{ translateX: tx.value + x * scale.value }, { translateY: ty.value + y * scale.value }],
+    transform: [
+      { translateX: tx.value + x * scale.value },
+      { translateY: ty.value + y * scale.value },
+      { scale: markerScale(scale.value, fit.value, minK) },
+    ],
   }));
   return (
     <Animated.View pointerEvents="none" style={[styles.markerAnchor, st]}>
-      <View style={styles.markerInner}>{children}</View>
+      <View style={[styles.markerInner, { top: dy ?? -(h ?? 0) / 2 }]}>{children}</View>
     </Animated.View>
   );
 }
@@ -572,25 +759,25 @@ const styles = StyleSheet.create({
   content: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
   sheet: { backgroundColor: '#2a2d28' },
   markerAnchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'visible' },
-  markerInner: { position: 'absolute', width: 160, left: -80, top: -14, alignItems: 'center' },
-  cache: { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.cache, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  cacheHl: { width: 40, height: 40, borderRadius: 20, marginTop: -5, backgroundColor: colors.primary, borderWidth: 3 },
-  markerLabel: { marginTop: 2, fontSize: 13, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,255,255,0.88)', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden', textAlign: 'center' },
-  pieceLabel: { fontSize: 13, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,214,10,0.9)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden', marginTop: 4 },
-  pieceLabelHl: { backgroundColor: '#fff', fontSize: 15 },
-  dot: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  pin: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  markerInner: { position: 'absolute', width: 160, left: -80, top: 0, alignItems: 'center' },
+  cache: { width: CACHE_PX, height: CACHE_PX, borderRadius: CACHE_PX / 2, backgroundColor: COLORS.cache, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  cacheHl: { width: CACHE_HL_PX, height: CACHE_HL_PX, borderRadius: CACHE_HL_PX / 2, backgroundColor: colors.primary, borderWidth: 3 },
+  markerLabel: { fontSize: 12, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,255,255,0.88)', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden', textAlign: 'center' },
+  pieceLabel: { fontSize: 12, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,214,10,0.9)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
+  pieceLabelHl: { backgroundColor: '#fff', fontSize: 14 },
+  dot: { width: HAZARD_PX, height: HAZARD_PX, borderRadius: HAZARD_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  pin: { width: PIN_PX, height: PIN_PX, borderRadius: PIN_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   resolved: { opacity: 0.45 },
-  vertex: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', borderWidth: 3, borderColor: COLORS.draft, marginTop: 5 },
-  vertexFirst: { width: 24, height: 24, borderRadius: 12, marginTop: 2 },
-  meHalo: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(10,132,255,0.25)', alignItems: 'center', justifyContent: 'center', marginTop: -4 },
-  me: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#0A84FF', borderWidth: 3, borderColor: '#fff' },
-  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 76, backgroundColor: 'rgba(23,23,26,0.94)', borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  vertex: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', borderWidth: 3, borderColor: COLORS.draft },
+  vertexFirst: { width: 24, height: 24, borderRadius: 12 },
+  meHalo: { width: ME_HALO_PX, height: ME_HALO_PX, borderRadius: ME_HALO_PX / 2, backgroundColor: 'rgba(10,132,255,0.25)', alignItems: 'center', justifyContent: 'center' },
+  me: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0A84FF', borderWidth: 3, borderColor: '#fff' },
+  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 84, backgroundColor: 'rgba(23,23,26,0.94)', borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   bannerAboveBar: { bottom: spacing.xl + 68 },
   bannerText: { color: colors.text, fontSize: font.body, fontWeight: '700' },
   side: { position: 'absolute', right: spacing.md, bottom: spacing.xl, gap: spacing.sm },
-  round: { width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(23,23,26,0.94)', alignItems: 'center', justifyContent: 'center' },
-  drawBar: { position: 'absolute', left: spacing.lg, right: 76, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
+  round: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(23,23,26,0.94)', alignItems: 'center', justifyContent: 'center' },
+  drawBar: { position: 'absolute', left: spacing.lg, right: 84, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
   bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: 'rgba(23,23,26,0.94)', alignItems: 'center', justifyContent: 'center' },
   barPrimary: { backgroundColor: colors.primary },
   barText: { color: colors.text, fontSize: font.body, fontWeight: '700' },
