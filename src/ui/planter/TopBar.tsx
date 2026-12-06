@@ -1,23 +1,24 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColors } from '../appearance';
 import { font, radii, spacing } from '../theme';
 
 /**
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
- * always be one tap away: Emergency and Settings.
+ * always be one tap away: Emergency and Settings. Keep titles short: they share the row.
  */
 export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?: string; blockId?: string }) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const short = useWindowDimensions().height < 740;
   return (
-    <View style={[styles.wrap, { paddingTop: insets.top + spacing.sm }]}>
+    <View style={[styles.wrap, short && styles.wrapShort, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.row}>
-        <Text style={styles.title} accessibilityRole="header" numberOfLines={1}>
+        <Text style={styles.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
           {title}
         </Text>
         <View style={styles.actions}>
@@ -25,6 +26,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
             accessibilityRole="button"
             accessibilityLabel="Emergency"
             onPress={() => router.push(blockId ? `/emergency?blockId=${blockId}` : '/emergency')}
+            hitSlop={{ top: 6, bottom: 6 }}
             style={({ pressed }) => [styles.sos, pressed && styles.pressed]}
           >
             <Ionicons name="medkit" size={18} color={colors.dangerText} />
@@ -52,6 +54,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
 
 const useStyles = makeStyles((colors) => ({
   wrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
+  wrapShort: { paddingBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   title: { fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: -0.5, flexShrink: 1 },
   subtitle: { fontSize: font.small, color: colors.textMuted, marginTop: 2 },

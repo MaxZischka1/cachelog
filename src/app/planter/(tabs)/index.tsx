@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
@@ -18,13 +18,16 @@ import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
 import { NumberField } from '../../../ui/NumberField';
 import { createBagGuard } from '../../../ui/planter/bagGuard';
+import { DayStrip } from '../../../ui/planter/DayStrip';
+import { NameList } from '../../../ui/planter/NameList';
+import type { Held } from '../../../ui/planter/notice';
 import { usePins } from '../../../ui/pins';
 import { matchPlanter } from '../../../ui/planterMatch';
 import { QuickPinSheet } from '../../../ui/planter/QuickPin';
 import { hazardLines } from '../../../ui/safety';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
-import { UndoToast, type Undoable } from '../../../ui/UndoToast';
+import type { Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
 import { font, radii, spacing, tabular, touch } from '../../../ui/theme';
@@ -32,6 +35,8 @@ import { font, radii, spacing, tabular, touch } from '../../../ui/theme';
 /** Bundle-of-trees amounts offered as one-tap buttons. */
 const AMOUNTS = [100, 200, 300, 400];
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
+/** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
+const CHIP_SLOP = { top: 4, bottom: 4 };
 
 /**
  * Today: the planter's numbers and the bag-up log. The logging pad is fixed above the tab bar, so
@@ -52,10 +57,11 @@ export default function Today() {
   // Short phones get a tighter pad so today's count stays in view.
   const compact = useWindowDimensions().height < 740;
   const [guard] = useState(() => createBagGuard());
-  const [held, setHeld] = useState<{ id: string; text: string } | null>(null);
+  const [held, setHeld] = useState<(Held & { id: number }) | null>(null);
+  const lastSaved = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!held) return;
-    const timer = setTimeout(() => setHeld(null), 2500);
+    const timer = setTimeout(() => setHeld(null), 4000);
     return () => clearTimeout(timer);
   }, [held]);
 
@@ -75,6 +81,13 @@ export default function Today() {
   const [custom, setCustom] = useState(false);
   const [customCount, setCustomCount] = useState<number | undefined>();
   const [voidTarget, setVoidTarget] = useState<LogEntry | null>(null);
+  // Set by the Plan tab when a confirmation that started here sends the planter back.
+  const { confirmed } = useLocalSearchParams<{ confirmed?: string }>();
+  useEffect(() => {
+    if (!confirmed) return;
+    setHeld(null);
+    setUndo({ id: confirmed, text: `Plan v${confirmed.split('.')[0]} confirmed on this phone, not sent yet` });
+  }, [confirmed]);
 
   const last = my.data?.last ?? null;
   const recentSpecies = last?.trees[0]?.species;
@@ -92,8 +105,9 @@ export default function Today() {
     return (
       <View style={styles.screen}>
         <TopBar title="Today" />
-        <EmptyState title="No plan on this phone yet" message="Ask your crew boss to AirDrop today's plan, then import it here.">
-          <Button title="Import plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
+        <EmptyState title="No plan on this phone yet" message="Your crew boss sends the day’s plan as a file, for example by AirDrop. Open it from there, or tap below.">
+          <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
+          <Text style={styles.help}>You log bag-ups here, with or without signal. At the end of the day, “Send my day” makes a file to get back to your crew boss.</Text>
         </EmptyState>
       </View>
     );
@@ -102,13 +116,11 @@ export default function Today() {
   if (!d.planter) {
     return (
       <View style={styles.screen}>
-        <TopBar title="Which one is you?" subtitle={d.block.name} blockId={d.blockId} />
-        <ScrollView contentContainerStyle={styles.content}>
-          {d.plan.planters.map((p) => (
-            <Button key={p.id} title={p.name} size="big" variant="secondary" onPress={() => d.update({ planterId: p.id }).catch((e) => showError('Could not save', e))} />
-          ))}
-          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you, then import the new plan." /> : null}
-          <Button title="Import a newer plan" variant="ghost" busy={flow.busy} onPress={flow.pick} />
+        <TopBar title="I am…" subtitle={`Tap your name · ${d.block.name}`} blockId={d.blockId} />
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <NameList planters={d.plan.planters} onPick={(id) => d.update({ planterId: id }).catch((e) => showError('Could not save', e))} />
+          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you and send the plan file again." /> : null}
+          <Button title="Open plan file" variant="ghost" busy={flow.busy} onPress={flow.pick} />
         </ScrollView>
       </View>
     );
@@ -124,19 +136,23 @@ export default function Today() {
     if (started === 'busy') return;
     if (started === 'repeat') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-      setHeld({ id: String(Date.now()), text: `+${formatCount(count)} ${sp} was just logged once` });
+      setHeld({ id: Date.now(), text: 'Not logged again. Tap once more if you bagged two.', entryId: lastSaved.current });
       return;
     }
     let saved = false;
     try {
       const e = await add('bagup', { planterId, cacheId, trees: [{ species: sp, count }] });
       saved = true;
+      lastSaved.current = e.id;
       setHeld(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setUndo({
         id: e.id,
         text: `Logged +${formatCount(count)} ${sp}`,
-        undo: () => void voidIt(e, 'Undone right after logging').then(() => guard.reset()).catch((err) => showError('Could not undo', err)),
+        undo: () => {
+          setHeld(null);
+          voidIt(e, 'Undone right after logging').then(() => guard.reset()).catch((err) => showError('Could not undo', err));
+        },
       });
     } catch (err) {
       showError('Could not log the bag-up', err);
@@ -151,7 +167,7 @@ export default function Today() {
       { label: 'Other reason…', value: 'other' },
     ]);
     if (picked === 'other') setVoidTarget(target);
-    else if (picked) voidIt(target, picked).catch((err) => showError('Could not void the bag-up', err));
+    else if (picked) voidIt(target, picked).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err));
   };
 
   const pickCache = async () => {
@@ -184,33 +200,28 @@ export default function Today() {
   const hazardText = hazards.length ? `${hazards[0]}${hazards.length > 1 ? `  +${hazards.length - 1} more` : ''}` : null;
   // A short phone has no room for a separate confirm button, so the assignment card carries it.
   const cardConfirms = compact && unread && !d.radioAssignment;
+  // Confirming happens on the Plan tab, where the changes are; coming from here, it brings you back.
+  const openPlan = () => router.navigate(unread ? { pathname: '/planter/plan', params: { from: 'bagup' } } : '/planter/plan');
+  const radioReview = radio?.canReviewIncoming ? (
+    <Button
+      title="Review new assignment"
+      subtitle={[radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')}
+      size="big"
+      onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
+    />
+  ) : null;
 
   return (
     <View style={styles.screen}>
       <TopBar title="Today" subtitle={subtitle} blockId={d.blockId} />
+      <DayStrip trees={trees} summary={summary} compact={compact} item={undo} held={held} onDone={() => setUndo(null)} />
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={[styles.content, compact && styles.contentCompact]}>
-          <View>
-            <View style={styles.hero}>
-              <Text style={[styles.heroNumber, compact && styles.heroNumberCompact]} accessibilityLabel={`${trees} trees today`}>
-                {formatCount(trees)}
-              </Text>
-              <Text style={styles.heroLabel}>trees today</Text>
-            </View>
-            <Text style={styles.summary}>{summary}</Text>
-          </View>
-
-          {radio?.canReviewIncoming ? (
-            <Button
-              title="Review new assignment"
-              subtitle={[radio.incomingPiece?.name, radio.incomingCache?.name].filter(Boolean).join(' · ')}
-              size="big"
-              onPress={() => router.push({ pathname: '/mesh', params: { blockId: d.blockId } })}
-            />
-          ) : null}
+          {/* A short phone keeps the assignment and its hazard line first. */}
+          {compact ? null : radioReview}
 
           {hazardText && !compact ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Hazards: ${hazards.join('. ')}`} accessibilityHint="Opens the plan" onPress={() => router.navigate('/planter/plan')} style={({ pressed }) => [styles.hazard, pressed && styles.pressed]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Hazards: ${hazards.join('. ')}`} accessibilityHint="Opens the plan" onPress={openPlan} style={({ pressed }) => [styles.hazard, pressed && styles.pressed]}>
               <Ionicons name="warning" size={22} color={colors.danger} />
               <Text style={styles.hazardText} numberOfLines={2}>{hazardText}</Text>
               <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
@@ -222,7 +233,7 @@ export default function Today() {
             accessibilityHint={d.cache && !cardConfirms ? 'Shows your cache on the map' : 'Opens the plan'}
             onPress={() => {
               if (d.cache && !cardConfirms) router.navigate({ pathname: '/planter/map', params: { showCache: String(Date.now()) } });
-              else router.navigate('/planter/plan');
+              else openPlan();
             }}
             style={({ pressed }) => [styles.assignment, compact && styles.assignmentCompact, stale && styles.assignmentStale, pressed && styles.pressed]}
           >
@@ -242,7 +253,8 @@ export default function Today() {
             </View>
             <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primaryInk} />
           </Pressable>
-          {unread && !cardConfirms ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={() => router.navigate('/planter/plan')} /> : null}
+          {unread && !cardConfirms ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={openPlan} /> : null}
+          {compact ? radioReview : null}
 
           <View style={styles.logHead}>
             <Text style={styles.sectionTitle}>Bag-ups</Text>
@@ -253,7 +265,7 @@ export default function Today() {
           </View>
           <View style={styles.log}>
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
-              <Text style={styles.muted}>Nothing yet today. Your first bag-up shows here.</Text>
+              <Text style={styles.muted}>Nothing yet today. Tap an amount to log a bag-up; it is saved on this phone. At the end of the day, tap “Send my day” and get the file to your crew boss, for example by AirDrop.</Text>
             ) : null}
             {[...(my.data?.bagups ?? []).map((e) => ({ e, voided: false })), ...(my.data?.voided ?? []).map((v) => ({ e: v.entry, voided: true }))]
               .sort((a, b) => b.e.createdAt.localeCompare(a.e.createdAt))
@@ -275,32 +287,28 @@ export default function Today() {
               ))}
           </View>
 
-          <Button title="Send my day to the crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
+          <Button title="Send my day" subtitle="To your crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
         </ScrollView>
-        <UndoToast item={undo} onDone={() => setUndo(null)} />
-        {/* Drawn over the undo message, which keeps its own timer underneath. */}
-        {held ? (
-          <View style={styles.held} accessibilityLiveRegion="assertive">
-            <Ionicons name="hand-left" size={20} color={colors.warning} />
-            <Text style={styles.heldText}>{held.text}</Text>
-          </View>
-        ) : null}
       </View>
 
       <View style={styles.pad}>
         <View style={styles.chips}>
-          {speciesOptions.map((s) => (
-            <Pressable
-              key={s}
-              accessibilityRole="button"
-              accessibilityState={{ selected: s === species }}
-              onPress={() => setSelection({ ...current, publication, species: s })}
-              style={[styles.chip, !compact && styles.chipTall, s === species && styles.chipOn]}
-            >
-              <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
-            </Pressable>
-          ))}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${cache?.name ?? 'no cache'}. Change cache`} onPress={pickCache} style={[styles.cacheLink, !compact && styles.chipTall]}>
+          {/* Many species scroll sideways; the cache picker stays put and the row never grows. */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
+            {speciesOptions.map((s) => (
+              <Pressable
+                key={s}
+                accessibilityRole="button"
+                accessibilityState={{ selected: s === species }}
+                onPress={() => setSelection({ ...current, publication, species: s })}
+                hitSlop={CHIP_SLOP}
+                style={[styles.chip, !compact && styles.chipTall, s === species && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${cache?.name ?? 'no cache'}. Change cache`} onPress={pickCache} hitSlop={CHIP_SLOP} style={[styles.cacheLink, !compact && styles.chipTall]}>
             <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
             <Text style={styles.cacheText} numberOfLines={1}>{cache ? cache.name : 'Pick cache'}</Text>
             <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
@@ -335,7 +343,7 @@ export default function Today() {
           </Text>
         </Pressable>
         <View style={styles.secondRow}>
-          <Button style={styles.flex} title={compact ? 'Other' : 'Other amount'} variant="secondary" onPress={() => { setCustomCount(undefined); setCustom(true); }} />
+          <Button style={styles.flex} title={compact ? 'Other' : 'Other amount'} accessibilityLabel="Other amount" variant="secondary" onPress={() => { setCustomCount(undefined); setCustom(true); }} />
           <Button style={styles.flex} title="Flag this spot" variant="secondary" onPress={() => setFlagging(true)} />
         </View>
       </View>
@@ -372,7 +380,7 @@ export default function Today() {
         onSubmit={(reason) => {
           const t = voidTarget;
           setVoidTarget(null);
-          if (t) voidIt(t, reason).catch((err) => showError('Could not void the bag-up', err));
+          if (t) voidIt(t, reason).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err));
         }}
       />
     </View>
@@ -381,16 +389,12 @@ export default function Today() {
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: 72, gap: spacing.md },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
   contentCompact: { gap: spacing.sm },
   flex: { flex: 1 },
   wide: { alignSelf: 'stretch' },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
 
-  hero: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  heroNumber: { fontSize: font.hero, fontWeight: '800', color: colors.text, letterSpacing: -2, ...tabular },
-  heroNumberCompact: { fontSize: 44 },
-  heroLabel: { fontSize: font.large, fontWeight: '600', color: colors.textMuted },
 
   summary: { fontSize: font.body, fontWeight: '600', color: colors.textMuted, ...tabular },
   hazard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.dangerBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.danger, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
@@ -398,7 +402,7 @@ const useStyles = makeStyles((colors) => ({
   hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },
   assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  assignmentCompact: { minHeight: touch.min, paddingVertical: spacing.sm },
+  assignmentCompact: { minHeight: touch.min, paddingVertical: 6 },
   assignmentStale: { backgroundColor: colors.warningBg },
   assignmentTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   assignmentMeta: { fontSize: font.small, color: colors.textMuted },
@@ -412,31 +416,32 @@ const useStyles = makeStyles((colors) => ({
   repeatValueEmpty: { color: colors.textMuted, fontWeight: '600' },
 
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  chipScroll: { flex: 1 },
+  chipRow: { gap: spacing.sm, alignItems: 'center' },
   chip: { minHeight: 48, minWidth: 56, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   chipTall: { minHeight: touch.min },
   chipOn: { backgroundColor: colors.text },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipTextOn: { color: colors.bg },
-  cacheLink: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
+  cacheLink: { flexShrink: 0, maxWidth: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
   cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
   amounts: { flexDirection: 'row', gap: spacing.sm },
   amount: { flex: 1, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   amountPressed: { backgroundColor: colors.primaryMuted },
   amountText: { fontSize: font.title, fontWeight: '800', color: colors.text, ...tabular },
 
-  held: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: spacing.sm, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.warningBg, borderWidth: 1, borderColor: colors.warning, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg },
-  heldText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
 
   logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm },
   sectionTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
   link: { fontSize: font.body, fontWeight: '600', color: colors.primaryInk },
   season: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch.min, paddingLeft: spacing.lg },
   log: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, marginTop: -spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: touch.min, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowTime: { width: 72, fontSize: font.small, color: colors.textMuted, ...tabular },
   rowText: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text, ...tabular },
   rowVoid: { textDecorationLine: 'line-through', color: colors.textFaint },
   rowCache: { fontSize: font.small, color: colors.textMuted },
   voidTag: { fontSize: 12, fontWeight: '800', color: colors.danger, letterSpacing: 1 },
   muted: { fontSize: font.small, color: colors.textMuted, paddingVertical: spacing.md },
+  help: { fontSize: font.small, color: colors.textMuted, textAlign: 'center' },
 }));
