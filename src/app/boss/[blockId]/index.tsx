@@ -77,7 +77,7 @@ export default function BlockHome() {
         />
         <Tile icon="flag" title="Crew pins" detail={pins.open.length ? `${pins.open.length} open: ${pinText(pins.open[0].pin)}` : 'Nothing flagged'} alert={pins.open.length > 0} onPress={() => router.push(`/pins?blockId=${blockId}`)} />
         <Tile icon="stats-chart" title="Tallies" disabled={!latest} onPress={() => router.push(`${base}/tallies`)} />
-        <Tile icon="download" title="Open updates" detail="Pick all at once" onPress={flow.pick} />
+        <Tile icon="download" title="Open updates" detail="Pick all at once" onPress={flow.pickMany} />
       </View>
 
       <View style={styles.setup}>

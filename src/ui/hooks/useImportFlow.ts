@@ -6,7 +6,7 @@ import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
 import { batchSummary, importUpdateBatch } from '../batchImport';
-import { pickFiles, readTextFile } from '../files';
+import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
 import { fmtDateTime } from '../format';
 import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
@@ -194,29 +194,7 @@ export function useImportFlow() {
     [store, bump],
   );
 
-  /** Choose one file, or a pile of crew updates, with the document picker. */
-  const pick = useCallback(async () => {
-    const files = await pickFiles().catch((e) => {
-      showError('Could not open the file picker', e);
-      return [];
-    });
-    if (files.length > 1) {
-      setBusy(true);
-      try {
-        const result = await importUpdateBatch(store, files.map((f) => ({ name: f.name, read: () => readTextFile(f.uri) })));
-        const { title, message } = batchSummary(result);
-        Alert.alert(title, message);
-      } catch (e) {
-        showError('Could not import the files', e);
-      } finally {
-        // Files before a failure are already saved, so refresh either way.
-        bump();
-        setBusy(false);
-      }
-      return;
-    }
-    const picked = files[0];
-    if (!picked) return;
+  const openPicked = useCallback(async (picked: PickedFile) => {
     if (isMapFileName(picked.name) || isMapFileName(picked.uri)) {
       setBusy(true);
       try {
@@ -229,7 +207,40 @@ export function useImportFlow() {
       return;
     }
     await run(() => readTextFile(picked.uri));
-  }, [run, handleMap, store, bump]);
+  }, [run, handleMap]);
+
+  const pickerFailed = (e: unknown) => showError('Could not open the file picker', e);
+
+  /** Choose a file with the document picker. */
+  const pick = useCallback(async () => {
+    const picked = await pickFile().catch((e) => {
+      pickerFailed(e);
+      return null;
+    });
+    if (picked) await openPicked(picked);
+  }, [openPicked]);
+
+  /** For collecting from the crew: any number of update files, one summary. */
+  const pickMany = useCallback(async () => {
+    const files = await pickFiles().catch((e) => {
+      pickerFailed(e);
+      return [];
+    });
+    if (files.length === 1) return openPicked(files[0]);
+    if (files.length === 0) return;
+    setBusy(true);
+    try {
+      const result = await importUpdateBatch(store, files.map((f) => ({ name: f.name, read: () => readTextFile(f.uri) })));
+      const { title, message } = batchSummary(result);
+      Alert.alert(title, message);
+    } catch (e) {
+      showError('Could not import the files', e);
+    } finally {
+      // Files before a failure are already saved, so refresh either way.
+      bump();
+      setBusy(false);
+    }
+  }, [openPicked, store, bump]);
 
   /** Open a file the system handed to the app (AirDrop, Files, Mail). */
   const open = useCallback(
@@ -250,5 +261,5 @@ export function useImportFlow() {
     [run, handleMap],
   );
 
-  return { busy, pick, open };
+  return { busy, pick, pickMany, open };
 }
