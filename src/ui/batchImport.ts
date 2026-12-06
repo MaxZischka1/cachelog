@@ -1,5 +1,5 @@
 import { sniffFile } from '../core/plan/planFile';
-import { parseLogFile } from '../core/tally';
+import { parseLogFile, type LogFile } from '../core/tally';
 import type { Store } from '../core/store';
 
 export interface BatchSource {
@@ -18,43 +18,69 @@ export interface BatchResult {
 }
 
 const NOT_UPDATE = 'not a crew update, open it by itself';
+const NOT_TEXT = /\.(pdf|tiff?|kmz?|geojson|shp|zip|jpe?g|png|heic|mov|mp4)$/i;
+
+/** What happened to one crew update file. 'saved' with nothing added means the phone had it all. */
+export type UpdateOutcome =
+  | { kind: 'saved'; author: string; blockName: string; added: number; pins: number }
+  | { kind: 'skipped'; why: string };
+
+/** Add one crew update file's entries to this phone's log. Never throws. */
+export async function importUpdateText(store: Store, name: string, text: string): Promise<UpdateOutcome> {
+  const skipped = (why: string): UpdateOutcome => ({ kind: 'skipped', why });
+  if (sniffFile(text) !== 'updates') return skipped(NOT_UPDATE);
+  let file: LogFile;
+  try {
+    file = parseLogFile(text);
+  } catch (e) {
+    return skipped(e instanceof Error && /newer version/.test(e.message) ? e.message : 'could not be read');
+  }
+  try {
+    const block = await store.getBlock(file.blockId);
+    if (!block) return skipped('for a block not on this phone');
+    const before = new Set((await store.listLog(file.blockId)).map((e) => e.id));
+    await store.appendLog(file.entries);
+    const fresh = (await store.listLog(file.blockId)).filter((e) => !before.has(e.id));
+    return { kind: 'saved', author: file.author, blockName: block.name, added: fresh.length, pins: fresh.filter((e) => e.type === 'pin').length };
+  } catch {
+    return skipped('could not be saved');
+  }
+}
+
+export const emptyResult = (): BatchResult => ({ added: 0, authors: [], nothingNew: [], skipped: [] });
+
+/** Fold one file's outcome into a running total. */
+export function addOutcome(result: BatchResult, name: string, outcome: UpdateOutcome): void {
+  if (outcome.kind === 'skipped') {
+    result.skipped.push(`${name}: ${outcome.why}`);
+    return;
+  }
+  const list = outcome.added > 0 ? result.authors : result.nothingNew;
+  if (!list.includes(outcome.author)) list.push(outcome.author);
+  result.added += outcome.added;
+  result.nothingNew = result.nothingNew.filter((author) => !result.authors.includes(author));
+}
 
 /**
  * The end-of-day pile: every crew update in one go. Only updates are taken here, because plans,
  * suggestions and maps each ask a question and need to be opened alone.
  */
 export async function importUpdateBatch(store: Store, sources: readonly BatchSource[]): Promise<BatchResult> {
-  const result: BatchResult = { added: 0, authors: [], nothingNew: [], skipped: [] };
-  const note = (list: string[], name: string) => {
-    if (!list.includes(name)) list.push(name);
-  };
+  const result = emptyResult();
   for (const source of sources) {
-    const skip = (why: string) => result.skipped.push(`${source.name}: ${why}`);
-    if (!/\.(cachelog|json)$/i.test(source.name)) {
-      skip(NOT_UPDATE);
-      continue;
-    }
-    try {
-      const text = await source.read();
-      if (sniffFile(text) !== 'updates') {
-        skip(NOT_UPDATE);
-        continue;
+    let outcome: UpdateOutcome;
+    // Decide by what is inside, not the name: a renamed duplicate such as "Jess (1)" is still an update.
+    // Maps and photos are never read as text.
+    if (NOT_TEXT.test(source.name)) outcome = { kind: 'skipped', why: NOT_UPDATE };
+    else {
+      try {
+        outcome = await importUpdateText(store, source.name, await source.read());
+      } catch {
+        outcome = { kind: 'skipped', why: 'could not be read' };
       }
-      const file = parseLogFile(text);
-      if (!(await store.getBlock(file.blockId))) {
-        skip('for a block not on this phone');
-        continue;
-      }
-      const before = (await store.listLog(file.blockId)).length;
-      await store.appendLog(file.entries);
-      const added = (await store.listLog(file.blockId)).length - before;
-      result.added += added;
-      note(added > 0 ? result.authors : result.nothingNew, file.author);
-    } catch {
-      skip('could not be read');
     }
+    addOutcome(result, source.name, outcome);
   }
-  result.nothingNew = result.nothingNew.filter((name) => !result.authors.includes(name));
   return result;
 }
 

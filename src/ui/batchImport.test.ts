@@ -48,6 +48,29 @@ describe('importUpdateBatch', () => {
   });
 });
 
+describe('importUpdateBatch names and versions', () => {
+  test('a renamed duplicate with no extension is still read as an update', async () => {
+    const s = await store();
+    const jess = source('Jess');
+    const r = await importUpdateBatch(s, [{ name: 'Jess (1)', read: jess.read }]);
+    expect(r).toMatchObject({ added: 1, authors: ['Jess'], skipped: [] });
+  });
+
+  test('a file from a newer Cachelog says so', async () => {
+    const s = await store();
+    const text = JSON.stringify({ format: 'cachelog-log', formatVersion: 9, blockId: block.id, entries: [] });
+    const r = await importUpdateBatch(s, [{ name: 'new.cachelog', read: async () => text }]);
+    expect(r.skipped).toEqual(['new.cachelog: This file was made with a newer version of Cachelog. Update the app, then try again.']);
+  });
+
+  test('photos and maps are not read', async () => {
+    const s = await store();
+    const read = jest.fn(async () => '{}');
+    await importUpdateBatch(s, [{ name: 'IMG_1.HEIC', read }]);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('batchSummary', () => {
   test('says what arrived and what did not', () => {
     expect(batchSummary({ added: 5, authors: ['Jess', 'Sam'], nothingNew: ['Kai'], skipped: ['x.cachelog: could not be read'] })).toEqual({
