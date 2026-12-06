@@ -55,6 +55,29 @@ export const copyCrew = (planters: Planter[]) => (c: PlanContent): PlanContent =
     .reduce((plan, p) => upsertPlanter(p)(plan), c);
 };
 
+export interface CrewRow {
+  planter: Planter;
+  /** The piece and cache in words, saying what is missing. */
+  where: string;
+}
+
+/** The roster split so that anyone without a piece or a starting cache comes first. */
+export function crewByNeed(content: PlanContent): { needs: CrewRow[]; placed: CrewRow[] } {
+  const rows = content.planters.map((planter) => {
+    const a = content.assignments.find((x) => x.planterId === planter.id);
+    const piece = content.pieces.find((p) => p.id === a?.pieceId)?.name;
+    const cache = content.caches.find((c) => c.id === a?.cacheId)?.name;
+    // Lower comes first: nothing at all, then no starting cache, then no piece.
+    const rank = !piece && !cache ? 0 : !cache ? 1 : !piece ? 2 : 3;
+    const where = rank === 0 ? 'Not assigned' : rank === 1 ? `${piece} · no starting cache` : rank === 2 ? `${cache} · no piece` : `${piece} · ${cache}`;
+    return { rank, row: { planter, where } };
+  });
+  return {
+    needs: rows.filter((r) => r.rank < 3).sort((a, b) => a.rank - b.rank).map((r) => r.row),
+    placed: rows.filter((r) => r.rank === 3).map((r) => r.row),
+  };
+}
+
 /** The spec a new piece starts with: whatever the most recent specified piece uses. */
 export function inheritedPiece(pieces: Piece[]): Prescription | undefined {
   return [...pieces].reverse().find((p) => p.prescription)?.prescription;

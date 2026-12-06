@@ -11,7 +11,7 @@ import { useOtherCrew } from '../hooks/useOtherCrew';
 import { EmptyState, Section } from '../Section';
 import { makeStyles, useColors } from '../appearance';
 import { font, radii, spacing, touch } from '../theme';
-import { copyCrew } from './crewEdits';
+import { copyCrew, crewByNeed, type CrewRow } from './crewEdits';
 import { AddPlanters, PlanterSheet } from './CrewSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
@@ -23,6 +23,19 @@ export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; conte
   const [open, setOpen] = useState<ID | null>(null);
   const other = useOtherCrew(blockId);
   const run = (fn: (c: PlanContent) => PlanContent) => onEdit(fn).catch((e) => showError('Could not save the change', e));
+
+  const { needs, placed } = crewByNeed(content);
+  // The warning icon and the words carry the flag, not colour alone.
+  const row = ({ planter: p, where }: CrewRow, needsWork: boolean) => (
+    <Pressable key={p.id} accessibilityRole="button" onPress={() => setOpen(p.id)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
+      {needsWork ? <Ionicons name="alert-circle" size={22} color={colors.warning} /> : null}
+      <View style={styles.flex}>
+        <Text style={styles.name}>{p.name}</Text>
+        <Text style={[styles.where, needsWork && styles.missing]}>{where}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
 
   return (
     <View style={styles.wrap}>
@@ -40,21 +53,18 @@ export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; conte
           <EmptyState title="No planters yet" message="Type or paste your crew above. Then tap a piece on the map to put people on it." />
         </>
       ) : (
-        <View style={styles.roster}>
-          {content.planters.map((p) => {
-            const a = content.assignments.find((x) => x.planterId === p.id);
-            const where = [content.pieces.find((x) => x.id === a?.pieceId)?.name, content.caches.find((x) => x.id === a?.cacheId)?.name].filter(Boolean).join(' · ');
-            return (
-              <Pressable key={p.id} accessibilityRole="button" onPress={() => setOpen(p.id)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
-                <View style={styles.flex}>
-                  <Text style={styles.name}>{p.name}</Text>
-                  <Text style={[styles.where, !a?.cacheId && styles.missing]}>{where ? (a?.cacheId ? where : `${where} · no cache`) : 'Not assigned'}</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-              </Pressable>
-            );
-          })}
-        </View>
+        <>
+          {needs.length ? (
+            <Section title={`Needs a piece or cache (${needs.length})`}>
+              <View style={styles.roster}>{needs.map((r) => row(r, true))}</View>
+            </Section>
+          ) : null}
+          {placed.length ? (
+            <Section title={needs.length ? `Placed (${placed.length})` : 'Crew'}>
+              <View style={styles.roster}>{placed.map((r) => row(r, false))}</View>
+            </Section>
+          ) : null}
+        </>
       )}
       <PlanterSheet planterId={open} content={content} onEdit={onEdit} onClose={() => setOpen(null)} />
     </View>
