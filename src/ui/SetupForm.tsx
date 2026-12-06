@@ -5,7 +5,7 @@ import type { DeviceSettings, Role } from '../core/types';
 import { attempt } from './alerts';
 import { Button } from './Button';
 import { TextField } from './NumberField';
-import { ChipPicker } from './Pickers';
+import { ChoiceList } from './Pickers';
 import { Section } from './Section';
 import { makeStyles } from './appearance';
 import { font } from './theme';
@@ -52,9 +52,9 @@ export function SetupForm({ current, onSaved, save }: { current: DeviceSettings 
         <Text style={styles.help}>Shown as the author on published plans and log entries.</Text>
       </Section>
       <Section title="On this phone I am a…">
-        <ChipPicker options={ROLES} value={role} onChange={setRole} />
+        <ChoiceList options={ROLES} value={role} onChange={setRole} />
       </Section>
-      <Button title={current ? 'Save' : 'Start'} size="big" disabled={!role || !name.trim()} busy={busy} onPress={submit} />
+      <Button title={current ? 'Save' : 'Start'} size={current ? 'normal' : 'big'} disabled={!role || !name.trim()} busy={busy} onPress={submit} />
     </>
   );
 }

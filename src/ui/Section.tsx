@@ -1,6 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { makeStyles } from './appearance';
+import { makeStyles, useColors } from './appearance';
 import { font, spacing } from './theme';
 
 export function Section({ title, children, right, style }: { title: string; children?: React.ReactNode; right?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -52,16 +53,18 @@ export function Body({ children, bold }: { children: React.ReactNode; bold?: boo
 
 /** Small pill for flags/warnings in lists. */
 export function Flag({ text, tone = 'warning' }: { text: string; tone?: 'warning' | 'ok' | 'info' }) {
+  const colors = useColors();
   const styles = useStyles();
   return (
     <View style={[styles.flag, tone === 'ok' ? styles.flagOk : tone === 'info' ? styles.flagInfo : styles.flagWarn]}>
-      <Text style={styles.flagText}>{tone === 'warning' ? '⚠ ' : ''}{text}</Text>
+      {tone === 'warning' ? <Ionicons name="warning" size={14} color={colors.warning} /> : null}
+      <Text style={styles.flagText}>{text}</Text>
     </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  section: { gap: spacing.sm, marginBottom: spacing.xl },
+  section: { gap: spacing.md, marginBottom: spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: font.large, fontWeight: '700', color: colors.text },
   empty: { alignItems: 'center', padding: spacing.xl, gap: spacing.md },
@@ -74,7 +77,7 @@ const useStyles = makeStyles((colors) => ({
   muted: { fontSize: font.small, color: colors.textMuted },
   body: { fontSize: font.body, color: colors.text },
   bold: { fontWeight: '700' },
-  flag: { alignSelf: 'flex-start', borderRadius: 6, paddingHorizontal: spacing.sm, paddingVertical: 4, borderWidth: 1 },
+  flag: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 4, borderWidth: 1 },
   flagWarn: { backgroundColor: colors.warningBg, borderColor: colors.warning },
   flagOk: { backgroundColor: colors.okBg, borderColor: colors.ok },
   flagInfo: { backgroundColor: colors.secondary, borderColor: colors.borderLight },

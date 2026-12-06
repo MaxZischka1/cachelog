@@ -60,8 +60,8 @@ const variantsFor = (colors: Colors): Record<ButtonVariant, { bg: string; text: 
 const styles = StyleSheet.create({
   base: {
     minHeight: touch.min,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
+    borderRadius: radii.control,
+    borderWidth: 1,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     justifyContent: 'center',
@@ -70,10 +70,10 @@ const styles = StyleSheet.create({
   small: { minHeight: 48, paddingHorizontal: spacing.md },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   texts: { alignItems: 'center', flexShrink: 1 },
-  title: { fontSize: font.body + 1, fontWeight: '700', textAlign: 'center' },
+  title: { fontSize: font.body, fontWeight: '700', textAlign: 'center' },
   titleBig: { fontSize: font.large },
-  titleSmall: { fontSize: font.small + 1, fontWeight: '600' },
-  subtitle: { fontSize: font.small, marginTop: 2, textAlign: 'center' },
+  titleSmall: { fontSize: font.body, fontWeight: '600' },
+  subtitle: { fontSize: font.small, marginTop: 2, opacity: 0.85, textAlign: 'center' },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.4 },
 });

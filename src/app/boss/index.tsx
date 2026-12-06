@@ -38,7 +38,7 @@ export default function BossHome() {
       {(blocks ?? []).map((b) => {
         const last = b.id === settings?.activeBlockId;
         return (
-          <Card key={b.id} onPress={() => open(b.id)} tone={last ? 'ok' : 'normal'}>
+          <Card key={b.id} onPress={() => open(b.id)} chevron>
             <Text style={styles.name}>{b.name}</Text>
             {last || b.contract || b.licensee ? (
               <View style={styles.meta}>
@@ -55,15 +55,15 @@ export default function BossHome() {
           </Card>
         );
       })}
-      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew files" size="big" busy={flow.busy} onPress={flow.pick} />
-      <Button title="New blank block" variant="secondary" onPress={() => router.push('/boss/block-form')} />
+      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew files" variant={blocks && blocks.length > 0 ? 'secondary' : 'primary'} busy={flow.busy} onPress={flow.pick} />
+      <Button title="New blank block" variant="ghost" onPress={() => router.push('/boss/block-form')} />
     </Screen>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
   headerButton: { minHeight: touch.min },
-  name: { fontSize: font.title, fontWeight: '800', color: colors.text },
+  name: { fontSize: font.large, fontWeight: '700', color: colors.text },
   meta: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
   prices: { fontSize: font.body, color: colors.textMuted },
 }));

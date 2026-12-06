@@ -1,7 +1,8 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { makeStyles } from './appearance';
-import { font, radius, spacing, touch } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { font, radii, radius, spacing, touch } from './theme';
 
 export interface ChoiceOption<T extends string> {
   value: T;
@@ -49,6 +50,35 @@ export function Chip({ label, sublabel, selected, onPress }: { label: string; su
   );
 }
 
+/** Pick one of a few options that need an explanation: a grouped list, check on the chosen row. */
+export function ChoiceList<T extends string>({ options, value, onChange }: { options: ChoiceOption<T>[]; value: T | undefined; onChange: (v: T) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.group}>
+      {options.map((o, i) => {
+        const sel = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: sel }}
+            accessibilityLabel={o.sublabel ? `${o.label}, ${o.sublabel}` : o.label}
+            onPress={() => onChange(o.value)}
+            style={({ pressed }) => [styles.choice, i > 0 && styles.choiceRule, pressed && styles.choicePressed]}
+          >
+            <View style={styles.choiceTexts}>
+              <Text style={[styles.choiceLabel, sel && styles.choiceLabelSelected]}>{o.label}</Text>
+              {o.sublabel ? <Text style={styles.choiceSub}>{o.sublabel}</Text> : null}
+            </View>
+            <Ionicons name={sel ? 'checkmark-circle' : 'ellipse-outline'} size={26} color={sel ? colors.primaryInk : colors.textMuted} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Full-width segmented control (tabs inside a screen). */
 export function Segmented<T extends string>({ options, value, onChange }: { options: ChoiceOption<T>[]; value: T; onChange: (v: T) => void }) {
   const styles = useStyles();
@@ -91,8 +121,16 @@ const useStyles = makeStyles((colors) => ({
   chipSub: { fontSize: font.small, color: colors.textMuted },
   chipTextSelected: { color: colors.primaryText },
   pressed: { opacity: 0.6 },
+  group: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64, paddingVertical: spacing.sm, paddingLeft: spacing.lg, paddingRight: spacing.md },
+  choiceRule: { borderTopWidth: 1, borderTopColor: colors.borderLight },
+  choicePressed: { backgroundColor: colors.surfaceRaised },
+  choiceTexts: { flex: 1, gap: 2 },
+  choiceLabel: { fontSize: font.body, fontWeight: '600', color: colors.text },
+  choiceLabelSelected: { fontWeight: '800' },
+  choiceSub: { fontSize: font.small, color: colors.textMuted },
   segmented: { flexDirection: 'row', borderWidth: 1, borderColor: colors.border, borderRadius: radius, overflow: 'hidden' },
-  segment: { flex: 1, minHeight: touch.min - 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  segment: { flex: 1, minHeight: touch.min, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   segmentSelected: { backgroundColor: colors.primary },
   segmentText: { fontSize: font.body, fontWeight: '700', color: colors.text },
 }));

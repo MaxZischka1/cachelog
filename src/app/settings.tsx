@@ -3,7 +3,7 @@ import React, { useCallback, useMemo } from 'react';
 import type { DeviceSettings } from '../core/types';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
-import { ChipPicker } from '../ui/Pickers';
+import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
 import { Muted, Section } from '../ui/Section';
 import { SetupForm } from '../ui/SetupForm';
@@ -12,7 +12,7 @@ import { useBump, useSettings, useStore } from '../ui/store';
 const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
   { value: 'day', label: 'Day' },
   { value: 'night', label: 'Night' },
-  { value: 'system', label: 'Follow phone' },
+  { value: 'system', label: 'Auto' },
 ];
 
 export default function SettingsScreen() {
@@ -44,11 +44,11 @@ export default function SettingsScreen() {
       <SetupForm current={identity} save={saveIdentity} onSaved={(s) => router.replace(s.role === 'crew-boss' ? '/boss' : '/planter')} />
       {settings ? (
         <Section title="Appearance">
-          <ChipPicker
+          <Segmented
             options={APPEARANCE}
             value={settings.appearance ?? 'system'}
             onChange={(appearance) => {
-              if (appearance) update({ appearance }).catch((e) => showError('Could not save the appearance', e));
+              update({ appearance }).catch((e) => showError('Could not save the appearance', e));
             }}
           />
         </Section>
