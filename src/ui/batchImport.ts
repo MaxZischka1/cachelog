@@ -65,9 +65,11 @@ export function addOutcome(result: BatchResult, name: string, outcome: UpdateOut
  * The end-of-day pile: every crew update in one go. Only updates are taken here, because plans,
  * suggestions and maps each ask a question and need to be opened alone.
  */
-export async function importUpdateBatch(store: Store, sources: readonly BatchSource[]): Promise<BatchResult> {
+export async function importUpdateBatch(store: Store, sources: readonly BatchSource[], onFile?: (n: number, of: number, name: string) => void): Promise<BatchResult> {
   const result = emptyResult();
+  let n = 0;
   for (const source of sources) {
+    onFile?.(++n, sources.length, source.name);
     let outcome: UpdateOutcome;
     // Decide by what is inside, not the name: a renamed duplicate such as "Jess (1)" is still an update.
     // Maps and photos are never read as text.

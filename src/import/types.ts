@@ -1,7 +1,12 @@
 import type { Piece, RasterLayer, VectorLayer } from '../core/types';
 
+/** Where an import is up to. `null` while it waits for the person to choose something. */
+export type ImportProgress = (status: { label: string; fraction?: number } | null) => void;
+
 /** The callback uses PDF page numbers as shown by a reader, starting at 1. */
 export interface MapImportOptions {
+  /** Called as each real stage starts: reading, drawing, finding shapes, saving. */
+  onProgress?: ImportProgress;
   pickPdfPage?: (pages: readonly number[], totalPages: number, georeferenced?: false) => Promise<number | undefined>;
   placeMap?: (name: string, preview?: () => Promise<string>) => Promise<MapBounds | undefined>;
 }

@@ -3,6 +3,7 @@ import { today } from '../../core/plan';
 import { activeEntries } from '../../core/tally';
 import type { BagUpEntry, Block, ID, LogEntry, VoidEntry } from '../../core/types';
 import { earningsFor, shiftDay } from '../format';
+import { usePendingLog, withPending } from '../optimisticLog';
 import { useStoreQuery } from '../store';
 
 export interface MyDay {
@@ -21,15 +22,20 @@ export interface MyDay {
 export function useMyDay(planterId: ID | undefined) {
   const day = today();
   const yday = shiftDay(day, -1);
+  // Only today and yesterday: the whole season is not needed to show the day, and a bag-up
+  // reloads this. A void lands on the day of the entry it cancels, so the pair stays together.
   const q = useStoreQuery(async (s) => {
     const blocks = await s.listBlocks();
-    const logs = await Promise.all(blocks.map((b) => s.listLog(b.id)));
+    const logs = await Promise.all(blocks.flatMap((b) => [s.listLog(b.id, day), s.listLog(b.id, yday)]));
     return { blocks: new Map(blocks.map((b) => [b.id, b] as const)), log: logs.flat() };
-  }, []);
+  }, [day, yday]);
+  const pending = usePendingLog();
 
   const data = useMemo<MyDay | null>(() => {
     if (!q.data || !planterId) return null;
-    const { blocks, log } = q.data;
+    const { blocks } = q.data;
+    // Taps still being written count at once.
+    const log = withPending(q.data.log, pending);
     const isMine = (e: LogEntry): e is BagUpEntry => e.type === 'bagup' && e.planterId === planterId;
     const active = activeEntries(log);
     const bagups = active.filter((e): e is BagUpEntry => isMine(e) && e.day === day).sort(byTime);
@@ -50,7 +56,7 @@ export function useMyDay(planterId: ID | undefined) {
       yesterday: ydayList.length ? count(ydayList) : null,
       last: bagups[bagups.length - 1] ?? null,
     };
-  }, [q.data, planterId, day, yday]);
+  }, [q.data, pending, planterId, day, yday]);
 
   return { data, loading: q.loading };
 }

@@ -50,7 +50,7 @@ export default function Today() {
   const radio = usePlanterRadio();
   const day = today();
   const my = useMyDay(d.planter?.id);
-  const { add, voidIt } = useLogWriter(d.blockId, day);
+  const { addNow, voidIt } = useLogWriter(d.blockId, day);
   const updates = useSendUpdates(d.blockId);
   const flow = useImportFlow();
   const pins = usePins(d.blockId);
@@ -129,7 +129,11 @@ export default function Today() {
   const planterId = d.planter.id;
   const cache = d.plan.caches.find((c) => c.id === cacheId) ?? null;
 
-  const log = async (count: number, sp: string | undefined = species) => {
+  /**
+   * Logs on the tap: the count and the undo message appear first, the database write follows. If it
+   * fails the count goes back and a message says so, so nothing is ever silently missing.
+   */
+  const log = (count: number, sp: string | undefined = species) => {
     if (!sp) return showError('Pick a species', 'Tap the species you bagged up.');
     if (!cacheId) return showError('No cache in this plan', 'Ask the crew boss to add a cache.');
     const started = guard.begin(`${cacheId}:${sp}:${count}`, Date.now());
@@ -139,26 +143,33 @@ export default function Today() {
       setHeld({ id: Date.now(), text: 'Not logged again. Tap once more if you bagged two.', entryId: lastSaved.current });
       return;
     }
-    let saved = false;
+    let made: ReturnType<typeof addNow>;
     try {
-      const e = await add('bagup', { planterId, cacheId, trees: [{ species: sp, count }] });
-      saved = true;
-      lastSaved.current = e.id;
-      setHeld(null);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setUndo({
-        id: e.id,
-        text: `Logged +${formatCount(count)} ${sp}`,
-        undo: () => {
-          setHeld(null);
-          voidIt(e, 'Undone right after logging').then(() => guard.reset()).catch((err) => showError('Could not undo', err));
-        },
-      });
+      made = addNow('bagup', { planterId, cacheId, trees: [{ species: sp, count }] });
     } catch (err) {
-      showError('Could not log the bag-up', err);
-    } finally {
-      guard.end(saved, Date.now());
+      guard.end(false, Date.now());
+      return showError('Could not log the bag-up', err);
     }
+    const { entry: e, saved } = made;
+    guard.end(true, Date.now());
+    lastSaved.current = e.id;
+    setHeld(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setUndo({
+      id: e.id,
+      text: `Logged +${formatCount(count)} ${sp}`,
+      undo: () => {
+        setHeld(null);
+        voidIt(e, 'Undone right after logging').then(() => guard.reset()).catch((err) => showError('Could not undo', err, 'The bag-up still counts.'));
+      },
+    });
+    saved.catch((err) => {
+      guard.reset();
+      if (lastSaved.current === e.id) lastSaved.current = undefined;
+      setUndo((u) => (u?.id === e.id ? null : u));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      showError(`Could not save +${formatCount(count)} ${sp}`, err, 'It is not in your count. Tap again to log it.');
+    });
   };
 
   const voidBagUp = async (target: LogEntry) => {

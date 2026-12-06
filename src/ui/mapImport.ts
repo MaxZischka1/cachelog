@@ -4,11 +4,12 @@
  */
 import { newId, nowIso, startWorkingDraft, updateDraft } from '../core/plan';
 import type { Block, ID, Piece } from '../core/types';
-import { importMapFile, type ImportResult } from '../import';
+import { importMapFile, type ImportProgress, type ImportResult } from '../import';
 import { extensionOf } from '../import/helpers';
 import { parseMapBounds } from '../import/mapBounds';
 import type { Store } from '../core/store';
 import { chooseSheet, confirm, promptText } from './alerts';
+import { paint } from '../import/paint';
 import { requestMapPlacement } from './mapPlacementController';
 import { addPieces } from './planEdits';
 
@@ -45,8 +46,9 @@ export interface MapImportOutcome {
 }
 
 /** Import a map file into a block (or a new block when `block` is null). Asks before adding pieces. */
-export async function importMapIntoBlock(store: Store, block: Block | null, uri: string, name: string): Promise<MapImportOutcome | null> {
+export async function importMapIntoBlock(store: Store, block: Block | null, uri: string, name: string, onProgress?: ImportProgress): Promise<MapImportOutcome | null> {
   const result = await importMapFile(uri, name, {
+    onProgress,
     pickPdfPage: async (pages, totalPages, georeferenced) => {
       const selection = await chooseSheet('Choose a map page',
         georeferenced === false
@@ -82,6 +84,8 @@ ${instructions}` : instructions, value);
   });
   if (!result) return null;
   const added = result.kind === 'geopdf' && result.outline ? [result.layer, result.outline] : [result.layer];
+  onProgress?.({ label: 'Saving…', fraction: 0.75 });
+  await paint();
   const target: Block = block
     ? { ...block, layers: [...block.layers, ...added] }
     : {
@@ -98,11 +102,16 @@ ${instructions}` : instructions, value);
   const pieces = result.kind === 'geopdf' || result.kind === 'vector' ? result.pieces : [];
   if (pieces.length > 0) {
     const src = result.kind === 'geopdf' ? result.outline?.name.split(': ').slice(1).join(': ') || 'the map' : 'the file';
+    onProgress?.(null);
     const yes = await confirm(
       `Found ${pieces.length} shape${pieces.length === 1 ? '' : 's'} in “${src}”`,
       'Add them as pieces to the draft plan? You can rename or delete them before publishing.',
       'Add pieces',
     );
+    if (yes) {
+      onProgress?.({ label: 'Adding the pieces…', fraction: 0.9 });
+      await paint();
+    }
     if (yes) piecesAdded = await addPiecesToDraft(store, target.id, pieces);
   }
   return { block: target, result, piecesAdded };

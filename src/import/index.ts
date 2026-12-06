@@ -4,7 +4,7 @@
  */
 import type { ImportResult, MapImportOptions } from './types';
 
-export type { ImportResult, MapImportOptions } from './types';
+export type { ImportProgress, ImportResult, MapImportOptions } from './types';
 export type { GeoPdfInfo } from './geopdf';
 export { geotiffToRaster, MAX_RASTER_SIDE } from './geotiff';
 export { kmlToGeoJSON, featuresToPieces, normalizeGeoJSON } from './vector';

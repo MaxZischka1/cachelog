@@ -2,8 +2,9 @@ import { ActionSheetIOS, Alert, Platform } from 'react-native';
 import { errorMessage } from './store';
 import { currentScheme } from './appearance';
 
-export function showError(title: string, e: unknown) {
-  Alert.alert(title, errorMessage(e));
+/** `then` says what state things are in now ("It is not in your count."). */
+export function showError(title: string, e: unknown, then?: string) {
+  Alert.alert(title, then ? `${errorMessage(e)}\n\n${then}` : errorMessage(e));
 }
 
 export function confirm(title: string, message: string, confirmLabel = 'OK', destructive = false): Promise<boolean> {
