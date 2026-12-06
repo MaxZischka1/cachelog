@@ -9,8 +9,9 @@ export const colors = {
   surfaceRaised: '#222226',
   text: '#F5F5F4',
   textMuted: '#A3A3A8',
-  textFaint: '#6E6E75',
-  border: '#3A3A40',
+  textFaint: '#8C8C93',
+  /** Edges of keys and cards: at least 3:1 against every ground, so shapes survive glare. */
+  border: '#707078',
   borderLight: '#2A2A2F',
   /** The accent: main actions, selected tab, today's numbers. Dark text sits on it (6.6:1). */
   primary: '#FF6A2B',

@@ -240,14 +240,14 @@ const styles = StyleSheet.create({
 
   pieceName: { fontSize: font.huge, fontWeight: '800', color: colors.text, letterSpacing: -1 },
 
-  spec: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.card, paddingVertical: spacing.lg },
+  spec: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingVertical: spacing.lg },
   specItem: { flex: 1, paddingHorizontal: spacing.md, gap: 4 },
   specRule: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   specLabel: { fontSize: font.small - 1, color: colors.textMuted },
   specValue: { fontSize: font.large + 2, fontWeight: '700', color: colors.text, ...tabular },
   specUnit: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
 
-  card: { backgroundColor: colors.surface, borderRadius: radii.card, padding: spacing.lg, gap: spacing.sm },
+  card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm },
   cardTitle: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
   note: { fontSize: font.large, lineHeight: 28, color: colors.text, fontWeight: '500' },
 

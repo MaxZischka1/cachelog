@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   meta: { fontSize: font.body, color: colors.textMuted, marginTop: spacing.xs },
   stale: { color: colors.warning, fontWeight: '700' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big * 1.6, backgroundColor: colors.surface, borderRadius: radii.card, padding: spacing.lg, gap: spacing.xs },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big * 1.6, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, padding: spacing.lg, gap: spacing.xs },
   tileTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
   tileDetail: { fontSize: font.small, color: colors.textMuted },
   off: { opacity: 0.4 },

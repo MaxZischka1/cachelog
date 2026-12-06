@@ -50,7 +50,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
 
 const variants: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
   primary: { bg: colors.primary, text: colors.primaryText, border: colors.primary },
-  secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.secondary },
+  secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.border },
   danger: { bg: colors.dangerFill, text: colors.dangerText, border: colors.dangerFill },
   ghost: { bg: 'transparent', text: colors.primary, border: 'transparent' },
 };
@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   base: {
     minHeight: touch.min,
     borderRadius: radii.pill,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     justifyContent: 'center',
