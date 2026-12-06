@@ -51,7 +51,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
 const variants: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
   primary: { bg: colors.primary, text: colors.primaryText, border: colors.primary },
   secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.secondary },
-  danger: { bg: colors.danger, text: colors.dangerText, border: colors.danger },
+  danger: { bg: colors.dangerFill, text: colors.dangerText, border: colors.dangerFill },
   ghost: { bg: 'transparent', text: colors.primary, border: 'transparent' },
 };
 

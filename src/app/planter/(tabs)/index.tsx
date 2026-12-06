@@ -21,6 +21,7 @@ import { createBagGuard } from '../../../ui/planter/bagGuard';
 import { usePins } from '../../../ui/pins';
 import { matchPlanter } from '../../../ui/planterMatch';
 import { QuickPinSheet } from '../../../ui/planter/QuickPin';
+import { hazardLines } from '../../../ui/safety';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import { UndoToast, type Undoable } from '../../../ui/UndoToast';
@@ -176,6 +177,8 @@ export default function Today() {
   ].filter(Boolean).join(' · ');
 
   const keyHeight = { height: compact ? 56 : 76 };
+  const hazards = hazardLines(d.plan.hazards, pins.open);
+  const hazardText = hazards.length ? `${hazards[0]}${hazards.length > 1 ? `  +${hazards.length - 1} more` : ''}` : null;
   // A short phone has no room for a separate confirm button, so the assignment card carries it.
   const cardConfirms = compact && unread && !d.radioAssignment;
 
@@ -203,6 +206,14 @@ export default function Today() {
             />
           ) : null}
 
+          {hazardText && !compact ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Hazards: ${hazards.join('. ')}`} accessibilityHint="Opens the plan" onPress={() => router.navigate('/planter/plan')} style={({ pressed }) => [styles.hazard, pressed && styles.pressed]}>
+              <Ionicons name="warning" size={22} color={colors.danger} />
+              <Text style={styles.hazardText} numberOfLines={2}>{hazardText}</Text>
+              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+
           <Pressable
             accessibilityRole="button"
             accessibilityHint={d.cache && !cardConfirms ? 'Shows your cache on the map' : 'Opens the plan'}
@@ -218,6 +229,12 @@ export default function Today() {
                 {stale ? `Old plan, for ${fmtDay(d.plan.day)}` : upcoming ? `Next shift, ${fmtDay(d.plan.day)}` : 'Your assignment'} · {d.radioAssignment ? `radio v${d.radioAssignment.version}` : `v${d.latest?.version}`}
                 {cardConfirms ? ' · tap to confirm' : ''}
               </Text>
+              {hazardText && compact ? (
+                <View style={styles.hazardInline}>
+                  <Ionicons name="warning" size={16} color={colors.danger} />
+                  <Text style={styles.hazardInlineText} numberOfLines={1}>{hazardText}</Text>
+                </View>
+              ) : null}
               {!compact && unread && !d.radioAssignment && d.latest?.message ? <Text style={styles.assignmentMeta} numberOfLines={2}>“{d.latest.message}”</Text> : null}
             </View>
             <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primary} />
@@ -369,10 +386,14 @@ const styles = StyleSheet.create({
 
   hero: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   heroNumber: { fontSize: font.hero, fontWeight: '800', color: colors.text, letterSpacing: -2, ...tabular },
-  heroNumberCompact: { fontSize: 52 },
+  heroNumberCompact: { fontSize: 44 },
   heroLabel: { fontSize: font.large, fontWeight: '600', color: colors.textMuted },
 
   summary: { fontSize: font.body, fontWeight: '600', color: colors.textMuted, ...tabular },
+  hazard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.dangerBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.danger, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  hazardText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
+  hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },
   assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   assignmentCompact: { minHeight: touch.min, paddingVertical: spacing.sm },
   assignmentStale: { backgroundColor: colors.warningBg },

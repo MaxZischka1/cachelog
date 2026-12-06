@@ -9,6 +9,7 @@ import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
+import { missingEmergency } from '../../../ui/safety';
 import { TextField } from '../../../ui/NumberField';
 import { setPlanNotes } from '../../../ui/planEdits';
 import { Screen } from '../../../ui/Screen';
@@ -85,6 +86,7 @@ export default function ReviewScreen() {
 
   const content = plan.draft.content;
   const notesChanged = notes !== undefined && notes.trim() !== (content.notes ?? '');
+  const missing = missingEmergency(plan.block.emergency);
   const cacheIds = new Set(content.caches.map(cache => cache.id));
   const withoutCache = content.planters.filter(planter => {
     const cacheId = assignmentFor(content, planter.id)?.cacheId;
@@ -114,6 +116,12 @@ export default function ReviewScreen() {
           style={styles.map}
         />
       </View>
+      {missing.length ? (
+        <Card title="Emergency card is incomplete" tone="warning">
+          <Text style={styles.change}>Missing: {missing.join(', ')}</Text>
+          <Button title="Add emergency details" size="small" variant="secondary" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} />
+        </Card>
+      ) : null}
       {withoutCache.length ? (
         <Card title="No starting cache" tone="warning">
           <Text style={styles.change}>{withoutCache.map(planter => planter.name).join(', ')}</Text>

@@ -19,6 +19,8 @@ export const colors = {
   secondary: '#222226',
   secondaryText: '#F5F5F4',
   danger: '#FF453A',
+  /** Solid red behind white text: 5.4:1, where the brighter red only reaches 3.4:1. */
+  dangerFill: '#D70015',
   dangerText: '#FFFFFF',
   dangerBg: '#3A1412',
   warning: '#FFB340',

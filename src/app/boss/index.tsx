@@ -31,7 +31,7 @@ export default function BossHome() {
         }}
       />
       <Button
-        title="EMERGENCY"
+        title="Emergency"
         variant="danger"
         size="big"
         onPress={() => router.push(emergencyBlock ? `/emergency?blockId=${emergencyBlock}` : '/emergency')}

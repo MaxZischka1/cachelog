@@ -25,7 +25,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
             style={({ pressed }) => [styles.sos, pressed && styles.pressed]}
           >
             <Ionicons name="medkit" size={18} color={colors.dangerText} />
-            <Text style={styles.sosText}>SOS</Text>
+            <Text style={styles.sosText} maxFontSizeMultiplier={1.3}>Emergency</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dangerFill,
   },
   sosText: { color: colors.dangerText, fontWeight: '800', fontSize: font.small },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },

@@ -18,6 +18,7 @@ import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { Segmented } from '../../../ui/Pickers';
 import { blockDestination, openDirections } from '../../../ui/directions';
 import { usePins } from '../../../ui/pins';
+import { hazardLines } from '../../../ui/safety';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import { colors, font, radii, spacing, tabular } from '../../../ui/theme';
@@ -59,6 +60,7 @@ export default function Plan() {
   const status: PieceStatus = piece ? pieceStatuses(plan, pins.log)[piece.id] ?? 'not-started' : 'not-started';
   const localDay = today();
   const notes = [plan.notes?.trim(), piece?.notes?.trim()].filter((n): n is string => !!n);
+  const hazards = hazardLines(plan.hazards, pins.open);
   const dest = blockDestination(pins.open.map((s) => s.pin), piece);
 
   const setStatus = async (next: PieceStatus) => {
@@ -78,6 +80,18 @@ export default function Plan() {
           <View style={styles.warn}>
             <Ionicons name="alert-circle" size={22} color={colors.warning} />
             <Text style={styles.warnText}>{plan.day > localDay ? `Upcoming shift · ${fmtDay(plan.day)}` : `This plan was for ${fmtDay(plan.day)}. Check with your crew boss for today’s plan.`}</Text>
+          </View>
+        ) : null}
+
+        {hazards.length ? (
+          <View style={[styles.card, styles.hazards]}>
+            <Text style={[styles.cardTitle, { color: colors.danger }]}>Hazards</Text>
+            {hazards.map((text, i) => (
+              <View key={i} style={styles.hazard}>
+                <Ionicons name="warning" size={20} color={colors.danger} />
+                <Text style={styles.hazardText}>{text}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
 
@@ -169,18 +183,6 @@ export default function Plan() {
             </View>
             <Ionicons name="open-outline" size={20} color={colors.textMuted} />
           </Pressable>
-        ) : null}
-
-        {plan.hazards.length ? (
-          <View style={[styles.card, styles.hazards]}>
-            <Text style={[styles.cardTitle, { color: colors.danger }]}>Hazards</Text>
-            {plan.hazards.map((h) => (
-              <View key={h.id} style={styles.hazard}>
-                <Ionicons name="warning" size={20} color={colors.danger} />
-                <Text style={styles.hazardText}>{h.note}</Text>
-              </View>
-            ))}
-          </View>
         ) : null}
 
         {piece ? (

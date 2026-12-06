@@ -40,7 +40,7 @@ export default function BlockHome() {
   const draftingAnotherDay = !!latest && !!draft && dirty && !stale && draft.content.day !== latest.content.day;
 
   return (
-    <Screen footer={<Button title="EMERGENCY" variant="danger" onPress={() => router.push(`/emergency?blockId=${blockId}`)} />}>
+    <Screen footer={<Button title="Emergency" variant="danger" onPress={() => router.push(`/emergency?blockId=${blockId}`)} />}>
       <Stack.Screen options={{ title: block.name, headerRight: () => <Button title="Edit" variant="ghost" size="small" accessibilityLabel="Edit block details" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} /> }} />
 
       <View>
