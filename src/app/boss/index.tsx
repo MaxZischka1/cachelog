@@ -5,10 +5,10 @@ import { Button } from '../../ui/Button';
 import { useImportFlow } from '../../ui/hooks/useImportFlow';
 import { Card } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
-import { EmptyState, Muted, Section } from '../../ui/Section';
+import { EmptyState, Muted } from '../../ui/Section';
 import { useBlocks, useSettings } from '../../ui/store';
 import { makeStyles } from '../../ui/appearance';
-import { font, spacing } from '../../ui/theme';
+import { font, spacing, touch } from '../../ui/theme';
 
 /** Crew boss home: blocks list. */
 export default function BossHome() {
@@ -25,44 +25,45 @@ export default function BossHome() {
   const emergencyBlock = settings?.activeBlockId ?? (blocks?.length === 1 ? blocks[0].id : undefined);
 
   return (
-    <Screen>
+    <Screen footer={<Button title="Emergency" variant="danger" onPress={() => router.push(emergencyBlock ? `/emergency?blockId=${emergencyBlock}` : '/emergency')} />}>
       <Stack.Screen
         options={{
           title: 'Blocks',
-          headerRight: () => <Button title="Settings" variant="ghost" size="small" onPress={() => router.push('/settings')} />,
+          headerRight: () => <Button title="Settings" variant="ghost" size="small" style={styles.headerButton} onPress={() => router.push('/settings')} />,
         }}
       />
-      <Button
-        title="Emergency"
-        variant="danger"
-        size="big"
-        onPress={() => router.push(emergencyBlock ? `/emergency?blockId=${emergencyBlock}` : '/emergency')}
-      />
-      <Section title={settings ? `Hi ${settings.userName}` : 'Blocks'}>
-        {!loading && blocks && blocks.length === 0 ? (
-          <EmptyState title="No blocks yet" message="Create the block you're planting: name, prices and emergency info." />
-        ) : null}
-        {(blocks ?? []).map((b) => (
-          <Card key={b.id} title={b.name} onPress={() => open(b.id)} tone={b.id === settings?.activeBlockId ? 'ok' : 'normal'}>
-            <View style={styles.meta}>
-              {b.contract ? <Muted>Contract {b.contract}</Muted> : null}
-              {b.licensee ? <Muted>{b.licensee}</Muted> : null}
-            </View>
+      {!loading && blocks && blocks.length === 0 ? (
+        <EmptyState title="No blocks yet" message="Create the block you're planting: name, prices and emergency info." />
+      ) : null}
+      {(blocks ?? []).map((b) => {
+        const last = b.id === settings?.activeBlockId;
+        return (
+          <Card key={b.id} onPress={() => open(b.id)} tone={last ? 'ok' : 'normal'}>
+            <Text style={styles.name}>{b.name}</Text>
+            {last || b.contract || b.licensee ? (
+              <View style={styles.meta}>
+                {last ? <Muted>Last opened</Muted> : null}
+                {b.contract ? <Muted>Contract {b.contract}</Muted> : null}
+                {b.licensee ? <Muted>{b.licensee}</Muted> : null}
+              </View>
+            ) : null}
             <Text style={styles.prices}>
               {Object.entries(b.pricesCents)
                 .map(([s, c]) => `${s} ${c}¢`)
                 .join('  ·  ') || 'No prices set'}
             </Text>
           </Card>
-        ))}
-      </Section>
-      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew updates" size="big" busy={flow.busy} onPress={flow.pick} />
+        );
+      })}
+      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew files" size="big" busy={flow.busy} onPress={flow.pick} />
       <Button title="New blank block" variant="secondary" onPress={() => router.push('/boss/block-form')} />
     </Screen>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
+  headerButton: { minHeight: touch.min },
+  name: { fontSize: font.title, fontWeight: '800', color: colors.text },
   meta: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
-  prices: { fontSize: font.body, color: colors.text },
+  prices: { fontSize: font.body, color: colors.textMuted },
 }));

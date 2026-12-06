@@ -179,7 +179,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.bg,
   },
   species: { width: 90, textAlign: 'center' },
-  price: { flex: 1 },
+  price: { flex: 1, minWidth: 0 },
   dollar: { fontSize: font.large, fontWeight: '700', color: colors.text },
   remove: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: radius, borderWidth: 2, borderColor: colors.danger },
   removeText: { fontSize: font.large, color: colors.danger, fontWeight: '800' },

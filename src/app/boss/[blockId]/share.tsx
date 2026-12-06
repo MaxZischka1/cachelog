@@ -84,14 +84,15 @@ export default function ShareScreen() {
       {draft ? <Card tone="warning"><Body>You have an unpublished draft. Only published v{latest.version} is shared.</Body></Card> : null}
       <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />
       <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
-      <Body>AirDrop the file to each planter. On their phone: open Cachelog → Import plan → pick the file from Downloads or Files.</Body>
+      <Body>Send the file to each planter. On their phone they tap the file they receive and it opens in Cachelog.</Body>
+      <Muted>If tapping does nothing, they can use Open plan file inside Cachelog. Sharing does not tell you it arrived: a planter shows as confirmed below only once their reply has reached this phone: a Send my day file opened here with Open crew files, or a radio reply.</Muted>
       {roster.length > 0 && confirmations.loaded ? (
         <Card title={`Read confirmations · ${fullPlan.length}/${roster.length}`}>
           {awaiting.length > 0 ? (
             <Body>{awaiting.length} {awaiting.length === 1 ? 'planter has' : 'planters have'} yet to confirm.</Body>
           ) : <Body>Everyone confirmed the plan or their radio assignment.</Body>}
           <Muted>The count above is for full-plan reads. Radio replies confirm a planter’s assignment.</Muted>
-          <Button title="Import crew updates" variant="secondary" busy={importer.busy} onPress={importer.pick} />
+          <Button title="Open crew files" variant="secondary" busy={importer.busy} onPress={importer.pickMany} />
           {awaiting.map((p) => <InfoRow key={p.id} label={p.name} value="Awaiting confirmation" />)}
           {assignmentOnly.map((p) => <InfoRow key={p.id} label={p.name} value="Assignment confirmed by radio" />)}
           {fullPlan.map((p) => <InfoRow key={p.id} label={p.name} value="Confirmed" />)}

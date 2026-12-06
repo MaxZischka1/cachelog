@@ -90,7 +90,7 @@ export default function PlanterTally() {
         ) : null}
         <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
       </Section>
-      <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} onPress={save} />
+      <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={totalCount(trees) === 0} onPress={save} />
 
       <Section title="Entries today">
         <EntryList
