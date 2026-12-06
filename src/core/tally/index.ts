@@ -6,6 +6,7 @@ export {
   pieceStatuses,
   daySummary,
   seasonTotal,
+  tallyEarnings,
   TALLY_TOLERANCE,
 } from './reconcile';
 export type { CacheBalance, PlanterDay, DaySummary } from './reconcile';
@@ -18,3 +19,4 @@ export type { PinState } from './pins';
 export { isValidLogEntry } from './logFile';
 export { dayProgress } from './dayProgress';
 export type { DayProgress } from './dayProgress';
+export { tallyPricesCents, pricesToSave } from './pricing';

@@ -108,6 +108,7 @@ export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block |
       </Section>
 
       <Section title="Tree prices ($ per tree)">
+        {initial ? <Muted>Applies to new tallies. Tallies already saved keep their price.</Muted> : null}
         {prices.map((r, i) => (
           <View key={i} style={styles.priceRow}>
             <TextInput

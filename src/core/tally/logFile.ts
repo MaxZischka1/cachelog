@@ -55,6 +55,11 @@ export function isValidLogEntry(e: unknown, blockId: ID): e is LogEntry {
       if (!c || typeof c.species !== 'string' || typeof c.count !== 'number' || !Number.isFinite(c.count) || c.count < 0) return false;
     }
   }
+  if (o.type === 'tally' && o.pricesCents !== undefined) {
+    const pc = o.pricesCents as unknown;
+    if (!pc || typeof pc !== 'object' || Array.isArray(pc)) return false;
+    for (const v of Object.values(pc as Record<string, unknown>)) if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return false;
+  }
   if ((o.type === 'pin' || o.type === 'pin-resolved' || o.type === 'piece-status') &&
       o.planterId !== undefined && (typeof o.planterId !== 'string' || !o.planterId.trim())) return false;
   if (o.type === 'pin') {
