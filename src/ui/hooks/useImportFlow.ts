@@ -40,6 +40,12 @@ export function useImportFlow() {
         if (file.pins?.length && (decision.action === 'import' || local)) await store.appendLog(file.pins);
         const home = isBoss ? `/boss/${file.block.id}` : '/planter';
         if (decision.action === 'skip') {
+          // A plan this phone already has can still be the first to name the boss's radio. Only fill a gap:
+          // a different radio than the one on record needs the explicit approval on the Crew radio screen.
+          if (!isBoss && file.block.bossRadio) {
+            const have = await store.getBlock(file.block.id);
+            if (have && !have.bossRadio) await store.saveBlock({ ...have, bossRadio: file.block.bossRadio });
+          }
           if (decision.reason === 'same' && local?.publishedAt === file.version.publishedAt) {
             const saved = await store.getBlock(file.block.id);
             const repair = saved && await restoreMissingMaps(file, saved);
