@@ -29,7 +29,7 @@ export function BackupSection() {
       <Muted>
         Not in it: radio pairings and keys, this phone's name, role and ID, and the background map tiles you downloaded. Map pictures are left out only if they add up to over 100 MB, and you are asked first.
       </Muted>
-      <Button title="Back up this phone" subtitle="Opens the share sheet: AirDrop it or save it to Files" busy={busy} onPress={backUp} />
+      <Button title="Back up this phone" variant="secondary" subtitle="Opens the share sheet: AirDrop it or save it to Files" busy={busy} onPress={backUp} />
       <Muted>A backup only protects you once the file is off this phone. Cachelog cannot tell whether you sent or saved it.</Muted>
       <Button title="Restore from a backup" variant="secondary" busy={flow.busy} onPress={flow.pick} />
       <Muted>
