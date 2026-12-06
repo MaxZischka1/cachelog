@@ -428,13 +428,6 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               <Text style={[styles.pieceLabel, properties.highlight && styles.pieceLabelHl]} numberOfLines={1}>{properties.label}</Text>
             </Marker>
           ) : null)}
-          {features.hazardPoints.features.map((f) => (
-            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
-              <View style={[styles.dot, { backgroundColor: COLORS.hazardPoint }]}>
-                <Ionicons name="warning" size={14} color="#fff" />
-              </View>
-            </Marker>
-          ))}
           {features.caches.features.map((f) => (
             <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
               <View style={[styles.cache, f.properties?.highlight && styles.cacheHl]}>
@@ -443,6 +436,13 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               <Text style={styles.markerLabel} numberOfLines={2}>
                 {f.properties?.label}
               </Text>
+            </Marker>
+          ))}
+          {features.hazardPoints.features.map((f) => (
+            <Marker key={f.properties?.id} at={toPx((f.geometry as any).coordinates)} scale={scale} tx={tx} ty={ty}>
+              <View style={[styles.dot, { backgroundColor: COLORS.hazardPoint }]}>
+                <Ionicons name="warning" size={14} color="#fff" />
+              </View>
             </Marker>
           ))}
           {pinFC.features.map((f) => (

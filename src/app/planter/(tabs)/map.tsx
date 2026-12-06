@@ -24,7 +24,7 @@ export default function PlanterMap() {
   const highlightIds = useMemo(() => [d.piece?.id, d.cache?.id].filter((x): x is ID => !!x), [d.piece, d.cache]);
   const cacheLabels = useMemo(() => {
     const out: Record<ID, string> = {};
-    for (const c of d.plan?.caches ?? []) out[c.id] = `${c.name}: ${fmtInt(c.trees.reduce((s, t) => s + t.count, 0))}`;
+    for (const c of d.plan?.caches ?? []) out[c.id] = `${fmtInt(c.trees.reduce((s, t) => s + t.count, 0))} trees`;
     return out;
   }, [d.plan]);
 

@@ -94,6 +94,9 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
   }
   for (const c of plan.caches ?? []) {
     if (!isValidLngLat(c.position)) continue;
+    const crew = cacheCrew.get(c.id) ?? [];
+    // A full crew's names bury the map; past two they become a count.
+    const crewLabel = crew.length > 2 ? `${crew.length} planters` : crew.join(', ');
     const highlight = hl.has(c.id);
     out.caches.features.push(
       feature(
@@ -102,7 +105,7 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
           kind: 'cache',
           id: c.id,
           name: c.name,
-          label: cacheLabelText(c.name, [opts.cacheLabels?.[c.id], cacheCrew.get(c.id)?.join(', ')].filter(Boolean).join(' · ')),
+          label: cacheLabelText(c.name, [opts.cacheLabels?.[c.id], crewLabel].filter(Boolean).join(' · ')),
           highlight,
           radius: highlight ? CACHE_RADIUS_HIGHLIGHT : CACHE_RADIUS,
         },

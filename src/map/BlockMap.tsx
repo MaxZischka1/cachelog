@@ -365,26 +365,6 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
               paint={{ ...labelPaint, 'text-color': ['get', 'color'], 'text-halo-width': ['case', ['get', 'highlight'], 3, 2] }} />
           </GeoJSONSource>
 
-          {/* Point hazards */}
-          <GeoJSONSource id="cl-hazard-point-src" data={planFc.hazardPoints}>
-            <Layer
-              id="cl-hazard-point"
-              type="circle"
-              paint={{
-                'circle-radius': ['get', 'radius'],
-                'circle-color': COLORS.hazardPoint,
-                'circle-stroke-color': '#fff',
-                'circle-stroke-width': 2.5,
-              }}
-            />
-            <Layer
-              id="cl-hazard-label"
-              type="symbol"
-              layout={{ ...labelLayout(12), 'text-anchor': 'top', 'text-offset': [0, 1.2] }}
-              paint={{ ...labelPaint, 'text-color': COLORS.hazardPoint }}
-            />
-          </GeoJSONSource>
-
           {/* Caches */}
           <GeoJSONSource id="cl-cache-src" data={planFc.caches}>
             <Layer
@@ -403,12 +383,47 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
                 'circle-stroke-width': 3,
               }}
             />
+            {/* The highlighted cache is always named; the others give way when they would collide. */}
             <Layer
               id="cl-cache-label"
               type="symbol"
+              filter={['!=', ['get', 'highlight'], true] as any}
+              layout={{ ...labelLayout(14), 'text-anchor': 'top', 'text-offset': [0, 1.3] }}
+              paint={labelPaint}
+            />
+            <Layer
+              id="cl-cache-label-highlight"
+              type="symbol"
+              filter={highlighted}
               layout={{ ...labelLayout(14), 'text-anchor': 'top', 'text-offset': [0, 1.3], 'text-allow-overlap': true }}
               paint={labelPaint}
             />
+          </GeoJSONSource>
+
+          {/* Hazards are drawn after caches so their symbols and words sit on top. */}
+          <GeoJSONSource id="cl-hazard-point-src" data={planFc.hazardPoints}>
+            <Layer
+              id="cl-hazard-point"
+              type="circle"
+              paint={{
+                'circle-radius': ['get', 'radius'],
+                'circle-color': COLORS.hazardPoint,
+                'circle-stroke-color': '#fff',
+                'circle-stroke-width': 2.5,
+              }}
+            />
+            <Layer
+              id="cl-hazard-label"
+              type="symbol"
+              layout={{ ...labelLayout(13), 'text-anchor': 'top', 'text-offset': [0, 1.2], 'text-allow-overlap': true }}
+              paint={{ ...labelPaint, 'text-color': COLORS.hazardPoint }}
+            />
+          </GeoJSONSource>
+
+          <GeoJSONSource id="cl-hazard-area-label-src" data={planFc.hazardAreas}>
+            <Layer id="cl-hazard-area-label" type="symbol"
+              layout={{ ...labelLayout(13), 'text-allow-overlap': true }}
+              paint={{ ...labelPaint, 'text-color': COLORS.hazardPoint }} />
           </GeoJSONSource>
 
           {/* Crew pins: a white diamond-ish ring so they never read as caches or plan hazards */}
