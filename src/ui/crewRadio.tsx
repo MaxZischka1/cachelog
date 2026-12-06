@@ -14,6 +14,7 @@ import { MeshSession } from '../mesh/session';
 import { bossRadioChanged, bossRadioFields, bossRadioOf, planterHolds, radioLabel, recordPlanReport } from './crewJoin';
 import { activeRadioAssignment, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
 import { bindCrewRadio, rosterRadios } from './crewRadioRoster';
+import { formerDeviceIds } from '../core/backup';
 import { nextRadioBag, receiveRadioBag, recordRadioBagAck, radioBagOutbox, type BagAttempt } from './radioBagLog';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from './meshBle';
 import { useBlock, useBump, useLatestVersion, useLog, useRadioDispatches, useSettings, useStore, useStoreQuery, useVersions } from './store';
@@ -108,15 +109,16 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     item.blockId === blockId && item.version === latest?.version && item.publishedAt === latest?.publishedAt);
   const planterId = isBoss ? undefined : settings?.planterId;
   const deviceId = settings?.deviceId;
+  const formerKey = formerDeviceIds(settings).join('\n');
   const { data: bagReceipts = [] } = useStoreQuery(
     store => !isBoss && blockId && planterId ? store.listRadioBagReceipts(blockId, planterId) : Promise.resolve([]),
     [isBoss, blockId, planterId],
   );
   const bagOutbox = useMemo(() =>
     !isBoss && blockId && planterId && deviceId
-      ? radioBagOutbox(log, bagReceipts, blockId, planterId, deviceId)
+      ? radioBagOutbox(log, bagReceipts, blockId, planterId, deviceId, formerKey ? formerKey.split('\n') : [])
       : { pending: [], delivered: 0, fileOnly: 0 },
-    [isBoss, blockId, planterId, deviceId, log, bagReceipts],
+    [isBoss, blockId, planterId, deviceId, formerKey, log, bagReceipts],
   );
   const [selectedPlanterId, setSelectedPlanterId] = useState('');
   const savedPair = settings?.planterRadioPair;
@@ -441,7 +443,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
                     parseRadioNodeId(device.planterRadioPair?.peerId ?? '') !== from ||
                     bytesToHex(parseRadioPublicKey(device.planterRadioPair?.peerPublicKey ?? '') ?? new Uint8Array()) !==
                       bytesToHex(key ?? new Uint8Array())) return;
-                if (await recordRadioBagAck(store, frame, blockId, planterId, device.deviceId)) {
+                if (await recordRadioBagAck(store, frame, blockId, planterId, device.deviceId, formerDeviceIds(device))) {
                   bagAttempts.current.delete(frame.entryId);
                   refreshStore();
                 }

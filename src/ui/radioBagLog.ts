@@ -40,7 +40,8 @@ function isAllowedRadioLogEntry(
   }
 }
 
-export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blockId: string, planterId: string, deviceId: string) {
+export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blockId: string, planterId: string, deviceId: string, formerDeviceIds: readonly string[] = []) {
+  const own = (id: string) => id === deviceId || formerDeviceIds.includes(id);
   const entries = new Map(log.map(entry => [entry.id, entry]));
   const confirmed = new Map(receipts
     .filter(row => row.blockId === blockId && row.planterId === planterId)
@@ -49,7 +50,7 @@ export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blo
   let delivered = 0;
   let fileOnly = 0;
   for (const entry of log) {
-    if (entry.blockId !== blockId || entry.deviceId !== deviceId || !isRadioLogEntry(entry)) continue;
+    if (entry.blockId !== blockId || !own(entry.deviceId) || !isRadioLogEntry(entry)) continue;
     if (!isAllowedRadioLogEntry(entry, planterId, id => entries.get(id))) {
       if ((entry.type === 'pin' || entry.type === 'pin-resolved' || entry.type === 'piece-status') &&
           (entry.planterId === undefined || entry.planterId === planterId)) fileOnly++;
@@ -71,11 +72,11 @@ export function radioBagOutbox(log: LogEntry[], receipts: RadioBagReceipt[], blo
   return { pending, delivered, fileOnly };
 }
 
-export async function recordRadioBagAck(store: Store, ack: BagAck, blockId: string, planterId: string, deviceId: string) {
+export async function recordRadioBagAck(store: Store, ack: BagAck, blockId: string, planterId: string, deviceId: string, formerDeviceIds: readonly string[] = []) {
   const log = await store.listLog(blockId);
   const entries = new Map(log.map(entry => [entry.id, entry]));
   const entry = entries.get(ack.entryId);
-  if (!entry || entry.deviceId !== deviceId || !isRadioLogEntry(entry) ||
+  if (!entry || !(entry.deviceId === deviceId || formerDeviceIds.includes(entry.deviceId)) || !isRadioLogEntry(entry) ||
       !isAllowedRadioLogEntry(entry, planterId, id => entries.get(id))) return false;
   if (!matchesBagAck(bagFrameFor(entry, blockId, planterId), ack)) return false;
   return store.saveRadioBagReceipt({ blockId, planterId, entryId: ack.entryId, digest: ack.digest });

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
-import { describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
+import { canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
 import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
@@ -146,14 +146,16 @@ export function useImportFlow() {
         const { file, damaged } = parseBackup(text);
         const n = describeBackup(file);
         const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
+        // Offered only to a planter phone restoring that same planter's own backup, never on a boss phone.
+        const former = !!settings && canAdoptFormerDevice(file, settings);
         const ok = await confirm(
           `Restore ${file.from.userName}'s backup?`,
-          `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.`,
+          `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.${former ? '\n\nThese bag-ups were logged on another phone of yours. Send my day will include them.' : ''}`,
           'Restore',
         );
         if (!ok) return;
         try {
-          const report = await restoreBackup(store, file, phoneMaps);
+          const report = await restoreBackup(store, file, phoneMaps, { adoptFormerDevice: former });
           const { title, message } = restoreSummary(report, damaged, { fromAnotherPhone: !!settings && file.from.deviceId !== settings.deviceId, role: settings?.role ?? 'planter' });
           Alert.alert(title, message);
         } finally {

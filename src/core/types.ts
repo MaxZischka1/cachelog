@@ -400,6 +400,12 @@ export interface RadioDispatch extends RadioAssignmentReceipt {
   status: RadioDeliveryStatus;
 }
 
+/** Another phone of this same planter whose bag-ups were restored here. Only counts while planterId matches. */
+export interface FormerDevice {
+  deviceId: string;
+  planterId: ID;
+}
+
 export interface DeviceSettings {
   deviceId: string;
   userName: string;
@@ -407,6 +413,8 @@ export interface DeviceSettings {
   /** When role is planter: which planter in the plan this phone belongs to. */
   planterId?: ID;
   activeBlockId?: ID;
+  /** Planter phones only: older phones of this planter, so restored bag-ups still go out as this planter's own. */
+  formerDevices?: FormerDevice[];
   confirmedRadioAssignment?: ConfirmedRadioAssignment;
   planterRadioPair?: PlanterRadioPair;
   bossRadioPair?: BossRadioPair;
