@@ -8,11 +8,13 @@ import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
 import { crewArrivals } from '../arrivals';
 import { phoneMaps } from '../backupIO';
-import { batchSummary, importUpdateBatch } from '../batchImport';import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
+import { batchSummary, importUpdateBatch } from '../batchImport';
+import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
 import { fmtDateTime } from '../format';
 import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
 import { useBump, useStore } from '../store';
+import { paint, stepStatus, withProgress, type ReportProgress } from '../taskProgress';
 
 /**
  * One way in for every Cachelog file, whether picked in the app or opened from AirDrop / Files:
@@ -26,13 +28,25 @@ export function useImportFlow() {
   const bump = useBump();
   const [busy, setBusy] = useState(false);
 
+  /** Slow work: the button is off and a status line shows from the first moment, until the work ends or fails. */
+  const track = useCallback(async <T,>(label: string, job: (report: ReportProgress) => Promise<T>): Promise<T> => {
+    setBusy(true);
+    try {
+      return await withProgress(label, job);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
   const handleText = useCallback(
-    async (text: string) => {
+    async (text: string, report: ReportProgress) => {
       const settings = await store.getSettings();
       const isBoss = settings?.role === 'crew-boss';
       const kind = sniffFile(text);
 
       if (kind === 'plan') {
+        report({ label: 'Reading the plan…' });
+        await paint();
         const file = parsePlanFile(text);
         const local = await store.getLatestVersion(file.block.id);
         const decision = decideImport(file, local);
@@ -67,6 +81,8 @@ export function useImportFlow() {
           );
           return;
         }
+        report({ label: 'Saving the plan and its maps…' });
+        await paint();
         const { block, dropped } = await extractImages(file, await store.getBlock(file.block.id));
         await store.saveBlock(block);
         await store.addVersion(file.version);
@@ -84,6 +100,8 @@ export function useImportFlow() {
       }
 
       if (kind === 'updates') {
+        report({ label: 'Adding the updates…' });
+        await paint();
         const file = parseLogFile(text);
         const block = await store.getBlock(file.blockId);
         if (!block) {
@@ -103,6 +121,8 @@ export function useImportFlow() {
       }
 
       if (kind === 'suggestion') {
+        report({ label: 'Reading the suggestion…' });
+        await paint();
         const s = parseSuggestion(text);
         const block = await store.getBlock(s.blockId);
         if (!block) {
@@ -129,12 +149,15 @@ export function useImportFlow() {
         const lines = changes.slice(0, 8).map((c) => `• ${c.text}`);
         if (changes.length > 8) lines.push(`…and ${changes.length - 8} more`);
         const notes = merged.conflicts.length ? `\n\nCheck:\n${merged.conflicts.map((c) => `• ${c}`).join('\n')}` : '';
+        report(null);
         const ok = await confirm(
           `Suggestion from ${s.author}`,
           `${s.message ? `“${s.message}”\n\n` : ''}${lines.join('\n')}${notes}\n\nLoad this into your draft? Nothing is published until you review it.`,
           'Load into draft',
         );
         if (!ok) return;
+        report({ label: 'Loading it into your draft…' });
+        await paint();
         await store.saveDraft({ ...working, content: merged.content, updatedAt: new Date().toISOString() });
         bump();
         router.dismissTo(`/boss/${s.blockId}`);
@@ -143,11 +166,14 @@ export function useImportFlow() {
       }
 
       if (kind === 'backup') {
+        report({ label: 'Reading the backup…' });
+        await paint();
         const { file, damaged } = parseBackup(text);
         const n = describeBackup(file);
         const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
         // Offered only to a planter phone restoring that same planter's own backup, never on a boss phone.
         const former = !!settings && canAdoptFormerDevice(file, settings);
+        report(null);
         const ok = await confirm(
           `Restore ${file.from.userName}'s backup?`,
           `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.${former ? '\n\nThese bag-ups were logged on another phone of yours. Send my day will include them.' : ''}`,
@@ -155,8 +181,13 @@ export function useImportFlow() {
         );
         if (!ok) return;
         try {
-          const report = await restoreBackup(store, file, phoneMaps, { adoptFormerDevice: former });
-          const { title, message } = restoreSummary(report, damaged, { fromAnotherPhone: !!settings && file.from.deviceId !== settings.deviceId, role: settings?.role ?? 'planter' });
+          report({ label: 'Restoring…', fraction: 0 });
+          await paint();
+          const restored = await restoreBackup(store, file, phoneMaps, {
+            adoptFormerDevice: former,
+            onBlock: (n, of, name) => report(stepStatus(`Restoring ${name} (${n} of ${of})…`, n, of)),
+          });
+          const { title, message } = restoreSummary(restored, damaged, { fromAnotherPhone: !!settings && file.from.deviceId !== settings.deviceId, role: settings?.role ?? 'planter' });
           Alert.alert(title, message);
         } finally {
           // Restoring may stop partway; whatever was added should show either way.
@@ -172,17 +203,16 @@ export function useImportFlow() {
 
   const run = useCallback(
     async (getText: () => Promise<string | null>) => {
-      setBusy(true);
       try {
-        const text = await getText();
-        if (text !== null) await handleText(text);
+        await track('Opening the file…', async (report) => {
+          const text = await getText();
+          if (text !== null) await handleText(text, report);
+        });
       } catch (e) {
         showError('Could not open the file', e);
-      } finally {
-        setBusy(false);
       }
     },
-    [handleText],
+    [handleText, track],
   );
 
   /**
@@ -190,7 +220,7 @@ export function useImportFlow() {
    * it or add it to one. Planters get block maps inside the boss's plan file.
    */
   const handleMap = useCallback(
-    async (uri: string, name: string) => {
+    async (uri: string, name: string, report: ReportProgress) => {
       const settings = await store.getSettings();
       if (settings?.role !== 'crew-boss') {
         Alert.alert(
@@ -207,10 +237,13 @@ export function useImportFlow() {
         ...(active ? [{ label: `Add to ${active.name}`, value: active.id }] : []),
         ...others.map((b) => ({ label: `Add to ${b.name}`, value: b.id })),
       ];
+      report(null);
       const choice = blocks.length ? await choose('Add this map', name, options) : '__new__';
       if (!choice) return;
+      report({ label: 'Reading the map…', fraction: 0 });
+      await paint();
       const target = choice === '__new__' ? null : (blocks.find((b) => b.id === choice) ?? null);
-      const out = await importMapIntoBlock(store, target, uri, name);
+      const out = await importMapIntoBlock(store, target, uri, name, report);
       if (!out) return;
       await store.saveSettings({ ...settings, activeBlockId: out.block.id });
       bump();
@@ -227,18 +260,15 @@ export function useImportFlow() {
 
   const openPicked = useCallback(async (picked: PickedFile) => {
     if (isMapFileName(picked.name) || isMapFileName(picked.uri)) {
-      setBusy(true);
       try {
-        await handleMap(picked.uri, picked.name);
+        await track('Opening the map…', (report) => handleMap(picked.uri, picked.name, report));
       } catch (e) {
         showError(`Could not import ${picked.name}`, e);
-      } finally {
-        setBusy(false);
       }
       return;
     }
     await run(() => readTextFile(picked.uri));
-  }, [run, handleMap]);
+  }, [run, handleMap, track]);
 
   const pickerFailed = (e: unknown) => showError('Could not open the file picker', e);
 
@@ -259,19 +289,23 @@ export function useImportFlow() {
     });
     if (files.length === 1) return openPicked(files[0]);
     if (files.length === 0) return;
-    setBusy(true);
     try {
-      const result = await importUpdateBatch(store, files.map((f) => ({ name: f.name, read: () => readTextFile(f.uri) })));
-      const { title, message } = batchSummary(result);
-      Alert.alert(title, message);
+      await track(`Reading ${files.length} files…`, async (report) => {
+        const result = await importUpdateBatch(
+          store,
+          files.map((f) => ({ name: f.name, read: () => readTextFile(f.uri) })),
+          (n, of) => report(stepStatus(`Reading file ${n} of ${of}…`, n, of)),
+        );
+        const { title, message } = batchSummary(result);
+        Alert.alert(title, message);
+      });
     } catch (e) {
       showError('Could not import the files', e);
     } finally {
       // Files before a failure are already saved, so refresh either way.
       bump();
-      setBusy(false);
     }
-  }, [openPicked, store, bump]);
+  }, [openPicked, store, bump, track]);
 
   /**
    * Open a file the system handed to the app (AirDrop, Files, Mail).
@@ -289,19 +323,16 @@ export function useImportFlow() {
       }
       if (isMapFileName(uri)) {
         goHome();
-        setBusy(true);
         try {
-          await handleMap(uri, name);
+          await track('Opening the map…', (report) => handleMap(uri, name, report));
         } catch (e) {
           showError('Could not import the map', e);
-        } finally {
-          setBusy(false);
         }
         return 'other';
       }
       let text: string;
       try {
-        text = await readTextFile(uri);
+        text = await track('Opening the file…', () => readTextFile(uri));
       } catch (e) {
         goHome();
         showError('Could not open the file', e);
@@ -319,7 +350,7 @@ export function useImportFlow() {
       await run(async () => text);
       return 'other';
     },
-    [run, handleMap, store, bump],
+    [run, handleMap, store, bump, track],
   );
 
   return { busy, pick, pickMany, open };

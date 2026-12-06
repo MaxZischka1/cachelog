@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import type { Store } from '../core/store';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
@@ -10,8 +10,14 @@ interface StoreContextValue {
   store: Store;
   /** Bumped after every write so query hooks reload. */
   revision: number;
-  bump: () => void;
+  /** Bumped by log writes only: plan, block and settings queries do not reload for it. */
+  logRevision: number;
+  /** `bump()` reloads every query. `bump('log')` is for log appends that are already on screen: coalesced. `'log-now'` is the same, at once. */
+  bump: (what?: 'log' | 'log-now') => void;
 }
+
+/** A burst of bag-ups reloads the log once, shortly after the last tap, not once per tap. */
+export const LOG_RELOAD_MS = 400;
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
@@ -21,6 +27,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [store, setStore] = useState<Store | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [logRevision, setLogRevision] = useState(0);
+  const logTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(logTimer.current), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,8 +45,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const bump = useCallback(() => setRevision((r) => r + 1), []);
-  const value = useMemo(() => (store ? { store, revision, bump } : null), [store, revision, bump]);
+  const bump = useCallback((what?: 'log' | 'log-now') => {
+    if (!what) return setRevision((r) => r + 1);
+    clearTimeout(logTimer.current);
+    if (what === 'log-now') return setLogRevision((r) => r + 1);
+    logTimer.current = setTimeout(() => setLogRevision((r) => r + 1), LOG_RELOAD_MS);
+  }, []);
+  const value = useMemo(() => (store ? { store, revision, logRevision, bump } : null), [store, revision, logRevision, bump]);
 
   if (error) {
     return (
@@ -69,7 +83,7 @@ export function useStore(): Store {
   return useStoreContext().store;
 }
 
-export function useBump(): () => void {
+export function useBump(): (what?: 'log' | 'log-now') => void {
   return useStoreContext().bump;
 }
 
@@ -80,19 +94,33 @@ export interface Query<T> {
   reload: () => void;
 }
 
+export interface QueryOptions {
+  /** The query never reads the log, so appending to the log does not reload it. */
+  ignoreLog?: boolean;
+}
+
+function sameDeps(a: React.DependencyList | undefined, b: React.DependencyList): boolean {
+  return !!a && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+}
+
 /**
  * Runs `fn(store)` on mount, whenever `deps` change and after every store write (revision bump).
  * Keeps the previous data while reloading so screens don't flash.
  */
-export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.DependencyList): Query<T> {
-  const { store, revision, bump } = useStoreContext();
+export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.DependencyList, options?: QueryOptions): Query<T> {
+  const { store, revision, logRevision, bump } = useStoreContext();
   const [data, setData] = useState<T | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const ran = useRef<React.DependencyList | undefined>(undefined);
+  const seenLog = options?.ignoreLog ? 0 : logRevision;
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+    // A refresh after a write keeps what is on screen; only a new question shows "loading".
+    const refresh = sameDeps(ran.current, deps);
+    ran.current = deps;
+    if (!refresh) setLoading(true);
     fn(store)
       .then((d) => {
         if (cancelled) return;
@@ -109,9 +137,10 @@ export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.D
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, revision, ...deps]);
+  }, [store, revision, seenLog, ...deps]);
 
-  return { data, loading, error, reload: bump };
+  const reload = useCallback(() => bump(), [bump]);
+  return { data, loading, error, reload };
 }
 
 // ---------- small hooks ----------
@@ -119,7 +148,7 @@ export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.D
 export function useSettings() {
   const store = useStore();
   const bump = useBump();
-  const q = useStoreQuery((s) => s.getSettings(), []);
+  const q = useStoreQuery((s) => s.getSettings(), [], { ignoreLog: true });
   const save = useCallback(
     async (s: DeviceSettings) => {
       await store.saveSettings(s);
@@ -141,15 +170,15 @@ export function useSettings() {
 }
 
 export function useBlocks() {
-  return useStoreQuery((s) => s.listBlocks(), []);
+  return useStoreQuery((s) => s.listBlocks(), [], { ignoreLog: true });
 }
 
 export function useBlock(id: ID | undefined) {
-  return useStoreQuery<Block | null>((s) => (id ? s.getBlock(id) : Promise.resolve(null)), [id]);
+  return useStoreQuery<Block | null>((s) => (id ? s.getBlock(id) : Promise.resolve(null)), [id], { ignoreLog: true });
 }
 
 export function useLatestVersion(blockId: ID | undefined) {
-  return useStoreQuery<PlanVersion | null>((s) => (blockId ? s.getLatestVersion(blockId) : Promise.resolve(null)), [blockId]);
+  return useStoreQuery<PlanVersion | null>((s) => (blockId ? s.getLatestVersion(blockId) : Promise.resolve(null)), [blockId], { ignoreLog: true });
 }
 
 export function useRadioDispatches(blockId: ID | undefined, version?: number, publishedAt?: string) {
@@ -157,15 +186,16 @@ export function useRadioDispatches(blockId: ID | undefined, version?: number, pu
     store => blockId && version !== undefined && publishedAt
       ? store.listRadioDispatches(blockId, version, publishedAt) : Promise.resolve([]),
     [blockId, version, publishedAt],
+    { ignoreLog: true },
   );
 }
 
 export function useVersions(blockId: ID | undefined) {
-  return useStoreQuery<PlanVersion[]>((s) => (blockId ? s.listVersions(blockId) : Promise.resolve([])), [blockId]);
+  return useStoreQuery<PlanVersion[]>((s) => (blockId ? s.listVersions(blockId) : Promise.resolve([])), [blockId], { ignoreLog: true });
 }
 
 export function useDraft(blockId: ID | undefined) {
-  return useStoreQuery<Draft | null>((s) => (blockId ? s.getDraft(blockId) : Promise.resolve(null)), [blockId]);
+  return useStoreQuery<Draft | null>((s) => (blockId ? s.getDraft(blockId) : Promise.resolve(null)), [blockId], { ignoreLog: true });
 }
 
 /** Log entries for a block; `day` undefined = whole season. */

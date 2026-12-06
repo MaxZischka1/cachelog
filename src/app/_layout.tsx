@@ -6,6 +6,7 @@ import { PdfRendererHost } from '../pdf/PdfRenderer';
 import { AppearanceSync } from '../ui/AppearanceSync';
 import { MapPlacementHost } from '../ui/MapPlacement';
 import { PlanterRadioProvider } from '../ui/crewRadio';
+import { TaskBanner } from '../ui/Progress';
 import { RadioStatus } from '../ui/RadioStatus';
 import { StoreProvider } from '../ui/store';
 import { useColors } from '../ui/appearance';
@@ -36,6 +37,7 @@ export default function RootLayout() {
               <Stack.Screen name="emergency" options={{ title: 'Emergency', presentation: 'modal', headerTintColor: colors.danger }} />
             </Stack>
             <RadioStatus />
+            <TaskBanner />
           </PlanterRadioProvider>
         </StoreProvider>
       </SafeAreaProvider>

@@ -8,6 +8,8 @@ import { confirm } from './alerts';
 import { shareTextFile } from './files';
 import { safeFileName } from './format';
 import { extractImages, restoreMissingMaps } from './planFileImages';
+import { flushLogWrites } from './optimisticLog';
+import { paint, stepStatus, type ReportProgress } from './taskProgress';
 
 /** Map pictures above this many MB in total are left out of the backup, and the person is told. */
 export const MAX_BACKUP_MAP_MB = 100;
@@ -38,9 +40,12 @@ function mapBytes(file: BackupFile): number {
 }
 
 /** Adds each map picture to its block. Returns the names of layers whose picture could not be read. */
-async function attachMapPictures(file: BackupFile): Promise<string[]> {
+async function attachMapPictures(file: BackupFile, onPicture?: (n: number, of: number) => void): Promise<string[]> {
   const missing: string[] = [];
-  for (const { item, layer } of rasters(file)) {
+  const all = rasters(file);
+  let n = 0;
+  for (const { item, layer } of all) {
+    onPicture?.(++n, all.length);
     try {
       const f = new File(layer.imageUri);
       if (!f.exists) throw new Error('missing');
@@ -53,7 +58,10 @@ async function attachMapPictures(file: BackupFile): Promise<string[]> {
 }
 
 /** Build the backup and open the share sheet. Resolves false if the person backed out. */
-export async function shareBackup(store: Store): Promise<boolean> {
+export async function shareBackup(store: Store, report?: ReportProgress): Promise<boolean> {
+  report?.({ label: 'Collecting everything on this phone…' });
+  await paint();
+  await flushLogWrites();
   const file = await makeBackup(store);
   if (file.blocks.length === 0) throw new Error('There is nothing to back up yet. Create or import a block first.');
   const pictures = rasters(file).length;
@@ -61,6 +69,7 @@ export async function shareBackup(store: Store): Promise<boolean> {
   if (pictures > 0 && Platform.OS !== 'web') {
     const mb = mapBytes(file) / (1024 * 1024);
     if (mb > MAX_BACKUP_MAP_MB) {
+      report?.(null);
       const go = await confirm(
         'Map pictures are too big to include',
         `The map pictures on this phone add up to about ${Math.round(mb)} MB. The backup can go without them: blocks, plans and the log are all in it, and a plan file brings the maps back.`,
@@ -71,17 +80,25 @@ export async function shareBackup(store: Store): Promise<boolean> {
     }
   }
   if (withMaps) {
-    const missing = await attachMapPictures(file);
+    const missing = await attachMapPictures(file, (n, of) => {
+      report?.(stepStatus(`Adding map picture ${n} of ${of}…`, n, of));
+    });
+    await paint();
     if (missing.length) {
+      report?.(null);
       const go = await confirm('Some maps cannot be included', `These map pictures are missing from this phone and will not be in the backup: ${missing.join(', ')}.`, 'Back up anyway');
       if (!go) return false;
     }
   }
+  report?.({ label: 'Making the backup file…' });
+  await paint();
   const problems = backupProblems(file);
   if (problems.length) {
-    const go = await confirm('Part of this phone cannot be backed up', `These would be left out when restoring:\n${problems.join('\n')}`, 'Back up anyway');
+    report?.(null);
+      const go = await confirm('Part of this phone cannot be backed up', `These would be left out when restoring:\n${problems.join('\n')}`, 'Back up anyway');
     if (!go) return false;
   }
+  report?.(null); // the share sheet is the person's now
   const name = `${safeFileName(file.from.userName)}-phone-${today()}${BACKUP_FILE_EXTENSION}`;
   await shareTextFile(name, serializeBackup(file), { mimeType: 'application/json', UTI: 'com.cachelog.file', dialogTitle: 'Back up this phone' });
   return true;

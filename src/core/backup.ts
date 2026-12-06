@@ -201,13 +201,17 @@ export interface RestoreReport {
 export interface RestoreOptions {
   /** The person confirmed these bag-ups were logged on another phone of theirs. Ignored unless `canAdoptFormerDevice` agrees. */
   adoptFormerDevice?: boolean;
+  /** Called before each block is restored: which one (from 1), of how many, and its name. */
+  onBlock?: (n: number, of: number, name: string) => void;
 }
 
 export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps, opts: RestoreOptions = {}): Promise<RestoreReport> {
   const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: false, notes: [] };
+  let n = 0;
   for (const item of file.blocks) {
     const local = await store.getBlock(item.blockId);
     const name = item.block?.name ?? local?.name ?? 'a block';
+    opts.onBlock?.(++n, file.blocks.length, name);
 
     // Plan versions: add numbers this phone lacks. If history differs, keep this phone's plans.
     const have = new Map((await store.listVersions(item.blockId)).map((v) => [v.version, v]));

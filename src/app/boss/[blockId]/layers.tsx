@@ -14,6 +14,7 @@ import { fmtHa } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, Flag, Muted, Section } from '../../../ui/Section';
 import { useBlock, useBump, useLatestVersion, useStore } from '../../../ui/store';
+import { withProgress } from '../../../ui/taskProgress';
 import { makeStyles } from '../../../ui/appearance';
 import { font } from '../../../ui/theme';
 
@@ -44,7 +45,7 @@ export default function LayersScreen() {
     if (!picked) return;
     setBusy(true);
     try {
-      const out = await importMapIntoBlock(store, block, picked.uri, picked.name);
+      const out = await withProgress('Opening the map…', (report) => importMapIntoBlock(store, block, picked.uri, picked.name, report));
       if (!out) return;
       bump();
       setLast({ name: picked.name, result: out.result, piecesAdded: out.piecesAdded });
@@ -69,7 +70,10 @@ export default function LayersScreen() {
   const doOffline = async () => {
     setProgress(0);
     try {
-      await downloadOfflineRegion(block, latest?.content ?? null, (pct) => setProgress(pct));
+      await withProgress('Downloading the map for offline…', (report) => downloadOfflineRegion(block, latest?.content ?? null, (pct) => {
+        setProgress(pct);
+        report({ label: `Downloading the map for offline… ${Math.round(pct)}%`, fraction: pct / 100 });
+      }));
       Alert.alert('Offline map ready', 'The basemap for this block is saved on the phone.');
     } catch (e) {
       showError('Offline download failed', e);

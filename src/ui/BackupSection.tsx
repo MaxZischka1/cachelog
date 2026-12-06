@@ -5,6 +5,7 @@ import { Button } from './Button';
 import { useImportFlow } from './hooks/useImportFlow';
 import { Body, Muted, Section } from './Section';
 import { useStore } from './store';
+import { withProgress } from './taskProgress';
 
 /** Settings: back up this phone to one file, and restore from one. */
 export function BackupSection() {
@@ -15,7 +16,7 @@ export function BackupSection() {
   const backUp = async () => {
     setBusy(true);
     try {
-      await shareBackup(store);
+      await withProgress('Starting the backup…', (report) => shareBackup(store, report));
     } catch (e) {
       showError('Could not make the backup', e);
     } finally {

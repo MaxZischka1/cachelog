@@ -8,6 +8,7 @@ import { BlockMap } from '../../../map';
 import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
+import { withProgress } from '../../../ui/taskProgress';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
 import { missingEmergency } from '../../../ui/safety';
 import { TextField } from '../../../ui/NumberField';
@@ -39,8 +40,10 @@ export default function ReviewScreen() {
     setBusy(true);
     try {
       // The field may still have focus, so its blur has not saved yet.
-      await saveNotes();
-      const v = await plan.publishDraft(message);
+      const v = await withProgress('Publishing the plan…', async () => {
+        await saveNotes();
+        return plan.publishDraft(message);
+      });
       router.dismissTo(home);
       router.push({ pathname: '/boss/[blockId]/share', params: { blockId, send: String(v.version) } });
     } catch (e) {

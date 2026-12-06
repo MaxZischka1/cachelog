@@ -13,6 +13,7 @@ import { fmtDateTime, fmtDay, safeFileName } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, InfoRow, Muted } from '../../../ui/Section';
 import { useBlock, useDraft, useLatestVersion, useStore } from '../../../ui/store';
+import { paint, stepStatus, withProgress } from '../../../ui/taskProgress';
 
 /** Export the latest published version as a single file and open the share sheet (AirDrop). */
 export default function ShareScreen() {
@@ -29,14 +30,21 @@ export default function ShareScreen() {
     if (!block || !latest) return;
     setBusy(true);
     try {
-      const crewPins = pinEntriesForSharing(await store.listLog(block.id), block.id);
-      const { file, missing } = await attachImages({ ...makePlanFile(block, latest), ...(crewPins.length ? { pins: crewPins } : {}) });
-      if (missing.length) {
-        const proceed = await confirm('Share with missing maps?', `These maps will be absent from the offline file: ${missing.join(', ')}.`, 'Share anyway');
-        if (!proceed) return;
-      }
-      const name = `${safeFileName(block.name)}-v${latest.version}${PLAN_FILE_EXTENSION}`;
-      await shareTextFile(name, serializePlanFile(file), { mimeType: 'application/json', UTI: 'com.cachelog.file', dialogTitle: `Share ${block.name} v${latest.version}` });
+      await withProgress('Collecting the plan…', async (report) => {
+        const crewPins = pinEntriesForSharing(await store.listLog(block.id), block.id);
+        const { file, missing } = await attachImages({ ...makePlanFile(block, latest), ...(crewPins.length ? { pins: crewPins } : {}) }, (n, of) => report(stepStatus(`Adding map picture ${n} of ${of}…`, n, of)));
+        if (missing.length) {
+          report(null);
+          const proceed = await confirm('Share with missing maps?', `These maps will be absent from the offline file: ${missing.join(', ')}.`, 'Share anyway');
+          if (!proceed) return;
+        }
+        report({ label: 'Making the plan file…' });
+        await paint();
+        const name = `${safeFileName(block.name)}-v${latest.version}${PLAN_FILE_EXTENSION}`;
+        const content = serializePlanFile(file);
+        report(null); // the share sheet is the person's now
+        await shareTextFile(name, content, { mimeType: 'application/json', UTI: 'com.cachelog.file', dialogTitle: `Share ${block.name} v${latest.version}` });
+      });
     } catch (e) {
       showError('Could not share the plan', e);
     } finally {

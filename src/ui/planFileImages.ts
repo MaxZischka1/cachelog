@@ -8,11 +8,14 @@ import type { Block, MapLayer, PlanFile, RasterLayer } from '../core/types';
  * imageUri. Layers whose image is missing are dropped so the map never shows a broken overlay.
  */
 
-export async function attachImages(file: PlanFile): Promise<{ file: PlanFile; missing: string[] }> {
+export async function attachImages(file: PlanFile, onImage?: (n: number, of: number, name: string) => void): Promise<{ file: PlanFile; missing: string[] }> {
   const images: Record<string, string> = {};
   const missing: string[] = [];
+  const total = file.block.layers.filter((l) => l.kind === 'raster').length;
+  let n = 0;
   for (const layer of file.block.layers) {
     if (layer.kind !== 'raster') continue;
+    onImage?.(++n, total, layer.name);
     try {
       const f = new File(layer.imageUri);
       if (!f.exists) throw new Error('missing');
