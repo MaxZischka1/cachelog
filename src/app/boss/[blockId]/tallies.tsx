@@ -22,7 +22,7 @@ const STATUS_LABEL: Record<PieceStatus, string> = { 'not-started': 'Not started'
 export default function TalliesScreen() {
   const { blockId, day: dayParam } = useLocalSearchParams<{ blockId: string; day?: string }>();
   const [day, setDay] = useState(dayParam || today());
-  const { block, plan, summary, log, loading } = useDayData(blockId, day);
+  const { block, plan, planNote, summary, log, loading } = useDayData(blockId, day);
   const { add } = useLogWriter(blockId, day);
   const flow = useImportFlow();
 
@@ -71,6 +71,7 @@ export default function TalliesScreen() {
     <Screen>
       <Stack.Screen options={{ title: 'Tallies' }} />
       <DaySwitcher day={day} onChange={setDay} />
+      {planNote ? <Muted>{planNote}</Muted> : null}
 
       <Card tone={tallied ? 'ok' : 'normal'}>
         <InfoRow label="Trees tallied" value={tallied ? fmtInt(summary.total) : 'Not entered'} big />

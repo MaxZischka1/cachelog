@@ -12,14 +12,14 @@ import { fmtCountsInline, fmtDay, fmtInt, speciesFromBlock } from '../../../../u
 import { useDayData, useLogWriter } from '../../../../ui/hooks/useLogWriter';
 import { ChipPicker } from '../../../../ui/Pickers';
 import { Screen } from '../../../../ui/Screen';
-import { EmptyState, Flag, InfoRow, Section } from '../../../../ui/Section';
+import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../../ui/Section';
 import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../../ui/SpeciesCountsEditor';
 
 /** Tally entry for one planter: piece + trees by species. Corrections = void + new entry. */
 export default function PlanterTally() {
   const { blockId, planterId, day: dayParam } = useLocalSearchParams<{ blockId: string; planterId: string; day?: string }>();
   const day = dayParam || today();
-  const { block, plan, summary, log } = useDayData(blockId, day);
+  const { block, plan, planNote, summary, log } = useDayData(blockId, day);
   const { add, voidIt } = useLogWriter(blockId, day);
   const [pieceId, setPieceId] = useState<ID | undefined>();
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
@@ -66,6 +66,7 @@ export default function PlanterTally() {
   return (
     <Screen>
       <Stack.Screen options={{ title: `${planter.name} · ${fmtDay(day)}` }} />
+      {planNote ? <Muted>{planNote}</Muted> : null}
       {pd ? (
         <Card tone={!pd.tallied.length ? 'normal' : pd.flags.length ? 'warning' : 'ok'}>
           <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not entered'} big />

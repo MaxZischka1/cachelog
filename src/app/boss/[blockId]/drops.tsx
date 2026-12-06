@@ -17,7 +17,7 @@ import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../ui/Specie
 export default function DropsScreen() {
   const { blockId, day: dayParam } = useLocalSearchParams<{ blockId: string; day?: string }>();
   const day = dayParam || today();
-  const { block, plan, log } = useDayData(blockId, day);
+  const { block, plan, planNote, log } = useDayData(blockId, day);
   const { add, voidIt } = useLogWriter(blockId, day);
   const [cacheId, setCacheId] = useState<ID | undefined>();
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
@@ -54,6 +54,7 @@ export default function DropsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: `Cache drops · ${fmtDay(day)}` }} />
+      {planNote ? <Muted>{planNote}</Muted> : null}
       <Section title="Cache">
         <ChipPicker
           options={plan.caches.map((c) => ({ value: c.id, label: c.name }))}

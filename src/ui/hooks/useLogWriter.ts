@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from 'react';
+import { planForDay } from '../../core/plan/planForDay';
 import { daySummary, makeEntry, voidEntry } from '../../core/tally';
-import type { DayString, ID, LogEntry, PlanContent } from '../../core/types';
-import { useBlock, useBump, useLatestVersion, useLog, useSettings, useStore } from '../store';
+import type { DayString, ID, LogEntry } from '../../core/types';
+import { fmtDay } from '../format';
+import { useBlock, useBump, useLog, useSettings, useStore, useVersions } from '../store';
 
 type EntryOf<T extends LogEntry['type']> = Extract<LogEntry, { type: T }>;
 type Fields<T extends LogEntry['type']> = Omit<EntryOf<T>, 'id' | 'blockId' | 'day' | 'createdAt' | 'deviceId' | 'author' | 'type'>;
@@ -39,14 +41,17 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
   return { add, voidIt };
 }
 
-/** Block + latest plan + the day's log + summary. The plan is re-dated to `day` so summaries line up. */
+/** Block + the plan that applied on `day` + that day's log + summary. */
 export function useDayData(blockId: ID | undefined, day: DayString) {
   const { data: block } = useBlock(blockId);
-  const { data: latest } = useLatestVersion(blockId);
+  const { data: versions } = useVersions(blockId);
   const logQ = useLog(blockId, day);
   const log = logQ.data;
 
-  const plan: PlanContent | null = useMemo(() => (latest ? { ...latest.content, day } : null), [latest, day]);
+  const dayPlan = useMemo(() => (versions ? planForDay(versions, day) : null), [versions, day]);
+  const plan = dayPlan?.content ?? null;
   const summary = useMemo(() => (plan && block && log ? daySummary(plan, block, log) : null), [plan, block, log]);
-  return { block: block ?? null, latest: latest ?? null, plan, log: log ?? [], summary, loading: block === undefined || latest === undefined || log === undefined };
+  /** Said on screen when no plan was published for the day itself. */
+  const planNote = dayPlan && !dayPlan.exact ? `No plan for this day. Using v${dayPlan.source.version}, made for ${fmtDay(dayPlan.source.content.day)}.` : null;
+  return { block: block ?? null, plan, planNote, log: log ?? [], summary, loading: block === undefined || versions === undefined || log === undefined };
 }
