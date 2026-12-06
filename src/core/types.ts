@@ -65,6 +65,19 @@ export interface Block {
   emergency: EmergencyInfo;
   layers: MapLayer[];
   createdAt: Timestamp;
+  /**
+   * The crew boss's radio, so planters can pair by tapping their own radio instead of typing IDs.
+   * Optional and additive: older plan files omit it and older apps ignore it. Never trusted
+   * beyond what the plan file itself is trusted for.
+   */
+  bossRadio?: BossRadioIdentity;
+}
+
+export interface BossRadioIdentity {
+  /** Meshtastic node number as lowercase hex, no prefix. */
+  node: string;
+  /** 32-byte X25519 public key, lowercase hex. */
+  publicKey: string;
 }
 
 // ---------- Plan content ----------
@@ -329,6 +342,8 @@ export interface PlanterRadioPair {
   peerPublicKey: string;
   radioId?: string;
   radioName?: string;
+  /** Set while a join request is out and the crew boss has not allowed this radio yet. */
+  awaitingBoss?: boolean;
 }
 
 export interface BossRadioPair {
@@ -359,6 +374,16 @@ export interface RadioAssignmentReceipt {
   publishedAt: Timestamp;
 }
 
+/** What a planter's phone reported holding, over an authenticated radio message. Not a person confirming. */
+export interface RadioPlanReport {
+  blockId: ID;
+  planterId: ID;
+  version: number;
+  publishedAt: Timestamp;
+  /** When the boss phone heard the report. */
+  heardAt: Timestamp;
+}
+
 export type RadioDeliveryStatus = 'pending' | 'delivered' | 'confirmed';
 
 export interface RadioDispatch extends RadioAssignmentReceipt {
@@ -381,6 +406,7 @@ export interface DeviceSettings {
   bossRadioPair?: BossRadioPair;
   crewRadioPeers?: CrewRadioPeer[];
   radioAssignmentReceipts?: RadioAssignmentReceipt[];
+  radioPlanReports?: RadioPlanReport[];
   /** Day or night colours on this phone; unset follows the phone. */
   appearance?: 'day' | 'night' | 'system';
 }
