@@ -1,7 +1,7 @@
 import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { today } from '../../core/plan';
-import { activeEntries, formatCents, seasonTotal } from '../../core/tally';
+import { activeEntries, formatCents, seasonTotal, tallyPricesCents } from '../../core/tally';
 import { Button } from '../../ui/Button';
 import { useSendUpdates } from '../../ui/hooks/useSendUpdates';
 import type { Block, ID, LogEntry, SpeciesCount } from '../../core/types';
@@ -23,7 +23,7 @@ function totalsFor(entries: LogEntry[], planterId: ID, type: 'bagup' | 'tally', 
   let cents = 0;
   for (const e of mine) {
     const b = blocks.get(e.blockId);
-    if (b) cents += earningsFor(e.trees, b);
+    if (b) cents += earningsFor(e.trees, e.type === 'tally' ? { ...b, pricesCents: tallyPricesCents(e, b) } : b);
   }
   const trees = sumCounts(mine.map((e) => e.trees));
   return { trees, count: trees.reduce((s, t) => s + t.count, 0), cents };

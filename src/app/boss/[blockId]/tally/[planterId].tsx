@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { assignmentFor, today } from '../../../../core/plan';
-import { formatCents } from '../../../../core/tally';
+import { formatCents, pricesToSave } from '../../../../core/tally';
 import type { ID, LogEntry, SpeciesCount } from '../../../../core/types';
 import { showError } from '../../../../ui/alerts';
 import { Button } from '../../../../ui/Button';
@@ -47,7 +47,7 @@ export default function PlanterTally() {
     if (clean.length === 0) return showError('No trees entered', 'Enter a count for at least one species.');
     setBusy(true);
     try {
-      await add('tally', { planterId, pieceId, trees: clean });
+      await add('tally', { planterId, pieceId, trees: clean, pricesCents: pricesToSave(block) });
       setTrees(clean.map((t) => ({ species: t.species, count: 0 })));
       Alert.alert('Tally saved', `${planter.name}: ${fmtCountsInline(clean)}`);
     } catch (e) {

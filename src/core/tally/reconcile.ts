@@ -11,6 +11,7 @@ import type {
   TallyEntry,
 } from '../types';
 import { formatCount } from './format';
+import { tallyPricesCents } from './pricing';
 import { activeEntries, compareFieldEntries, entriesForDay } from './log';
 import { addCounts, CountMap, polygonAreaHa, sumCounts, toCounts } from './util';
 
@@ -146,6 +147,27 @@ export function earningsFor(trees: SpeciesCount[], pricesCents: Block['pricesCen
 }
 
 /**
+ * Earnings in cents for tally entries, each valued at its own saved prices (block prices for older
+ * entries). Rounds once at the end, so entries without saved prices give the same cents as before.
+ */
+export function tallyEarnings(tallies: TallyEntry[], block: Block): { cents: number; unpriced: string[] } {
+  let cents = 0;
+  const unpriced: string[] = [];
+  for (const t of tallies) {
+    const prices = tallyPricesCents(t, block);
+    for (const c of t.trees) {
+      const p = prices[c.species];
+      if (typeof p !== 'number' || !Number.isFinite(p)) {
+        if (c.count !== 0 && !unpriced.includes(c.species)) unpriced.push(c.species);
+        continue;
+      }
+      cents += p * c.count;
+    }
+  }
+  return { cents: Math.round(cents), unpriced };
+}
+
+/**
  * One row per planter in the plan (plan order), plus any planter id that appears in the day's
  * log but not in the plan ("Unknown planter"). Only plan.day entries count.
  *
@@ -212,7 +234,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
     if (assigned.size > 0 && tallies.length === 0) flags.push('No tally yet');
 
     // pay
-    const { cents, unpriced } = earningsFor(tallied, block.pricesCents);
+    const { cents, unpriced } = tallyEarnings(tallies, block);
     for (const sp of unpriced) flags.push(`No price for ${sp}`);
 
     return {

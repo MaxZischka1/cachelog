@@ -249,6 +249,12 @@ export interface TallyEntry extends LogBase {
   planterId: ID;
   pieceId: ID;
   trees: SpeciesCount[];
+  /**
+   * Tree prices (cents, by species) in effect when this tally was saved, so a later change to the
+   * block's prices does not change pay already tallied. Absent on older entries: those use the
+   * block's prices (see tallyPricesCents).
+   */
+  pricesCents?: Record<Species, number>;
 }
 
 export type PieceStatus = 'not-started' | 'in-progress' | 'complete';
