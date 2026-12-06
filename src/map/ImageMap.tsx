@@ -11,7 +11,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValu
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { bearingDeg, compass, distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
-import { colors, font, radii, spacing } from '../ui/theme';
+import { font, palettes, radii, spacing } from '../ui/theme';
+
+/** The map is dark in both appearances, so everything drawn over it keeps the night colours. */
+const colors = palettes.night;
 import type { BlockMapProps } from './BlockMap';
 import { buildGhostFeatures, buildPinFeatures, buildPlanFeatures, type FC } from './features';
 import { projectionAround, projectionFromCorners, type ImageProjection, type Norm } from './imageProjection';

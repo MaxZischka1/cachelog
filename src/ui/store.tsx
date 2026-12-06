@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import type { Store } from '../core/store';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
 import { openSqliteStore } from '../db';
-import { colors, font, spacing } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { font, spacing } from './theme';
 
 interface StoreContextValue {
   store: Store;
@@ -15,6 +16,8 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [store, setStore] = useState<Store | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -47,7 +50,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   if (!value) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primaryInk} />
         <Text style={styles.body}>Loading Cachelog…</Text>
       </View>
     );
@@ -176,8 +179,8 @@ export function errorMessage(e: unknown): string {
   return 'Something went wrong.';
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.bg, gap: spacing.lg },
   title: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   body: { fontSize: font.body, color: colors.text, textAlign: 'center' },
-});
+}));

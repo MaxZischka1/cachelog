@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, font, radii, spacing, touch } from './theme';
+import { Pressable, Text, View } from 'react-native';
+import { makeStyles, useColors } from './appearance';
+import { font, radii, spacing, touch } from './theme';
 
 const UNDO_MS = 12000;
 
@@ -14,6 +15,8 @@ export interface Undoable {
 
 /** "Done, undo?" at the bottom of a screen. Mistakes are undone, never confirmed up front. */
 export function UndoToast({ item, onDone }: { item: Undoable | null; onDone: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const done = useRef(onDone);
   useEffect(() => {
     done.current = onDone;
@@ -47,7 +50,7 @@ export function UndoToast({ item, onDone }: { item: Undoable | null; onDone: () 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   toast: {
     position: 'absolute',
     left: spacing.lg,
@@ -67,5 +70,5 @@ const styles = StyleSheet.create({
   },
   text: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text },
   btn: { height: touch.min, paddingHorizontal: spacing.lg, justifyContent: 'center' },
-  undo: { fontSize: font.body, fontWeight: '800', color: colors.primary },
-});
+  undo: { fontSize: font.body, fontWeight: '800', color: colors.primaryInk },
+}));

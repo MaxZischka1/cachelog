@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { diffPlans, quickPublish } from '../../../core/plan';
 import type { PlanContent } from '../../../core/types';
 import { showError } from '../../../ui/alerts';
@@ -12,7 +12,8 @@ import { PlanMapEditor } from '../../../ui/plan/PlanMapEditor';
 import { Screen } from '../../../ui/Screen';
 import { Sheet } from '../../../ui/Sheet';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../../../ui/store';
-import { colors, font, spacing } from '../../../ui/theme';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { font, spacing } from '../../../ui/theme';
 
 type Tab = 'map' | 'crew';
 
@@ -21,6 +22,8 @@ type Tab = 'map' | 'crew';
  * The working copy lives only in this screen until published.
  */
 export default function QuickChange() {
+  const colors = useColors();
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
   const bump = useBump();
@@ -64,7 +67,7 @@ export default function QuickChange() {
   };
 
   if (!block || !latest || !working) {
-    return <ActivityIndicator style={styles.flex} size="large" color={colors.primary} />;
+    return <ActivityIndicator style={styles.flex} size="large" color={colors.primaryInk} />;
   }
 
   const footer = (
@@ -113,8 +116,8 @@ export default function QuickChange() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

@@ -1,9 +1,8 @@
 /**
- * Cachelog theme: dark, clean tracker look (iOS first).
- * One warm accent for the main action, near-black grounds, high-contrast text for glare and gloves.
- * Keys are shared by every screen, so names stay stable while values carry the look.
+ * Cachelog theme: clean tracker look (iOS first), in a night and a day palette with the same keys.
+ * One warm accent for the main action, solid edges and high-contrast text for glare and gloves.
  */
-export const colors = {
+const night = {
   bg: '#0B0B0D',
   surface: '#17171A',
   surfaceRaised: '#222226',
@@ -13,10 +12,12 @@ export const colors = {
   /** Edges of keys and cards: at least 3:1 against every ground, so shapes survive glare. */
   border: '#707078',
   borderLight: '#2A2A2F',
-  /** The accent: main actions, selected tab, today's numbers. Dark text sits on it (6.6:1). */
+  /** The accent as a fill: main actions, selected chips. Dark text sits on it (6.9:1). */
   primary: '#FF6A2B',
   primaryText: '#120A06',
   primaryMuted: '#3A1D10',
+  /** The accent as text, icons and edges on the grounds above. */
+  primaryInk: '#FF6A2B',
   secondary: '#222226',
   secondaryText: '#F5F5F4',
   danger: '#FF453A',
@@ -28,8 +29,36 @@ export const colors = {
   warningBg: '#2E2310',
   ok: '#32D74B',
   okBg: '#10291A',
-  highlight: '#FFD60A',
-} as const;
+};
+
+export type Colors = typeof night;
+
+const day: Colors = {
+  bg: '#FFFFFF',
+  surface: '#F2F2EF',
+  surfaceRaised: '#E8E8E4',
+  text: '#111113',
+  textMuted: '#3F3F45',
+  textFaint: '#55555C',
+  border: '#6E6E75',
+  borderLight: '#CFCFCA',
+  primary: '#FF6A2B',
+  primaryText: '#120A06',
+  primaryMuted: '#FFE4D6',
+  primaryInk: '#983400',
+  secondary: '#E8E8E4',
+  secondaryText: '#111113',
+  danger: '#A80010',
+  dangerFill: '#D70015',
+  dangerText: '#FFFFFF',
+  dangerBg: '#FFE3E1',
+  warning: '#6F4400',
+  warningBg: '#FFEFCF',
+  ok: '#0A5F1F',
+  okBg: '#DDF3E1',
+};
+
+export const palettes = { night, day } as const;
 
 export const spacing = {
   xs: 4,

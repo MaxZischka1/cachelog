@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bearingDeg, centroid, compass, distanceM, pointInPolygon } from '../../../core/plan';
 import type { ID } from '../../../core/types';
@@ -10,10 +10,12 @@ import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { usePins } from '../../../ui/pins';
 import { EmptyState } from '../../../ui/Section';
 import { TopBar } from '../../../ui/planter/TopBar';
-import { colors, font, radii, spacing } from '../../../ui/theme';
+import { makeStyles } from '../../../ui/appearance';
+import { font, radii, spacing } from '../../../ui/theme';
 
 /** Offline map with my piece and cache highlighted, caches labelled with counts, and where I am. */
 export default function PlanterMap() {
+  const styles = useStyles();
   const d = usePlanterData();
   const { showCache } = useLocalSearchParams<{ showCache?: string }>();
   // The distance card and map use the same foreground location fix.
@@ -79,7 +81,7 @@ function dir(from: [number, number], to: [number, number]): string {
   return `${fmtDistance(distanceM(from, to))} ${compass(bearingDeg(from, to))}`;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   card: {
     position: 'absolute',
@@ -98,4 +100,4 @@ const styles = StyleSheet.create({
   bg: { backgroundColor: colors.bg },
   cardTitle: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
   line: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

@@ -1,15 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, font, radii, spacing } from '../theme';
+import { makeStyles, useColors } from '../appearance';
+import { font, radii, spacing } from '../theme';
 
 /**
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
  * always be one tap away: Emergency and Settings.
  */
 export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?: string; blockId?: string }) {
+  const colors = useColors();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.wrap, { paddingTop: insets.top + spacing.sm }]}>
@@ -47,7 +50,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   title: { fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: -0.5, flexShrink: 1 },
@@ -65,4 +68,4 @@ const styles = StyleSheet.create({
   sosText: { color: colors.dangerText, fontWeight: '800', fontSize: font.small },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   pressed: { opacity: 0.7 },
-});
+}));

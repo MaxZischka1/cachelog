@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { bearingDeg, compass, distanceM, newId, today } from '../core/plan';
 import { pinToHazard, type PinState } from '../core/tally';
 import type { ID, LngLat, PinKind } from '../core/types';
@@ -18,7 +18,8 @@ import { PinSheet, pinText, toMapPins, usePins } from '../ui/pins';
 import { Screen } from '../ui/Screen';
 import { EmptyState, Muted } from '../ui/Section';
 import { useSettings } from '../ui/store';
-import { colors, font, radius, spacing } from '../ui/theme';
+import { makeStyles } from '../ui/appearance';
+import { font, radius, spacing } from '../ui/theme';
 
 type Tab = 'map' | 'list';
 
@@ -28,6 +29,7 @@ type Tab = 'map' | 'list';
  * and can turn a pin into a hazard in the plan.
  */
 export default function PinsScreen() {
+  const styles = useStyles();
   const { blockId, place } = useLocalSearchParams<{ blockId: string; place?: PinKind }>();
   const { settings } = useSettings();
   const plan = usePlanDraft(blockId);
@@ -217,7 +219,7 @@ export default function PinsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   tabs: { padding: spacing.sm, backgroundColor: colors.bg },
   panel: {
@@ -236,4 +238,4 @@ const styles = StyleSheet.create({
   actions: { gap: spacing.sm, marginTop: spacing.sm },
   pinTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   hint: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

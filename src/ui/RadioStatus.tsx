@@ -1,12 +1,14 @@
 import { router, usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBossRadio, usePlanterRadio } from './crewRadio';
 import { radioStatusText } from './radioStatusText';
-import { colors, font, spacing } from './theme';
+import { makeStyles } from './appearance';
+import { font, spacing } from './theme';
 
 /** Local link state and application-level upload receipts have different meanings. */
 export function RadioStatus() {
+  const styles = useStyles();
   const planter = usePlanterRadio();
   const boss = useBossRadio();
   const radio = planter ?? boss;
@@ -31,8 +33,8 @@ export function RadioStatus() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   bar: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xs,
     borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   caption: { color: colors.text, fontSize: font.small, fontWeight: '600' },
-});
+}));

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import type { SpeciesCount } from '../core/types';
 import { Button } from './Button';
 import { NumberField } from './NumberField';
-import { colors, font, radius, spacing, touch } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { font, radius, spacing, touch } from './theme';
 
 export interface SpeciesCountsEditorProps {
   value: SpeciesCount[];
@@ -31,6 +32,8 @@ export function cleanCounts(v: SpeciesCount[]): SpeciesCount[] {
 }
 
 export function SpeciesCountsEditor({ value, onChange, speciesOptions = [], quickAdds, showTotal = true }: SpeciesCountsEditorProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const used = new Set(value.map((s) => s.species.trim()));
   const unusedOptions = speciesOptions.filter((o) => !used.has(o));
 
@@ -97,7 +100,7 @@ export function SpeciesCountsEditor({ value, onChange, speciesOptions = [], quic
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { gap: spacing.md },
   rowBlock: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -128,8 +131,8 @@ const styles = StyleSheet.create({
   },
   quickText: { color: colors.primaryText, fontSize: font.large, fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { minHeight: 48, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: 24, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  chipText: { fontSize: font.body, fontWeight: '700', color: colors.primary },
+  chip: { minHeight: 48, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: 24, borderWidth: 1, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center' },
+  chipText: { fontSize: font.body, fontWeight: '700', color: colors.primaryInk },
   total: { fontSize: font.large, fontWeight: '800', color: colors.text, textAlign: 'right' },
   pressed: { opacity: 0.6 },
-});
+}));

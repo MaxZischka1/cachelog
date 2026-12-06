@@ -26,7 +26,8 @@ import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import { UndoToast, type Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
-import { colors, font, radii, spacing, tabular, touch } from '../../../ui/theme';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { font, radii, spacing, tabular, touch } from '../../../ui/theme';
 
 /** Bundle-of-trees amounts offered as one-tap buttons. */
 const AMOUNTS = [100, 200, 300, 400];
@@ -38,6 +39,8 @@ const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
  * amount logs straight away; "same as last" is one tap. Mistakes are undone, never confirmed.
  */
 export default function Today() {
+  const colors = useColors();
+  const styles = useStyles();
   const d = usePlanterData();
   const radio = usePlanterRadio();
   const day = today();
@@ -237,7 +240,7 @@ export default function Today() {
               ) : null}
               {!compact && unread && !d.radioAssignment && d.latest?.message ? <Text style={styles.assignmentMeta} numberOfLines={2}>“{d.latest.message}”</Text> : null}
             </View>
-            <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primary} />
+            <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primaryInk} />
           </Pressable>
           {unread && !cardConfirms ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={() => router.navigate('/planter/plan')} /> : null}
 
@@ -245,7 +248,7 @@ export default function Today() {
             <Text style={styles.sectionTitle}>Bag-ups</Text>
             <Pressable accessibilityRole="button" onPress={() => router.push('/planter/totals')} style={styles.season}>
               <Text style={styles.link}>Season</Text>
-              <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+              <Ionicons name="chevron-forward" size={16} color={colors.primaryInk} />
             </Pressable>
           </View>
           <View style={styles.log}>
@@ -376,7 +379,7 @@ export default function Today() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: 72, gap: spacing.md },
   contentCompact: { gap: spacing.sm },
@@ -403,7 +406,7 @@ const styles = StyleSheet.create({
 
   pad: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
   secondRow: { flexDirection: 'row', gap: spacing.sm },
-  repeat: { borderRadius: radii.control, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  repeat: { borderRadius: radii.control, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   repeatEmpty: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
   repeatValue: { fontSize: font.large + 2, fontWeight: '800', color: colors.primaryText, ...tabular },
   repeatValueEmpty: { color: colors.textMuted, fontWeight: '600' },
@@ -426,7 +429,7 @@ const styles = StyleSheet.create({
 
   logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm },
   sectionTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
-  link: { fontSize: font.body, fontWeight: '600', color: colors.primary },
+  link: { fontSize: font.body, fontWeight: '600', color: colors.primaryInk },
   season: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch.min, paddingLeft: spacing.lg },
   log: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, marginTop: -spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
@@ -436,4 +439,4 @@ const styles = StyleSheet.create({
   rowCache: { fontSize: font.small, color: colors.textMuted },
   voidTag: { fontSize: 12, fontWeight: '800', color: colors.danger, letterSpacing: 1 },
   muted: { fontSize: font.small, color: colors.textMuted, paddingVertical: spacing.md },
-});
+}));

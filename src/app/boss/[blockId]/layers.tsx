@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { polygonAreaHa } from '../../../core/plan';
 import type { Block } from '../../../core/types';
 import { type ImportResult } from '../../../import';
@@ -14,10 +14,12 @@ import { fmtHa } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, Flag, Muted, Section } from '../../../ui/Section';
 import { useBlock, useBump, useLatestVersion, useStore } from '../../../ui/store';
-import { colors, font } from '../../../ui/theme';
+import { makeStyles } from '../../../ui/appearance';
+import { font } from '../../../ui/theme';
 
 /** Import GeoTIFF / GeoPDF / KML / GeoJSON into the block, optionally pieces into the draft; offline basemap. */
 export default function LayersScreen() {
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
   const bump = useBump();
@@ -139,6 +141,6 @@ export default function LayersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   hint: { fontSize: font.small, color: colors.textMuted },
-});
+}));

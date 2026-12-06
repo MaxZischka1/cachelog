@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { blockHomeAction, canPlanTomorrow } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
@@ -12,10 +12,12 @@ import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
 import { pinText, usePins } from '../../../ui/pins';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState } from '../../../ui/Section';
-import { colors, font, radii, spacing, touch } from '../../../ui/theme';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { font, radii, spacing, touch } from '../../../ui/theme';
 
 /** Crew boss block home: where the plan stands and places to go. A big button only while editing. */
 export default function BlockHome() {
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const { block, latest, draft, changes, dirty, loading } = usePlanDraft(blockId);
   const confirmations = useConfirmations(blockId, latest);
@@ -90,6 +92,8 @@ export default function BlockHome() {
 }
 
 function Tile({ icon, title, detail, alert, disabled, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; detail?: string; alert?: boolean; disabled?: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -98,14 +102,14 @@ function Tile({ icon, title, detail, alert, disabled, onPress }: { icon: React.C
       onPress={onPress}
       style={({ pressed }) => [styles.tile, disabled && styles.off, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={26} color={alert ? colors.warning : colors.primary} />
+      <Ionicons name={icon} size={26} color={alert ? colors.warning : colors.primaryInk} />
       <Text style={styles.tileTitle}>{title}</Text>
       {detail ? <Text style={[styles.tileDetail, alert && styles.stale]} numberOfLines={2}>{detail}</Text> : null}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   big: { fontSize: font.title, fontWeight: '800', color: colors.text },
   meta: { fontSize: font.body, color: colors.textMuted, marginTop: spacing.xs },
@@ -117,4 +121,4 @@ const styles = StyleSheet.create({
   off: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
   setup: { flexDirection: 'row' },
-});
+}));

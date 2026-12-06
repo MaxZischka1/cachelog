@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { newId } from '../core/plan';
 import type { DeviceSettings, Role } from '../core/types';
 import { attempt } from './alerts';
@@ -7,7 +7,8 @@ import { Button } from './Button';
 import { TextField } from './NumberField';
 import { ChipPicker } from './Pickers';
 import { Section } from './Section';
-import { colors, font } from './theme';
+import { makeStyles } from './appearance';
+import { font } from './theme';
 
 const ROLES: { value: Role; label: string; sublabel: string }[] = [
   { value: 'crew-boss', label: 'Crew boss', sublabel: 'Plan, publish, tallies' },
@@ -16,6 +17,7 @@ const ROLES: { value: Role; label: string; sublabel: string }[] = [
 
 /** Name + role. Keeps the existing deviceId when editing. */
 export function SetupForm({ current, onSaved, save }: { current: DeviceSettings | null; onSaved: (s: DeviceSettings) => void; save: (s: DeviceSettings) => Promise<void> }) {
+  const styles = useStyles();
   const [name, setName] = useState(current?.userName ?? '');
   const [role, setRole] = useState<Role | undefined>(current?.role);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,6 @@ export function SetupForm({ current, onSaved, save }: { current: DeviceSettings 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   help: { fontSize: font.small, color: colors.textMuted },
-});
+}));

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
-import { colors, font, radius, spacing, touch } from './theme';
+import { Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { makeStyles, useColors } from './appearance';
+import { font, radius, spacing, touch } from './theme';
 
 export interface NumberFieldProps {
   label?: string;
@@ -24,6 +25,8 @@ function parse(text: string, decimal: boolean): number | undefined {
 
 /** Large numeric field with the numeric keypad. Keeps its own text so "0." or "" can be typed. */
 export function NumberField({ label, value, onChange, decimal = false, placeholder, suffix, style, big, autoFocus }: NumberFieldProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const [text, setText] = useState(value === undefined ? '' : String(value));
 
   // Follow external changes (e.g. a +20 button) without fighting the user's typing.
@@ -64,6 +67,8 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
 }
 
 export function TextField({ label, style, multiline, ...rest }: TextFieldProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={[styles.wrap, style]}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
@@ -78,7 +83,7 @@ export function TextField({ label, style, multiline, ...rest }: TextFieldProps) 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { gap: spacing.xs },
   label: { fontSize: font.body, fontWeight: '600', color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -99,4 +104,4 @@ const styles = StyleSheet.create({
   text: { fontWeight: '400', fontSize: font.body },
   multiline: { minHeight: 96, paddingTop: spacing.md, textAlignVertical: 'top' },
   suffix: { fontSize: font.body, color: colors.textMuted },
-});
+}));

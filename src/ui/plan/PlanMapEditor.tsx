@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { centroid, newId, polygonAreaHa } from '../../core/plan';
 import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
@@ -8,7 +8,8 @@ import { Button } from '../Button';
 import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
 import { Sheet, TextPromptSheet } from '../Sheet';
 import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
-import { colors, font, radius, spacing } from '../theme';
+import { makeStyles } from '../appearance';
+import { font, radius, spacing } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, PieceSheet } from './FeatureSheets';
@@ -56,6 +57,7 @@ export interface PlanMapEditorProps {
 
 /** Full-screen map with a toolbar for adding/moving/deleting caches, pieces and hazards. */
 export function PlanMapEditor({ block, content, onEdit, footer, banner, highlightIds, pins }: PlanMapEditorProps) {
+  const styles = useStyles();
   const [tool, setTool] = useState<Tool>({ kind: 'view' });
   const [selection, setSelection] = useState<Selection>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -407,7 +409,7 @@ function describe(sel: Selection, c: PlanContent): { title: string; detail?: str
   return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? 'Area' : undefined, movable: x.kind === 'point' } : null;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   topBar: { position: 'absolute', top: spacing.sm, left: spacing.sm, right: spacing.sm, gap: spacing.sm },
   banner: {
@@ -440,4 +442,4 @@ const styles = StyleSheet.create({
   selTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
   selButtons: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

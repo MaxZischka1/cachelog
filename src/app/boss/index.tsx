@@ -1,16 +1,18 @@
 import { router, Stack } from 'expo-router';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Button } from '../../ui/Button';
 import { useImportFlow } from '../../ui/hooks/useImportFlow';
 import { Card } from '../../ui/Card';
 import { Screen } from '../../ui/Screen';
 import { EmptyState, Muted, Section } from '../../ui/Section';
 import { useBlocks, useSettings } from '../../ui/store';
-import { colors, font, spacing } from '../../ui/theme';
+import { makeStyles } from '../../ui/appearance';
+import { font, spacing } from '../../ui/theme';
 
 /** Crew boss home: blocks list. */
 export default function BossHome() {
+  const styles = useStyles();
   const { data: blocks, loading } = useBlocks();
   const { settings, update } = useSettings();
   const flow = useImportFlow();
@@ -60,7 +62,7 @@ export default function BossHome() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   meta: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
   prices: { fontSize: font.body, color: colors.text },
-});
+}));

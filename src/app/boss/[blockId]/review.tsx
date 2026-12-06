@@ -3,7 +3,7 @@ import { assignmentFor, serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '.
 import { shareTextFile } from '../../../ui/files';
 import { fmtDay, safeFileName } from '../../../ui/format';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BlockMap } from '../../../map';
 import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
@@ -14,10 +14,12 @@ import { TextField } from '../../../ui/NumberField';
 import { setPlanNotes } from '../../../ui/planEdits';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, Flag, Muted, Section } from '../../../ui/Section';
-import { colors, font, radius, spacing } from '../../../ui/theme';
+import { makeStyles } from '../../../ui/appearance';
+import { font, radius, spacing } from '../../../ui/theme';
 
 /** Review the draft as a plain-language diff + ghosted map, then publish a numbered version. */
 export default function ReviewScreen() {
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const plan = usePlanDraft(blockId);
   const [message, setMessage] = useState('');
@@ -158,10 +160,10 @@ export default function ReviewScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   mapWrap: { height: 240, borderRadius: radius, overflow: 'hidden', borderWidth: 2, borderColor: colors.border },
   map: { flex: 1 },
   flex: { flex: 1 },
   minor: { flexDirection: 'row', gap: spacing.sm },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

@@ -21,7 +21,8 @@ import { usePins } from '../../../ui/pins';
 import { hazardLines } from '../../../ui/safety';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
-import { colors, font, radii, spacing, tabular } from '../../../ui/theme';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { font, radii, spacing, tabular } from '../../../ui/theme';
 
 const STATUS: { label: string; value: PieceStatus }[] = [
   { label: 'Not started', value: 'not-started' },
@@ -31,6 +32,8 @@ const STATUS: { label: string; value: PieceStatus }[] = [
 
 /** The crew boss's plan for today: my piece and its spec, the boss's notes, my cache, hazards. */
 export default function Plan() {
+  const colors = useColors();
+  const styles = useStyles();
   const d = usePlanterData();
   const pins = usePins(d.blockId);
   const flow = useImportFlow();
@@ -153,7 +156,7 @@ export default function Plan() {
 
         <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/map')} style={({ pressed }) => [styles.card, styles.cacheRow, pressed && styles.pressed]}>
           <View style={styles.cacheIcon}>
-            <Ionicons name="cube" size={22} color={colors.primary} />
+            <Ionicons name="cube" size={22} color={colors.primaryInk} />
           </View>
           <View style={styles.flex}>
             <Text style={styles.cardTitle}>
@@ -215,6 +218,7 @@ export default function Plan() {
 }
 
 function Spec({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.specItem}>
       <Text style={styles.specLabel}>{label}</Text>
@@ -226,7 +230,7 @@ function Spec({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: 80, gap: spacing.lg },
   flex: { flex: 1 },
@@ -264,4 +268,4 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
   footer: { gap: spacing.sm, marginTop: spacing.md },
   meta: { fontSize: font.small - 1, color: colors.textFaint, textAlign: 'center' },
-});
+}));

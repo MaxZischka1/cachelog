@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Block, LngLat, VectorLayer } from '../core/types';
 import { mapBoundsCorners, parseMapBounds } from '../import/mapBounds';
@@ -7,7 +7,8 @@ import type { MapBounds } from '../import/types';
 import type { MapPin } from '../map';
 import { Button } from './Button';
 import { registerMapPlacement, type MapPlacementSource } from './mapPlacementController';
-import { colors, font, radii, spacing } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { font, radii, spacing } from './theme';
 
 type PlacementRequest = MapPlacementSource & { finish: (bounds?: MapBounds) => void };
 
@@ -53,6 +54,8 @@ export function MapPlacementHost() {
 }
 
 function PlacementDialog({ request }: { request: PlacementRequest }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [entry, setEntry] = useState(!mapAvailable);
   const [value, setValue] = useState('');
   const [northwest, setNorthwest] = useState<LngLat>();
@@ -184,7 +187,7 @@ function PlacementDialog({ request }: { request: PlacementRequest }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg },
@@ -198,4 +201,4 @@ const styles = StyleSheet.create({
   footer: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   actions: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap' },
   error: { fontSize: font.small, color: colors.warning },
-});
+}));

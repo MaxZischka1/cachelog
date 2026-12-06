@@ -9,7 +9,8 @@ import { Card } from '../Card';
 import { fmtCountsInline, fmtInt } from '../format';
 import { useOtherCrew } from '../hooks/useOtherCrew';
 import { EmptyState, Section } from '../Section';
-import { colors, font, radii, spacing, touch } from '../theme';
+import { makeStyles, useColors } from '../appearance';
+import { font, radii, spacing, touch } from '../theme';
 import { copyCrew } from './crewEdits';
 import { AddPlanters, PlanterSheet } from './CrewSheets';
 
@@ -17,6 +18,8 @@ type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
 
 /** The crew at a glance, one row each. Tap a row to change that planter. */
 export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; content: PlanContent; onEdit: Edit }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [open, setOpen] = useState<ID | null>(null);
   const other = useOtherCrew(blockId);
   const run = (fn: (c: PlanContent) => PlanContent) => onEdit(fn).catch((e) => showError('Could not save the change', e));
@@ -60,6 +63,7 @@ export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; conte
 
 /** Truck / heli manifest: totals by species across all caches, plus per-cache breakdown. */
 export function LoadListPanel({ content }: { content: PlanContent }) {
+  const styles = useStyles();
   const totals = loadList(content);
   const grand = totals.reduce((s, t) => s + t.count, 0);
   return (
@@ -90,7 +94,7 @@ export function LoadListPanel({ content }: { content: PlanContent }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { gap: spacing.lg },
   flex: { flex: 1 },
   roster: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg },
@@ -104,4 +108,4 @@ const styles = StyleSheet.create({
   loadTotal: { borderBottomWidth: 0, borderTopWidth: 2, borderTopColor: colors.border },
   loadSpecies: { fontSize: font.large, fontWeight: '700', color: colors.text },
   loadCount: { fontSize: font.title, fontWeight: '800', color: colors.text },
-});
+}));

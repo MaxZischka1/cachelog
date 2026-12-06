@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { formatCents, payrollCsv, piecesCsv, talliesCsv } from '../../../core/tally';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
@@ -14,12 +14,14 @@ import { fmtCountsInline, fmtHa, fmtInt, safeFileName } from '../../../ui/format
 import { useDayData, useLogWriter } from '../../../ui/hooks/useLogWriter';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../ui/Section';
-import { colors, font, spacing } from '../../../ui/theme';
+import { makeStyles } from '../../../ui/appearance';
+import { font, spacing } from '../../../ui/theme';
 
 const STATUS_LABEL: Record<PieceStatus, string> = { 'not-started': 'Not started', 'in-progress': 'In progress', complete: 'Complete' };
 
 /** End of day: per-planter tallies, cache reconciliation, piece status, earnings, CSV export. */
 export default function TalliesScreen() {
+  const styles = useStyles();
   const { blockId, day: dayParam } = useLocalSearchParams<{ blockId: string; day?: string }>();
   const [day, setDay] = useState(dayParam || today());
   const { block, plan, planNote, summary, log, loading } = useDayData(blockId, day);
@@ -129,9 +131,9 @@ export default function TalliesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
   name: { fontSize: font.large, fontWeight: '800', color: colors.text, flexShrink: 1 },
   big: { fontSize: font.title, fontWeight: '800', color: colors.text },
   money: { fontSize: font.body, fontWeight: '700', color: colors.text },
-});
+}));

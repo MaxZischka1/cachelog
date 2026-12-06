@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { newId, nowIso } from '../core/plan';
 import type { Block, EmergencyInfo, LngLat } from '../core/types';
 import { useUserLocation } from '../map';
@@ -8,7 +8,8 @@ import { Button } from './Button';
 import { fmtLngLat, fmtPrice, parsePriceToCents } from './format';
 import { TextField } from './NumberField';
 import { Muted, Section } from './Section';
-import { colors, font, radius, spacing, touch } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { font, radius, spacing, touch } from './theme';
 
 interface PriceRow {
   species: string;
@@ -22,6 +23,8 @@ const DEFAULT_PRICES: PriceRow[] = [
 
 /** Create or edit a block: name, contract, licensee, prices ($/tree), emergency info. */
 export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block | null; onSubmit: (b: Block) => Promise<void>; submitLabel: string }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [name, setName] = useState('');
   const [contract, setContract] = useState('');
   const [licensee, setLicensee] = useState('');
@@ -161,7 +164,7 @@ export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block |
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   input: {
@@ -182,4 +185,4 @@ const styles = StyleSheet.create({
   removeText: { fontSize: font.large, color: colors.danger, fontWeight: '800' },
   pointRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   label: { fontSize: font.body, fontWeight: '700', color: colors.text },
-});
+}));

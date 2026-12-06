@@ -4,7 +4,7 @@ import React from 'react';
 import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBossRadio, usePlanterRadio } from '../../../ui/crewRadio';
-import { colors } from '../../../ui/theme';
+import { useColors } from '../../../ui/appearance';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -15,6 +15,7 @@ const icon = (on: IconName, off: IconName) =>
 
 /** The planter's three places: log trees, see the block, read the boss's plan. */
 export default function PlanterTabs() {
+  const colors = useColors();
   const radio = usePlanterRadio();
   const boss = useBossRadio();
   const insets = useSafeAreaInsets();
@@ -25,7 +26,7 @@ export default function PlanterTabs() {
       safeAreaInsets={barBelow ? { bottom: 0 } : undefined}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.primary,
+        tabBarActiveTintColor: colors.primaryInk,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.borderLight, height: 62 + (barBelow ? 0 : insets.bottom), paddingTop: 6 },
         tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },

@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { Share, Text, View } from 'react-native';
 import { bearingDeg, compass, distanceM } from '../core/plan';
 import type { LngLat } from '../core/types';
 import { useUserLocation } from '../map';
@@ -11,10 +11,12 @@ import { positionMessage } from '../ui/safety';
 import { Screen } from '../ui/Screen';
 import { EmptyState } from '../ui/Section';
 import { useBlock, useSettings } from '../ui/store';
-import { colors, font, radius, spacing } from '../ui/theme';
+import { makeStyles } from '../ui/appearance';
+import { font, radius, spacing } from '../ui/theme';
 
 /** Emergency card. Works offline: everything comes from the local block. */
 export default function EmergencyScreen() {
+  const styles = useStyles();
   const params = useLocalSearchParams<{ blockId?: string }>();
   const { settings } = useSettings();
   const blockId = params.blockId || settings?.activeBlockId;
@@ -67,6 +69,7 @@ export default function EmergencyScreen() {
 }
 
 function Item({ label, value, huge }: { label: string; value: string; huge?: boolean }) {
+  const styles = useStyles();
   return (
     <View style={styles.item}>
       <Text style={styles.label}>{label}</Text>
@@ -75,7 +78,7 @@ function Item({ label, value, huge }: { label: string; value: string; huge?: boo
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   item: { borderWidth: 1.5, borderColor: colors.danger, borderRadius: radius, padding: spacing.lg, gap: spacing.xs },
   label: { fontSize: font.body, fontWeight: '700', color: colors.danger, textTransform: 'uppercase' },
   value: { fontSize: font.large, fontWeight: '800', color: colors.text },
@@ -83,4 +86,4 @@ const styles = StyleSheet.create({
   me: { backgroundColor: colors.surface, borderRadius: radius, padding: spacing.lg, gap: spacing.xs },
   meLabel: { fontSize: font.body, fontWeight: '700', color: colors.text },
   meValue: { fontSize: font.large, fontWeight: '800', color: colors.text },
-});
+}));

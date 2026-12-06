@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, font, radius, spacing, touch } from './theme';
+import { Pressable, Text, View } from 'react-native';
+import { makeStyles } from './appearance';
+import { font, radius, spacing, touch } from './theme';
 
 export interface ChoiceOption<T extends string> {
   value: T;
@@ -22,6 +23,7 @@ export function ChipPicker<T extends string>({
   allowNone?: boolean;
   noneLabel?: string;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.chips}>
       {allowNone ? <Chip label={noneLabel} selected={value === undefined} onPress={() => onChange(undefined)} /> : null}
@@ -33,6 +35,7 @@ export function ChipPicker<T extends string>({
 }
 
 export function Chip({ label, sublabel, selected, onPress }: { label: string; sublabel?: string; selected?: boolean; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -48,6 +51,7 @@ export function Chip({ label, sublabel, selected, onPress }: { label: string; su
 
 /** Full-width segmented control (tabs inside a screen). */
 export function Segmented<T extends string>({ options, value, onChange }: { options: ChoiceOption<T>[]; value: T; onChange: (v: T) => void }) {
+  const styles = useStyles();
   return (
     <View style={styles.segmented}>
       {options.map((o) => {
@@ -68,7 +72,7 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   chip: {
     minHeight: touch.min,
@@ -82,7 +86,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primaryInk },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipSub: { fontSize: font.small, color: colors.textMuted },
   chipTextSelected: { color: colors.primaryText },
@@ -91,4 +95,4 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: touch.min - 8, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   segmentSelected: { backgroundColor: colors.primary },
   segmentText: { fontSize: font.body, fontWeight: '700', color: colors.text },
-});
+}));

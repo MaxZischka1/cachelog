@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { diffPlans, revertTo } from '../../../core/plan';
 import type { PlanVersion } from '../../../core/types';
 import { confirm, showError } from '../../../ui/alerts';
@@ -10,10 +10,12 @@ import { fmtDateTime, fmtDay } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, Flag, Muted } from '../../../ui/Section';
 import { useBump, useDraft, useSettings, useStore, useVersions } from '../../../ui/store';
-import { colors, font, spacing } from '../../../ui/theme';
+import { makeStyles } from '../../../ui/appearance';
+import { font, spacing } from '../../../ui/theme';
 
 /** Published versions, newest first. Tap to see what changed; revert publishes a copy as a new version. */
 export default function HistoryScreen() {
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
   const bump = useBump();
@@ -83,8 +85,8 @@ export default function HistoryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   msg: { fontSize: font.body, fontStyle: 'italic', color: colors.text },
   change: { fontSize: font.body, color: colors.text },
   revert: { marginTop: spacing.sm },
-});
+}));

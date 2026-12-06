@@ -1,13 +1,14 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, TextInput } from 'react-native';
+import { Pressable, Text, TextInput } from 'react-native';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
 import { usePlanterRadio, useBossRadio, type useCrewRadio } from '../ui/crewRadio';
 import { useSendUpdates } from '../ui/hooks/useSendUpdates';
 import { Screen } from '../ui/Screen';
 import { Body, InfoRow, Muted } from '../ui/Section';
-import { colors, font, radius, spacing, touch } from '../ui/theme';
+import { makeStyles, useColors } from '../ui/appearance';
+import { font, radius, spacing, touch } from '../ui/theme';
 
 export default function MeshScreen() {
   const planter = usePlanterRadio();
@@ -31,6 +32,8 @@ export default function MeshScreen() {
 }
 
 function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
+  const colors = useColors();
+  const styles = useStyles();
   const {
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
@@ -201,11 +204,11 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   radio: { minHeight: touch.min, padding: spacing.md, borderRadius: radius, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 3 },
-  radioSelected: { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
+  radioSelected: { borderColor: colors.primaryInk, backgroundColor: colors.primaryMuted },
   radioName: { color: colors.text, fontSize: font.body, fontWeight: '700' },
   radioId: { color: colors.textMuted, fontSize: font.small },
   label: { color: colors.text, fontSize: font.body, fontWeight: '600' },
   input: { minHeight: touch.min, paddingHorizontal: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius, backgroundColor: colors.surface, color: colors.text, fontSize: font.body },
-});
+}));

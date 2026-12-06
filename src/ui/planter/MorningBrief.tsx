@@ -1,14 +1,16 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { polygonAreaHa, today } from '../../core/plan';
 import type { Block, Cache, Piece, PlanVersion } from '../../core/types';
 import { Card } from '../Card';
 import { fmtCountsInline, fmtDateTime, fmtDay, fmtHa } from '../format';
 import { Body, InfoRow, Muted } from '../Section';
-import { colors, font, spacing } from '../theme';
+import { makeStyles } from '../appearance';
+import { font, spacing } from '../theme';
 
 /** Planter's morning brief: my piece, my cache, prescription, hazards, plan version. */
 export function MorningBrief({ block, version, piece, cache }: { block: Block; version: PlanVersion; piece: Piece | null; cache: Cache | null }) {
+  const styles = useStyles();
   const plan = version.content;
   const rx = piece?.prescription;
   const oldDay = plan.day !== today();
@@ -73,8 +75,8 @@ export function MorningBrief({ block, version, piece, cache }: { block: Block; v
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { gap: spacing.lg },
   huge: { fontSize: font.huge, fontWeight: '900', color: colors.text },
   hazard: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

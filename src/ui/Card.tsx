@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, font, radii, spacing } from './theme';
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { makeStyles } from './appearance';
+import { font, radii, spacing } from './theme';
 
 export interface CardProps {
   title?: string;
@@ -11,6 +12,7 @@ export interface CardProps {
 }
 
 export function Card({ title, children, onPress, tone = 'normal', style }: CardProps) {
+  const styles = useStyles();
   const toneStyle = tone === 'warning' ? styles.warning : tone === 'ok' ? styles.ok : tone === 'danger' ? styles.danger : null;
   const content = (
     <>
@@ -28,7 +30,7 @@ export function Card({ title, children, onPress, tone = 'normal', style }: CardP
   return <View style={[styles.card, toneStyle, style]}>{content}</View>;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radii.card,
@@ -42,4 +44,4 @@ const styles = StyleSheet.create({
   danger: { backgroundColor: colors.dangerBg, borderColor: colors.danger, borderWidth: 1 },
   title: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
   pressed: { opacity: 0.7 },
-});
+}));

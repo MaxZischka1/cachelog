@@ -1,5 +1,6 @@
 import { ActionSheetIOS, Alert, Platform } from 'react-native';
 import { errorMessage } from './store';
+import { currentScheme } from './appearance';
 
 export function showError(title: string, e: unknown) {
   Alert.alert(title, errorMessage(e));
@@ -49,7 +50,7 @@ export function chooseSheet<T extends string>(title: string, message: string | u
     const labels = [...options.map((o) => o.label), 'Cancel'];
     const destructive = options.map((o, i) => (o.destructive ? i : -1)).filter((i) => i >= 0);
     ActionSheetIOS.showActionSheetWithOptions(
-      { title, message, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: destructive.length ? destructive : undefined, userInterfaceStyle: 'dark' },
+      { title, message, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: destructive.length ? destructive : undefined, userInterfaceStyle: currentScheme() },
       (i) => resolve(i < options.length ? options[i].value : undefined),
     );
   });

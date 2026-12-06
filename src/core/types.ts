@@ -381,4 +381,6 @@ export interface DeviceSettings {
   bossRadioPair?: BossRadioPair;
   crewRadioPeers?: CrewRadioPeer[];
   radioAssignmentReceipts?: RadioAssignmentReceipt[];
+  /** Day or night colours on this phone; unset follows the phone. */
+  appearance?: 'day' | 'night' | 'system';
 }

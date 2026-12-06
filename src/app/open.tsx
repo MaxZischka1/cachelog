@@ -1,13 +1,16 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { useImportFlow } from '../ui/hooks/useImportFlow';
 import { Screen } from '../ui/Screen';
 import { useSettings } from '../ui/store';
-import { colors, font } from '../ui/theme';
+import { makeStyles, useColors } from '../ui/appearance';
+import { font } from '../ui/theme';
 
 /** Landing screen for a file opened from outside the app. Imports it, then goes home. */
 export default function OpenFile() {
+  const colors = useColors();
+  const styles = useStyles();
   const { uri } = useLocalSearchParams<{ uri?: string }>();
   const { settings, loading } = useSettings();
   const flow = useImportFlow();
@@ -35,10 +38,10 @@ export default function OpenFile() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Opening file' }} />
-      <ActivityIndicator size="large" color={colors.primary} />
+      <ActivityIndicator size="large" color={colors.primaryInk} />
       <Text style={styles.text}>Opening the file…</Text>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({ text: { fontSize: font.body, color: colors.text, textAlign: 'center' } });
+const useStyles = makeStyles((colors) => ({ text: { fontSize: font.body, color: colors.text, textAlign: 'center' } }));

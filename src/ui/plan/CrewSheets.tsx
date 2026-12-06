@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { newId, polygonAreaHa } from '../../core/plan';
 import type { ID, PlanContent } from '../../core/types';
 import { confirm, showError } from '../alerts';
@@ -9,7 +9,8 @@ import { TextField } from '../NumberField';
 import { Chip, ChipPicker } from '../Pickers';
 import { removePlanter, setAssignment, upsertPlanter } from '../planEdits';
 import { Sheet } from '../Sheet';
-import { colors, font, spacing } from '../theme';
+import { makeStyles } from '../appearance';
+import { font, spacing } from '../theme';
 import { addPlanters, assignPiece, parseNames, togglePlanterOnCache, togglePlanterOnPiece } from './crewEdits';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
@@ -20,6 +21,7 @@ const run = (onEdit: Edit, fn: (c: PlanContent) => PlanContent) => onEdit(fn).ca
 
 /** One field that takes a single name or a whole pasted list. */
 export function AddPlanters({ content, onAdd }: { content: PlanContent; onAdd: (fn: (c: PlanContent) => PlanContent, added: ID[]) => void }) {
+  const styles = useStyles();
   const [text, setText] = useState('');
   const names = parseNames(text);
   const add = () => {
@@ -47,6 +49,7 @@ export function AddPlanters({ content, onAdd }: { content: PlanContent; onAdd: (
 
 /** Tap names to put them on a piece or a cache. Every tap saves to the draft. */
 export function AssignSheet({ target, content, onEdit, onClose }: { target: CrewTarget | null; content: PlanContent; onEdit: Edit; onClose: () => void }) {
+  const styles = useStyles();
   const piece = target?.type === 'piece' ? content.pieces.find((p) => p.id === target.id) : undefined;
   const cache = target?.type === 'cache' ? content.caches.find((c) => c.id === target.id) : undefined;
   const name = piece?.name ?? cache?.name ?? '';
@@ -88,6 +91,7 @@ export function AssignSheet({ target, content, onEdit, onClose }: { target: Crew
 
 /** One planter's piece and cache, plus rename and remove. */
 export function PlanterSheet({ planterId, content, onEdit, onClose }: { planterId: ID | null; content: PlanContent; onEdit: Edit; onClose: () => void }) {
+  const styles = useStyles();
   const planter = content.planters.find((p) => p.id === planterId);
   const a = content.assignments.find((x) => x.planterId === planterId);
   /** What is being typed, tied to the planter it was typed for. */
@@ -147,9 +151,9 @@ export function PlanterSheet({ planterId, content, onEdit, onClose }: { planterI
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   addRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-end' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   label: { fontSize: font.body, fontWeight: '700', color: colors.text },
-});
+}));

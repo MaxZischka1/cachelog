@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, font, radii, spacing, touch } from './theme';
+import { useColors } from './appearance';
+import { font, radii, spacing, touch, type Colors } from './theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -19,7 +20,8 @@ export interface ButtonProps {
 }
 
 export function Button({ title, onPress, variant = 'primary', size = 'normal', disabled, busy, subtitle, style, accessibilityLabel }: ButtonProps) {
-  const v = variants[variant];
+  const colors = useColors();
+  const v = variantsFor(colors)[variant];
   const off = disabled || busy;
   return (
     <Pressable
@@ -48,12 +50,12 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
   );
 }
 
-const variants: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
-  primary: { bg: colors.primary, text: colors.primaryText, border: colors.primary },
+const variantsFor = (colors: Colors): Record<ButtonVariant, { bg: string; text: string; border: string }> => ({
+  primary: { bg: colors.primary, text: colors.primaryText, border: colors.primaryInk },
   secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.border },
   danger: { bg: colors.dangerFill, text: colors.dangerText, border: colors.dangerFill },
-  ghost: { bg: 'transparent', text: colors.primary, border: 'transparent' },
-};
+  ghost: { bg: 'transparent', text: colors.primaryInk, border: 'transparent' },
+});
 
 const styles = StyleSheet.create({
   base: {

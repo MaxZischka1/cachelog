@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { today } from '../../core/plan';
 import { PIN_KINDS, pinLabel } from '../../core/tally';
 import type { ID, PinEntry, PinKind } from '../../core/types';
@@ -15,7 +15,8 @@ import { pinFixOk } from '../pinFix';
 import { pinNeedsWords } from '../pinKinds';
 import { Sheet } from '../Sheet';
 import type { Undoable } from '../UndoToast';
-import { colors, font, radii, spacing } from '../theme';
+import { makeStyles, useColors } from '../appearance';
+import { font, radii, spacing } from '../theme';
 
 const ICONS: Record<PinKind, React.ComponentProps<typeof Ionicons>['name']> = {
   hazard: 'warning',
@@ -51,6 +52,8 @@ export function QuickPinSheet({
 }
 
 function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void; onSaved: (u: Undoable) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
   const loc = useUserLocation();
   const { add, voidIt } = useLogWriter(blockId, today());
   const [choice, setChoice] = useState<{ kind: PinKind; note?: string; ready: boolean } | null>(null);
@@ -108,7 +111,7 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
     return (
       <>
         <View style={styles.waiting}>
-          {denied ? null : <ActivityIndicator color={colors.primary} />}
+          {denied ? null : <ActivityIndicator color={colors.primaryInk} />}
           <Text style={styles.status}>{denied ? 'Location is off for Cachelog.' : rough}</Text>
         </View>
         <Text style={styles.help}>Nothing is saved yet.{denied ? '' : ' It saves by itself when GPS is good.'}</Text>
@@ -140,7 +143,7 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   kind: { flexGrow: 1, flexBasis: '45%', minHeight: 92, borderRadius: radii.card, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   hazard: { backgroundColor: colors.dangerBg },
@@ -149,4 +152,4 @@ const styles = StyleSheet.create({
   waiting: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   status: { fontSize: font.large, fontWeight: '800', color: colors.text },
   help: { fontSize: font.body, color: colors.textMuted },
-});
+}));

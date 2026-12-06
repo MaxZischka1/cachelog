@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { fmtDay, shiftDay } from '../../../ui/format';
 import { chooseSheet, showError } from '../../../ui/alerts';
@@ -11,12 +11,15 @@ import { Segmented } from '../../../ui/Pickers';
 import { LoadListPanel, PlantersPanel } from '../../../ui/plan/PlantersPanel';
 import { PlanMapEditor } from '../../../ui/plan/PlanMapEditor';
 import { Screen } from '../../../ui/Screen';
-import { colors, spacing } from '../../../ui/theme';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { spacing } from '../../../ui/theme';
 
 type Tab = 'map' | 'crew' | 'load';
 
 /** Plan editor: map (caches, pieces, hazards), crew assignments, load list. Edits go to the draft. */
 export default function PlanEditor() {
+  const colors = useColors();
+  const styles = useStyles();
   const { blockId, tab: selectedTab, day: askedDay } = useLocalSearchParams<{ blockId: string; tab?: Tab; day?: string }>();
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
@@ -69,7 +72,7 @@ export default function PlanEditor() {
         />
       </View>
       {!plan.block || !content ? (
-        <ActivityIndicator style={styles.flex} size="large" color={colors.primary} />
+        <ActivityIndicator style={styles.flex} size="large" color={colors.primaryInk} />
       ) : tab === 'map' ? (
         <PlanMapEditor block={plan.block} content={content} onEdit={plan.edit} footer={reviewButton} pins={pins.mapPins} />
       ) : tab === 'crew' ? (
@@ -85,7 +88,7 @@ export default function PlanEditor() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm, backgroundColor: colors.bg },
-});
+}));
