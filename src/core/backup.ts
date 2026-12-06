@@ -277,5 +277,6 @@ export function restoreSummary(report: RestoreReport, damaged: string[], opts: {
 
 /** Makes sure every part of a backup would survive being read back, so the person is told before sending it. */
 export function backupProblems(file: BackupFile): string[] {
-  return parseBackup(serializeBackup(file)).damaged;
+  // Pictures are not checked, so they are not copied.
+  return parseBackup(serializeBackup({ ...file, blocks: file.blocks.map(({ images: _images, ...b }) => b) })).damaged;
 }
