@@ -123,7 +123,7 @@ export default function TalliesScreen() {
         ))}
       </Section>
 
-      <Button title="Import crew updates" subtitle="Bag-ups, pins and piece status from a planter" size="big" variant="secondary" busy={flow.busy} onPress={flow.pick} />
+      <Button title="Import crew updates" subtitle="Pick all the crew's files at once" size="big" variant="secondary" busy={flow.busy} onPress={flow.pick} />
       <Button title="Export CSV" size="big" variant="secondary" onPress={exportCsv} />
     </Screen>
   );

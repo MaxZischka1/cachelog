@@ -5,7 +5,8 @@ import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, re
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
-import { pickFile, readTextFile } from '../files';
+import { batchSummary, importUpdateBatch } from '../batchImport';
+import { pickFiles, readTextFile } from '../files';
 import { fmtDateTime } from '../format';
 import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
@@ -193,12 +194,28 @@ export function useImportFlow() {
     [store, bump],
   );
 
-  /** Choose a file with the document picker. */
+  /** Choose one file, or a pile of crew updates, with the document picker. */
   const pick = useCallback(async () => {
-    const picked = await pickFile().catch((e) => {
+    const files = await pickFiles().catch((e) => {
       showError('Could not open the file picker', e);
-      return null;
+      return [];
     });
+    if (files.length > 1) {
+      setBusy(true);
+      try {
+        const result = await importUpdateBatch(store, files.map((f) => ({ name: f.name, read: () => readTextFile(f.uri) })));
+        const { title, message } = batchSummary(result);
+        Alert.alert(title, message);
+      } catch (e) {
+        showError('Could not import the files', e);
+      } finally {
+        // Files before a failure are already saved, so refresh either way.
+        bump();
+        setBusy(false);
+      }
+      return;
+    }
+    const picked = files[0];
     if (!picked) return;
     if (isMapFileName(picked.name) || isMapFileName(picked.uri)) {
       setBusy(true);
@@ -212,7 +229,7 @@ export function useImportFlow() {
       return;
     }
     await run(() => readTextFile(picked.uri));
-  }, [run, handleMap]);
+  }, [run, handleMap, store, bump]);
 
   /** Open a file the system handed to the app (AirDrop, Files, Mail). */
   const open = useCallback(

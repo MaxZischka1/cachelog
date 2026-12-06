@@ -80,6 +80,14 @@ export default function PlanterTally() {
         <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
       </Section>
       <Section title="Trees planted">
+        {pd?.bagged.length && !pd.tallied.length ? (
+          <Button
+            title={`Use bagged count (${fmtInt(totalCount(pd.bagged))})`}
+            subtitle="Fills the boxes. Check, then save."
+            variant="secondary"
+            onPress={() => setTrees(pd.bagged.map((t) => ({ ...t })))}
+          />
+        ) : null}
         <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
       </Section>
       <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} onPress={save} />

@@ -31,12 +31,20 @@ export interface PickedFile {
   name: string;
 }
 
-/** Opens the document picker; resolves null when the user cancels. */
+async function pick(multiple: boolean): Promise<PickedFile[]> {
+  const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple });
+  if (res.canceled || !res.assets) return [];
+  return res.assets.map((a) => ({ uri: a.uri, name: a.name }));
+}
+
+/** Opens the document picker for one file; resolves null when the user cancels. */
 export async function pickFile(): Promise<PickedFile | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: false });
-  if (res.canceled || !res.assets || res.assets.length === 0) return null;
-  const a = res.assets[0];
-  return { uri: a.uri, name: a.name };
+  return (await pick(false))[0] ?? null;
+}
+
+/** Same picker, any number of files; empty when the user cancels. */
+export function pickFiles(): Promise<PickedFile[]> {
+  return pick(true);
 }
 
 export async function readTextFile(uri: string): Promise<string> {
