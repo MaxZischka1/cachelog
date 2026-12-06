@@ -79,3 +79,11 @@ describe('tally prices', () => {
     expect(got.pricesCents).toEqual({ Sx: 17 });
   });
 });
+
+describe('payroll CSV for planters not yet tallied', () => {
+  test('a planter with bag-ups and no tally has empty cells, not 0', () => {
+    const bag = makeEntry('bagup', { planterId: 'p1', cacheId: 'c1', trees: [{ species: 'Sx', count: 300 }] }, { ...ctx, deviceId: 'phone' }) as LogEntry;
+    const s = daySummary(plan, block({ Sx: 16 }), [bag]);
+    expect(payrollCsv(s)).toBe('day,planter,trees,earnings\r\n2026-05-12,Jess,,\r\n');
+  });
+});
