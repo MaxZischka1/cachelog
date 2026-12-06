@@ -201,6 +201,12 @@ describe('revertTo', () => {
     expect(v3.quick).toBeUndefined();
     expect(v2.content.caches).toEqual([]);
   });
+  it('keeps the plan day of the version it replaces', () => {
+    const v1 = frozen(sampleVersion(1));
+    const v2 = frozen(quickPublish(v1, (c) => ({ ...c, day: '2099-01-02' }), 'Max'));
+    const v3 = revertTo(v1, v2, 'Max');
+    expect(v3.content.day).toBe('2099-01-02');
+  });
   it('rejects other blocks and future versions', () => {
     const v2 = sampleVersion(2);
     expect(() => revertTo({ ...sampleVersion(1), blockId: 'x' }, v2, 'Max')).toThrow();

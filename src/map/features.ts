@@ -90,7 +90,8 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
   const cacheCrew = new Map<ID, string[]>();
   for (const { planterId, cacheId } of plan.assignments) {
     const name = planterNames.get(planterId);
-    if (cacheId && name) cacheCrew.set(cacheId, [...(cacheCrew.get(cacheId) ?? []), name]);
+    const already = cacheCrew.get(cacheId ?? '') ?? [];
+    if (cacheId && name && !already.includes(name)) cacheCrew.set(cacheId, [...already, name]);
   }
   for (const c of plan.caches ?? []) {
     if (!isValidLngLat(c.position)) continue;
