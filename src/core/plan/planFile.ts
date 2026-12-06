@@ -358,16 +358,19 @@ export function parseSuggestion(text: string): PlanSuggestion {
 }
 
 /** Which kind of Cachelog file this is, so one Import button (or tapping an AirDropped file) can route it. */
-export type CachelogFileKind = 'plan' | 'updates' | 'suggestion' | 'unknown';
+export type CachelogFileKind = 'plan' | 'updates' | 'suggestion' | 'backup' | 'unknown';
 export function sniffFile(text: string): CachelogFileKind {
+  // Every Cachelog file is a JSON object; anything else (a photo, a video) is refused without parsing.
+  if (!/^[\s﻿]*\{/.test(text.slice(0, 16))) return 'unknown';
   // The format marker is the first key; avoid parsing multi-megabyte plan files twice.
   const head = text.slice(0, 200);
   if (/"format"\s*:\s*"cachelog-plan"/.test(head)) return 'plan';
   if (/"format"\s*:\s*"cachelog-log"/.test(head)) return 'updates';
   if (/"format"\s*:\s*"cachelog-suggestion"/.test(head)) return 'suggestion';
+  if (/"format"\s*:\s*"cachelog-backup"/.test(head)) return 'backup';
   try {
     const f = (JSON.parse(text) as { format?: unknown }).format;
-    return f === 'cachelog-plan' ? 'plan' : f === 'cachelog-log' ? 'updates' : f === 'cachelog-suggestion' ? 'suggestion' : 'unknown';
+    return f === 'cachelog-plan' ? 'plan' : f === 'cachelog-log' ? 'updates' : f === 'cachelog-suggestion' ? 'suggestion' : f === 'cachelog-backup' ? 'backup' : 'unknown';
   } catch {
     return 'unknown';
   }

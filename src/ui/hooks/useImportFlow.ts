@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert } from 'react-native';
+import { describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
 import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
-import { batchSummary, importUpdateBatch } from '../batchImport';
-import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
+import { crewArrivals } from '../arrivals';
+import { phoneMaps } from '../backupIO';
+import { batchSummary, importUpdateBatch } from '../batchImport';import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
 import { fmtDateTime } from '../format';
 import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
@@ -134,7 +136,28 @@ export function useImportFlow() {
         return;
       }
 
-      Alert.alert('Not a Cachelog file', 'Pick a plan, crew update or suggestion file sent from Cachelog, or a block map (PDF, GeoTIFF, KML).');
+      if (kind === 'backup') {
+        const { file, damaged } = parseBackup(text);
+        const n = describeBackup(file);
+        const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
+        const ok = await confirm(
+          `Restore ${file.from.userName}'s backup?`,
+          `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.`,
+          'Restore',
+        );
+        if (!ok) return;
+        try {
+          const report = await restoreBackup(store, file, phoneMaps);
+          const { title, message } = restoreSummary(report, damaged, { fromAnotherPhone: !!settings && file.from.deviceId !== settings.deviceId, role: settings?.role ?? 'planter' });
+          Alert.alert(title, message);
+        } finally {
+          // Restoring may stop partway; whatever was added should show either way.
+          bump();
+        }
+        return;
+      }
+
+      Alert.alert('Not a Cachelog file', 'Pick a plan, crew update, suggestion or backup file sent from Cachelog, or a block map (PDF, GeoTIFF, KML).');
     },
     [store, bump],
   );
@@ -242,23 +265,53 @@ export function useImportFlow() {
     }
   }, [openPicked, store, bump]);
 
-  /** Open a file the system handed to the app (AirDrop, Files, Mail). */
+  /**
+   * Open a file the system handed to the app (AirDrop, Files, Mail).
+   * A crew update is saved at once and added to the running list (`crewArrivals`); the caller keeps
+   * showing that list and this resolves 'arrival'. Anything else asks `goHome` to put the home screen
+   * underneath first, then behaves as it always has and resolves 'other'.
+   */
   const open = useCallback(
-    async (uri: string) => {
+    async (uri: string, goHome: () => void): Promise<'arrival' | 'other'> => {
+      let name = uri.split('?')[0].split('/').pop() ?? 'file';
+      try {
+        name = decodeURIComponent(name);
+      } catch {
+        // keep the raw name
+      }
       if (isMapFileName(uri)) {
+        goHome();
         setBusy(true);
         try {
-          await handleMap(uri, decodeURIComponent(uri.split('/').pop() ?? 'map'));
+          await handleMap(uri, name);
         } catch (e) {
           showError('Could not import the map', e);
         } finally {
           setBusy(false);
         }
-        return;
+        return 'other';
       }
-      await run(() => readTextFile(uri));
+      let text: string;
+      try {
+        text = await readTextFile(uri);
+      } catch (e) {
+        goHome();
+        showError('Could not open the file', e);
+        return 'other';
+      }
+      if (sniffFile(text) === 'updates') {
+        try {
+          await crewArrivals.receive(store, name, text);
+        } finally {
+          bump();
+        }
+        return 'arrival';
+      }
+      goHome();
+      await run(async () => text);
+      return 'other';
     },
-    [run, handleMap],
+    [run, handleMap, store, bump],
   );
 
   return { busy, pick, pickMany, open };

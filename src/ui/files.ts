@@ -53,5 +53,15 @@ export async function readTextFile(uri: string): Promise<string> {
     if (!response.ok) throw new Error('Could not read the selected file.');
     return response.text();
   }
-  return new File(uri).text();
+  const file = new File(uri);
+  // size is 0 when it can't be read; that is not a reason to refuse.
+  if (file.size > MAX_FILE_BYTES) throw new Error(tooBigMessage(file.size));
+  return file.text();
+}
+
+/** Far above a plan with embedded maps or a season's backup, far below what would exhaust the phone's memory. */
+export const MAX_FILE_BYTES = 250 * 1024 * 1024;
+
+export function tooBigMessage(bytes: number): string {
+  return `This file is ${Math.round(bytes / (1024 * 1024))} MB, far too big to be a Cachelog file, so it was not opened. Cachelog plans, crew updates and backups are much smaller.`;
 }
