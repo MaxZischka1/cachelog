@@ -66,9 +66,9 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
         <Card title="Crew updates">
           <InfoRow label="Awaiting boss receipt" value={String(radio.bagSync.pending)} />
           <InfoRow label="Saved by boss phone" value={String(radio.bagSync.delivered)} />
-          {radio.bagSync.fileOnly ? <Muted>{radio.bagSync.fileOnly} to send using the crew update file.</Muted> : null}
+          {radio.bagSync.fileOnly ? <Muted>{radio.bagSync.fileOnly} to send with “Send my day”.</Muted> : null}
           {radio.bagSync.fileOnly || radio.bagSync.pending ? (
-            <Button title="Share crew update file" variant="secondary" busy={updates.sending} onPress={updates.send} />
+            <Button title="Send my day" variant="secondary" busy={updates.sending} onPress={updates.send} />
           ) : null}
         </Card>
       ) : null}

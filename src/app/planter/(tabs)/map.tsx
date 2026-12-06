@@ -6,6 +6,8 @@ import { bearingDeg, centroid, compass, distanceM, pointInPolygon } from '../../
 import type { ID } from '../../../core/types';
 import { BlockMap, useUserLocation } from '../../../map';
 import { fmtDistance, fmtInt } from '../../../ui/format';
+import { Button } from '../../../ui/Button';
+import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { usePins } from '../../../ui/pins';
 import { EmptyState } from '../../../ui/Section';
@@ -22,6 +24,7 @@ export default function PlanterMap() {
   const loc = useUserLocation();
   const pins = usePins(d.blockId);
   const insets = useSafeAreaInsets();
+  const flow = useImportFlow();
 
   const highlightIds = useMemo(() => [d.piece?.id, d.cache?.id].filter((x): x is ID => !!x), [d.piece, d.cache]);
   const cacheLabels = useMemo(() => {
@@ -34,7 +37,9 @@ export default function PlanterMap() {
     return (
       <View style={[styles.flex, styles.bg]}>
         <TopBar title="Map" />
-        <EmptyState title="No plan on this phone" message="Import a plan from the Bag-up tab." />
+        <EmptyState title="No plan on this phone" message="Your crew boss sends the plan as a file, for example by AirDrop. The map comes with it.">
+          <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} />
+        </EmptyState>
       </View>
     );
   }
