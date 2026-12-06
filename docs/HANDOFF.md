@@ -45,7 +45,7 @@ Data-model and format changes are listed in `docs/OPEN-ITEMS.md`.
 ## Next steps, in order
 
 1. Build a development build and check the app on an iPhone (Day/Night, maps, file picker, AirDrop).
-2. Decide: pad button size, firmware merge, website direction.
+2. Decide: pad button size, firmware merge (the website direction is decided, see below).
 3. When boards arrive: follow `docs/TESTING.md`. Not built: mid-day plan changes over radio, boss collect view over radio, store-and-forward, power work.
 
 ## Later work in this session (all merged into `mesh-sync`)
