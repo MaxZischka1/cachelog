@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import type { DayProgress } from '../../core/tally';
 import type { DayString } from '../../core/types';
 import { makeStyles, useColors } from '../appearance';
@@ -29,8 +29,10 @@ export function TodayCard({ day, progress, onPins, onPieces }: { day: DayString;
       </View>
 
       <View style={[styles.block, styles.divided]}>
-        <Text style={styles.hero}>{fmtInt(bagged.trees)}</Text>
-        <Text style={styles.label}>trees bagged</Text>
+        <View style={styles.heroRow}>
+          <Text style={styles.hero}>{fmtInt(bagged.trees)}</Text>
+          <Text style={styles.label}>trees bagged</Text>
+        </View>
         <Text style={styles.source}>{treesFrom}</Text>
       </View>
 
@@ -38,7 +40,7 @@ export function TodayCard({ day, progress, onPins, onPieces }: { day: DayString;
         <Text style={styles.label}>
           {bagged.roster === 0 ? 'No planters on this plan' : silent.length ? `Nothing yet from ${n(silent.length, 'planter')}` : 'Something from every planter'}
         </Text>
-        {silent.length ? <Text style={styles.names}>{silent.map((p) => p.name).join(', ')}</Text> : null}
+        {silent.length ? <Text style={styles.names} numberOfLines={2}>{silent.map((p) => p.name).join(', ')}</Text> : null}
         <Text style={styles.source}>Looks for bag-ups, pins, piece updates and plan confirmations dated today.</Text>
       </View>
 
@@ -79,12 +81,13 @@ const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg },
   block: { paddingVertical: spacing.md, gap: spacing.xs },
-  divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderLight },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, paddingVertical: spacing.sm },
   heading: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  heroRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   hero: { ...tabular, fontSize: font.huge, fontWeight: '800', color: colors.text },
   label: { fontSize: font.large, fontWeight: '700', color: colors.text },
-  names: { fontSize: font.body, color: colors.text },
+  names: { fontSize: font.small, color: colors.textMuted },
   source: { fontSize: font.small, color: colors.textMuted },
   pressed: { opacity: 0.6 },
 }));
