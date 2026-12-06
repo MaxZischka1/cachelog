@@ -33,7 +33,7 @@ export default function BossHome() {
         }}
       />
       {!loading && blocks && blocks.length === 0 ? (
-        <EmptyState title="No blocks yet" message="Create the block you're planting: name, prices and emergency info." />
+        <EmptyState icon="map-outline" title="No blocks yet" message="Create the block you're planting: name, prices and emergency info." />
       ) : null}
       {(blocks ?? []).map((b) => {
         const last = b.id === settings?.activeBlockId;

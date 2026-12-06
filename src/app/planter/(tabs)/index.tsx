@@ -105,7 +105,7 @@ export default function Today() {
     return (
       <View style={styles.screen}>
         <TopBar title="Today" />
-        <EmptyState title="No plan on this phone yet" message="Your crew boss sends the day’s plan as a file, for example by AirDrop. Open it from there, or tap below.">
+        <EmptyState icon="document-text-outline" title="No plan on this phone yet" message="Your crew boss sends the day’s plan as a file, for example by AirDrop. Open it from there, or tap below.">
           <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
           <Text style={styles.help}>You log bag-ups here, with or without signal. At the end of the day, “Send my day” makes a file to get back to your crew boss.</Text>
         </EmptyState>

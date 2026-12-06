@@ -155,7 +155,7 @@ const useStyles = makeStyles((colors) => ({
   meta: { fontSize: font.body, color: colors.textMuted, marginTop: spacing.xs },
   stale: { color: colors.warning, fontWeight: '700' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
   tileLarge: { minHeight: touch.big * 2, padding: spacing.lg },
   tileTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
   tileDetail: { fontSize: font.small, color: colors.textMuted },

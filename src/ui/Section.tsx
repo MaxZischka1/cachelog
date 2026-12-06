@@ -19,10 +19,16 @@ export function Section({ title, children, right, style }: { title: string; chil
   );
 }
 
-export function EmptyState({ title, message, children }: { title: string; message?: string; children?: React.ReactNode }) {
+export function EmptyState({ title, message, icon, children }: { title: string; message?: string; icon?: React.ComponentProps<typeof Ionicons>['name']; children?: React.ReactNode }) {
+  const colors = useColors();
   const styles = useStyles();
   return (
     <View style={styles.empty}>
+      {icon ? (
+        <View style={styles.emptyIcon}>
+          <Ionicons name={icon} size={30} color={colors.primaryInk} />
+        </View>
+      ) : null}
       <Text style={styles.emptyTitle}>{title}</Text>
       {message ? <Text style={styles.emptyMessage}>{message}</Text> : null}
       {children}
@@ -68,6 +74,7 @@ const useStyles = makeStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontSize: font.large, fontWeight: '700', color: colors.text },
   empty: { alignItems: 'center', padding: spacing.xl, gap: spacing.md },
+  emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryMuted },
   emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   emptyMessage: { fontSize: font.body, color: colors.textMuted, textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.md, paddingVertical: spacing.xs },
