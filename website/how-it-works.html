@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Cachelog works</title>
+<meta name="description" content="How a crew boss and planters use Cachelog: build and publish a plan, send it as a file, log bag-ups offline, collect crew files and get pay figures.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF6A2B'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23120A06' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="wordmark" href="index.html">Cachelog</a>
+  <nav class="nav" aria-label="Main">
+    <a href="how-it-works.html" aria-current="page">How it works</a>
+    <a href="status.html">Under the hood</a>
+  </nav>
+</header>
+<p class="statusline">Beta. iPhone only. Not in the App Store yet.</p>
+
+<main id="main">
+  <section class="section" style="padding-top:clamp(3rem,8vw,6rem)" aria-labelledby="h1">
+    <h1 id="h1">How it works</h1>
+    <p class="lede prose" style="margin-top:1.5rem">One crew boss plans. Everyone else logs. A small file carries the plan out and the counts back, and none of it needs signal.</p>
+  </section>
+
+  <section class="section" aria-labelledby="h-boss">
+    <h2 id="h-boss">The crew boss</h2>
+    <ol class="steps">
+      <li class="reveal"><div><b>Set up the block.</b><span>Open a map: import one from a file, or place a flat map image on the basemap by hand. Then draw the pieces, drop the caches, and mark hazards.</span></div></li>
+      <li class="reveal"><div><b>Assign the crew.</b><span>Tap a piece or cache and choose planters. Each planter sees their own piece first.</span></div></li>
+      <li class="reveal"><div><b>Review, publish, send.</b><span>The app lists the changes in plain language. Publish a numbered plan, then send it to the crew as a <code>.cachelog</code> file by AirDrop or Files.</span></div></li>
+      <li class="reveal"><div><b>Collect at lunch or end of day.</b><span>Open the crew's update files together. Log what was dropped at each cache, and enter tallies.</span></div></li>
+      <li class="reveal"><div><b>Check and export pay.</b><span>Tallies are checked against cache drops and bag-ups, and the pay figures come out as a CSV.</span></div></li>
+    </ol>
+  </section>
+
+  <section class="section" aria-labelledby="h-planter">
+    <h2 id="h-planter">The planter</h2>
+    <ol class="steps">
+      <li class="reveal"><div><b>Open the plan.</b><span>Tap the file you were sent. It opens in Cachelog. Pick your name.</span></div></li>
+      <li class="reveal"><div><b>Log a bag-up.</b><span>One or two taps at the cache: choose a key, or tap Same as last. Undo is there if you tapped the wrong key.</span></div></li>
+      <li class="reveal"><div><b>Check your piece.</b><span>Your piece, the block map, the boss's notes and any hazards are on the phone. No signal needed.</span></div></li>
+      <li class="reveal"><div><b>Send my updates.</b><span>At lunch or the end of the day, send your update file to the boss. Importing the same file twice does no harm.</span></div></li>
+    </ol>
+  </section>
+
+  <section class="section" aria-labelledby="h-files">
+    <h2 id="h-files">The files</h2>
+    <div class="prose reveal">
+      <p>Every file ends in <code>.cachelog</code>, and the app works out which kind it is.</p>
+      <ul>
+        <li><strong>Plan.</strong> Boss to crew. Carries the block, the published version and the map images. Older or identical versions are skipped.</li>
+        <li><strong>Crew update.</strong> Planter to boss. Bag-ups, pins and piece status from one phone.</li>
+        <li><strong>Suggestion.</strong> A foreman proposes a change. The boss reads the change list and nothing is published until they say so.</li>
+        <li><strong>Backup.</strong> The whole phone, saved to a file and restorable.</li>
+      </ul>
+      <p>A radio add-on for the block is planned, but not finished. It has only been simulated. <a href="status.html">Read the status</a>.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-hear">
+    <div class="reveal">
+      <h2 id="h-hear">Hear when it's out.</h2>
+      <a class="btn" style="margin-top:2rem" href="mailto:hello@example.invalid?subject=Email%20me%20when%20Cachelog%20is%20out">Email me when it's out</a>
+      <p class="placeholder-note">Placeholder: <code>hello@example.invalid</code> is not a real address. It must be replaced before this page is published.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>Cachelog. Beta, iPhone only.</span>
+  <span><a href="index.html">Home</a> · <a href="status.html">Under the hood</a></span>
+</footer>
+</body>
+</html>

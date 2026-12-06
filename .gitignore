@@ -41,3 +41,8 @@ yarn-error.*
 /android
 samples/
 src/pdf/pdfjsSource.generated.ts
+
+# website review shots, local web export, symlinked deps
+website/_review/
+.webtest/
+node_modules
