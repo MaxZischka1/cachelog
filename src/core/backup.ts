@@ -1,0 +1,281 @@
+/**
+ * Whole-phone backup: every block with its plan versions, unpublished draft and full log, in one file.
+ *
+ * Left out on purpose: radio pairings, keys and receipts (they belong to this phone's own radio
+ * sessions), and this phone's name, role, ID and appearance.
+ *
+ * Restoring only adds. It never replaces or deletes, never takes another phone's ID, and can be run
+ * twice with the same result. Pure logic: map pictures are written by `BackupMaps`, passed in.
+ */
+import type { Store } from './store';
+import { parsePlanFile } from './plan/planFile';
+import { isValidLogEntry } from './tally/logFile';
+import type { Block, Draft, ID, LogEntry, PlanVersion, Role } from './types';
+
+export const BACKUP_FILE_EXTENSION = '.backup.cachelog';
+
+export interface BackupBlock {
+  /** Null when the block itself is damaged; its log is still kept. */
+  block: Block | null;
+  blockId: ID;
+  versions: PlanVersion[];
+  draft?: Draft;
+  log: LogEntry[];
+  /** Raster map pictures, base64, by layer id. Left out when they are too big. */
+  images?: Record<ID, string>;
+}
+
+export interface BackupFile {
+  format: 'cachelog-backup';
+  formatVersion: 1;
+  exportedAt: string;
+  /** Whose phone it was. Shown to the person restoring; never copied into this phone's settings. */
+  from: { deviceId: string; userName: string; role: Role };
+  activeBlockId?: ID;
+  blocks: BackupBlock[];
+}
+
+export class BackupFileError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BackupFileError';
+    Object.setPrototypeOf(this, BackupFileError.prototype);
+  }
+}
+
+export async function makeBackup(store: Store): Promise<BackupFile> {
+  const settings = await store.getSettings();
+  if (!settings) throw new Error('Set up this phone first.');
+  const blocks: BackupBlock[] = [];
+  for (const block of await store.listBlocks()) {
+    const draft = await store.getDraft(block.id);
+    blocks.push({
+      block,
+      blockId: block.id,
+      versions: await store.listVersions(block.id),
+      ...(draft ? { draft } : {}),
+      log: await store.listLog(block.id),
+    });
+  }
+  return {
+    format: 'cachelog-backup',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role },
+    ...(settings.activeBlockId ? { activeBlockId: settings.activeBlockId } : {}),
+    blocks,
+  };
+}
+
+export const serializeBackup = (f: BackupFile): string => JSON.stringify(f);
+
+// ---------- reading ----------
+
+const stubContent = (blockId: ID) => ({ blockId, day: '2026-01-01', planters: [], caches: [], pieces: [], assignments: [], hazards: [] });
+const stubBlock = (id: ID): Block => ({ id, name: '', pricesCents: {}, emergency: {}, layers: [], createdAt: '' });
+const stubVersion = (blockId: ID): PlanVersion => ({ blockId, version: 1, parentVersion: null, publishedAt: '', author: '', content: stubContent(blockId) });
+
+/** Reuses the plan file checks, so a backed-up block or version is held to the same rules as a shared one. */
+function blockProblem(block: unknown): string | null {
+  try {
+    parsePlanFile(JSON.stringify({ format: 'cachelog-plan', formatVersion: 1, exportedAt: 'x', block, version: stubVersion((block as Block).id) }));
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : 'unreadable';
+  }
+}
+
+function versionProblem(blockId: ID, version: unknown): string | null {
+  try {
+    parsePlanFile(JSON.stringify({ format: 'cachelog-plan', formatVersion: 1, exportedAt: 'x', block: stubBlock(blockId), version }));
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : 'unreadable';
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+export interface ParsedBackup {
+  file: BackupFile;
+  /** What was left out because it could not be read, one plain line each. */
+  damaged: string[];
+}
+
+/** Whole-file problems throw; a damaged block, version, draft or log entry is dropped and listed. */
+export function parseBackup(text: string): ParsedBackup {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^﻿/, ''));
+  } catch {
+    throw new BackupFileError("This backup file couldn't be read. It may be damaged or only partly received.");
+  }
+  if (!isObj(raw) || raw.format !== 'cachelog-backup') throw new BackupFileError("This file isn't a Cachelog backup.");
+  if (typeof raw.formatVersion !== 'number' || raw.formatVersion > 1) {
+    throw new BackupFileError('This backup was made with a newer version of Cachelog. Update the app, then open it again.');
+  }
+  const from = raw.from;
+  if (!Array.isArray(raw.blocks) || typeof raw.exportedAt !== 'string' || !isObj(from) || typeof from.userName !== 'string' || typeof from.deviceId !== 'string') {
+    throw new BackupFileError("This backup file is damaged and can't be restored.");
+  }
+  const damaged: string[] = [];
+  const blocks: BackupBlock[] = [];
+  raw.blocks.forEach((entry: unknown, i) => {
+    if (!isObj(entry)) return void damaged.push(`Block ${i + 1}: unreadable`);
+    const id = isObj(entry.block) && typeof entry.block.id === 'string' ? entry.block.id : typeof entry.blockId === 'string' ? entry.blockId : null;
+    if (!id) return void damaged.push(`Block ${i + 1}: unreadable`);
+    const name = isObj(entry.block) && typeof entry.block.name === 'string' && entry.block.name ? entry.block.name : `Block ${i + 1}`;
+    const out: BackupBlock = { block: null, blockId: id, versions: [], log: [] };
+    if (isObj(entry.block) && blockProblem(entry.block) === null) {
+      out.block = entry.block as unknown as Block;
+      if (isObj(entry.images)) {
+        out.images = Object.fromEntries(Object.entries(entry.images).filter(([, d]) => typeof d === 'string' && d.length > 0)) as Record<ID, string>;
+      }
+    } else damaged.push(`${name}: the block itself can't be read, so only its log entries are restored`);
+    for (const v of Array.isArray(entry.versions) ? entry.versions : []) {
+      const n = isObj(v) && typeof v.version === 'number' ? `v${v.version}` : 'a version';
+      if (isObj(v) && v.blockId === id && versionProblem(id, v) === null) out.versions.push(v as unknown as PlanVersion);
+      else damaged.push(`${name}: plan ${n} can't be read`);
+    }
+    if (entry.draft !== undefined) {
+      const d = entry.draft;
+      const ok = isObj(d) && d.blockId === id && (d.baseVersion === null || Number.isInteger(d.baseVersion)) && typeof d.updatedAt === 'string' &&
+        versionProblem(id, { ...stubVersion(id), content: d.content }) === null;
+      if (ok) out.draft = d as unknown as Draft;
+      else damaged.push(`${name}: the unpublished draft can't be read`);
+    }
+    let badEntries = 0;
+    for (const e of Array.isArray(entry.log) ? entry.log : []) {
+      if (isValidLogEntry(e, id)) out.log.push(e);
+      else badEntries += 1;
+    }
+    if (badEntries) damaged.push(`${name}: ${badEntries} log entr${badEntries === 1 ? 'y' : 'ies'} can't be read`);
+    blocks.push(out);
+  });
+  const file: BackupFile = {
+    format: 'cachelog-backup',
+    formatVersion: 1,
+    exportedAt: raw.exportedAt,
+    from: { deviceId: from.deviceId, userName: from.userName, role: from.role === 'crew-boss' ? 'crew-boss' : 'planter' },
+    ...(typeof raw.activeBlockId === 'string' ? { activeBlockId: raw.activeBlockId } : {}),
+    blocks,
+  };
+  return { file, damaged };
+}
+
+export function describeBackup(file: BackupFile) {
+  return {
+    blocks: file.blocks.filter((b) => b.block).length,
+    versions: file.blocks.reduce((n, b) => n + b.versions.length, 0),
+    entries: file.blocks.reduce((n, b) => n + b.log.length, 0),
+    drafts: file.blocks.filter((b) => b.draft).length,
+  };
+}
+
+// ---------- restoring ----------
+
+/** Writes map pictures onto this phone. Supplied by the app; a fake in tests. */
+export interface BackupMaps {
+  /** A block ready to save, its raster layers pointing at pictures written here. `dropped` names layers with no picture. */
+  unpack(block: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; dropped: string[] }>;
+  /** Bring back pictures a local block has lost. Null when nothing was missing. */
+  repair(local: Block, backed: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; count: number } | null>;
+}
+
+export interface RestoreReport {
+  blocksAdded: string[];
+  versionsAdded: number;
+  entriesAdded: number;
+  draftsAdded: number;
+  mapsRestored: number;
+  /** Plain-language lines about things kept as they were or left out. */
+  notes: string[];
+}
+
+export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps): Promise<RestoreReport> {
+  const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, notes: [] };
+  for (const item of file.blocks) {
+    const local = await store.getBlock(item.blockId);
+    const name = item.block?.name ?? local?.name ?? 'a block';
+
+    // Plan versions: add numbers this phone lacks. If history differs, keep this phone's plans.
+    const have = new Map((await store.listVersions(item.blockId)).map((v) => [v.version, v]));
+    const diverged = item.versions.some((v) => {
+      const mine = have.get(v.version);
+      return !!mine && mine.publishedAt !== v.publishedAt;
+    });
+    if (diverged) {
+      report.notes.push(`${name}: this phone's plan history differs from the backup, so its plans were kept and none were added.`);
+    } else {
+      for (const v of item.versions) {
+        if (have.has(v.version)) continue;
+        await store.addVersion(v);
+        report.versionsAdded += 1;
+      }
+    }
+
+    // Log: matched by id, so entries already here are ignored. Attribution (deviceId) is kept as written.
+    const before = new Set((await store.listLog(item.blockId)).map((e) => e.id));
+    await store.appendLog(item.log);
+    report.entriesAdded += (await store.listLog(item.blockId)).filter((e) => !before.has(e.id)).length;
+
+    // Draft: only for a block new to this phone, and only when its base plan is here.
+    const isNew = !local && !!item.block;
+    if (isNew && item.draft && !(await store.getDraft(item.blockId))) {
+      const base = item.draft.baseVersion;
+      if (!diverged && (base === null || (await store.getVersion(item.blockId, base)))) {
+        await store.saveDraft(item.draft);
+        report.draftsAdded += 1;
+      } else report.notes.push(`${name}: the unpublished draft was left out because the plan it started from isn't on this phone.`);
+    }
+
+    // Block last, so an interrupted restore can simply be run again.
+    if (item.block && !local) {
+      const { block, dropped } = await maps.unpack(item.block, item.images);
+      await store.saveBlock(block);
+      report.blocksAdded.push(item.block.name);
+      if (dropped.length) report.notes.push(`${name}: map pictures not in the backup: ${dropped.join(', ')}. Open the plan file again to get them.`);
+    } else if (item.block && local) {
+      const repair = await maps.repair(local, item.block, item.images);
+      if (repair) {
+        await store.saveBlock(repair.block);
+        report.mapsRestored += repair.count;
+      }
+    }
+  }
+
+  const settings = await store.getSettings();
+  if (settings) {
+    const current = settings.activeBlockId ? await store.getBlock(settings.activeBlockId) : null;
+    if (!current) {
+      const wanted = file.activeBlockId && (await store.getBlock(file.activeBlockId));
+      const first = wanted ? wanted.id : file.blocks.find((b) => b.block)?.blockId;
+      if (first && (await store.getBlock(first))) await store.saveSettings({ ...settings, activeBlockId: first });
+    }
+  }
+  return report;
+}
+
+export function restoreSummary(report: RestoreReport, damaged: string[], opts: { fromAnotherPhone: boolean; role: Role }): { title: string; message: string } {
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    report.blocksAdded.length ? plural(report.blocksAdded.length, 'block') : null,
+    report.versionsAdded ? plural(report.versionsAdded, 'plan version') : null,
+    report.entriesAdded ? plural(report.entriesAdded, 'log entry', 'log entries') : null,
+    report.draftsAdded ? plural(report.draftsAdded, 'unpublished draft') : null,
+    report.mapsRestored ? plural(report.mapsRestored, 'map picture') : null,
+  ].filter((p): p is string => !!p);
+  const lines = [parts.length ? `Added ${parts.join(', ')}.` : 'Nothing new: this phone already has everything in the backup that can be added.'];
+  lines.push('Nothing on this phone was replaced or deleted.');
+  if (report.notes.length) lines.push(report.notes.join('\n'));
+  if (damaged.length) lines.push(`Left out because they can't be read:\n${damaged.join('\n')}`);
+  if (opts.fromAnotherPhone && opts.role === 'planter') {
+    lines.push("Bag-ups from the other phone keep that phone's name on them, so \"Send my day\" does not include them. If any were never sent, send this backup file to your crew boss too.");
+  }
+  return { title: damaged.length ? 'Backup restored, with problems' : 'Backup restored', message: lines.join('\n\n') };
+}
+
+/** Makes sure every part of a backup would survive being read back, so the person is told before sending it. */
+export function backupProblems(file: BackupFile): string[] {
+  return parseBackup(serializeBackup(file)).damaged;
+}
