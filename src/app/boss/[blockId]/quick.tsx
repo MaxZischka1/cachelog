@@ -12,6 +12,7 @@ import { PlanMapEditor } from '../../../ui/plan/PlanMapEditor';
 import { Screen } from '../../../ui/Screen';
 import { Sheet } from '../../../ui/Sheet';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../../../ui/store';
+import { withProgress } from '../../../ui/taskProgress';
 import { makeStyles, useColors } from '../../../ui/appearance';
 import { font, spacing } from '../../../ui/theme';
 
@@ -49,12 +50,15 @@ export default function QuickChange() {
     if (!latest || !working) return;
     setBusy(true);
     try {
-      const current = await store.getLatestVersion(blockId);
-      if (!current || current.version !== latest.version) {
-        throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
-      }
-      const v = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
-      await store.addVersion(v);
+      const v = await withProgress('Publishing the change…', async () => {
+        const current = await store.getLatestVersion(blockId);
+        if (!current || current.version !== latest.version) {
+          throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
+        }
+        const made = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
+        await store.addVersion(made);
+        return made;
+      });
       bump();
       setConfirmOpen(false);
       router.dismissTo(`/boss/${blockId}`);

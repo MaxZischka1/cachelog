@@ -98,3 +98,28 @@ it('copies a registered photo into app storage', async () => {
   });
   expect(mockCopy).toHaveBeenCalledTimes(1);
 });
+
+it('reports each real stage of a GeoPDF import, and goes quiet while the person chooses a page', async () => {
+  const seen: (string | null)[] = [];
+  await importMapFile('file:///maps/block.pdf', 'Block booklet.pdf', {
+    onProgress: (s) => seen.push(s ? s.label : null),
+    pickPdfPage: async () => 3,
+  });
+  expect(seen).toEqual([
+    'Reading the map…',
+    null, // choosing a page: nothing is running
+    'Drawing the map…',
+    'Reading the shapes…',
+  ]);
+});
+
+it('never reports a bar position that reaches the end before the import is done', async () => {
+  const fractions: number[] = [];
+  await importMapFile('file:///maps/block.pdf', 'Block booklet.pdf', {
+    onProgress: (s) => s?.fraction !== undefined && fractions.push(s.fraction),
+    pickPdfPage: async () => 3,
+  });
+  expect(fractions.length).toBeGreaterThan(1);
+  expect(Math.max(...fractions)).toBeLessThan(1);
+  expect(fractions).toEqual([...fractions].sort((a, b) => a - b));
+});
