@@ -1,16 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
 import { formatCount } from '../../../core/tally';
-import type { ID, LogEntry } from '../../../core/types';
+import type { BagUpEntry, ID, LogEntry } from '../../../core/types';
 import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { usePlanterRadio } from '../../../ui/crewRadio';
-import { fmtDay, fmtTime, speciesFromBlock } from '../../../ui/format';
+import { fmtDay, speciesFromBlock } from '../../../ui/format';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import { useLogWriter } from '../../../ui/hooks/useLogWriter';
 import { useMyDay } from '../../../ui/hooks/useMyDay';
@@ -23,6 +23,8 @@ import { NameList } from '../../../ui/planter/NameList';
 import type { Held } from '../../../ui/planter/notice';
 import { usePins } from '../../../ui/pins';
 import { matchPlanter } from '../../../ui/planterMatch';
+import { BagRow } from '../../../ui/planter/BagRow';
+import { LogPad } from '../../../ui/planter/LogPad';
 import { QuickPinSheet } from '../../../ui/planter/QuickPin';
 import { hazardLines } from '../../../ui/safety';
 import { TopBar } from '../../../ui/planter/TopBar';
@@ -32,11 +34,7 @@ import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
 import { font, radii, spacing, tabular, touch } from '../../../ui/theme';
 
-/** Bundle-of-trees amounts offered as one-tap buttons. */
-const AMOUNTS = [100, 200, 300, 400];
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
-/** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
-const CHIP_SLOP = { top: 4, bottom: 4 };
 
 /**
  * Today: the planter's numbers and the bag-up log. The logging pad is fixed above the tab bar, so
@@ -99,6 +97,20 @@ export default function Today() {
     if (matchId) d.update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
   }, [matchId, d.update]);
 
+  // The pad and the rows take handlers that never change, so a tap does not redraw them. The refs
+  // are pointed at this render's closures once they exist, below.
+  const act = useRef<{ publication: string; log: (count: number, sp?: string) => void; pickCache: () => void; voidRow: (e: BagUpEntry) => void }>({ publication: '', log: () => {}, pickCache: () => {}, voidRow: () => {} });
+  act.current.publication = publication;
+  const onSpecies = useCallback((sp: string) => setSelection((prev) => {
+    const pub = act.current.publication;
+    return { ...(prev?.publication === pub ? prev : undefined), publication: pub, species: sp };
+  }), []);
+  const onLog = useCallback((count: number, sp?: string) => act.current.log(count, sp), []);
+  const onPickCache = useCallback(() => act.current.pickCache(), []);
+  const onOther = useCallback(() => { setCustomCount(undefined); setCustom(true); }, []);
+  const onFlag = useCallback(() => setFlagging(true), []);
+  const onVoidRow = useCallback((e: BagUpEntry) => act.current.voidRow(e), []);
+
   if (d.loading) return <View style={styles.screen} />;
 
   if (!d.block || !d.plan) {
@@ -160,7 +172,7 @@ export default function Today() {
       text: `Logged +${formatCount(count)} ${sp}`,
       undo: () => {
         setHeld(null);
-        voidIt(e, 'Undone right after logging').then(() => guard.reset()).catch((err) => showError('Could not undo', err, 'The bag-up still counts.'));
+        voidIt(e, 'Undone right after logging', true).then(() => guard.reset()).catch((err) => showError('Could not undo', err, 'The bag-up still counts.'));
       },
     });
     saved.catch((err) => {
@@ -178,7 +190,7 @@ export default function Today() {
       { label: 'Other reason…', value: 'other' },
     ]);
     if (picked === 'other') setVoidTarget(target);
-    else if (picked) voidIt(target, picked).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err));
+    else if (picked) voidIt(target, picked, true).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err, 'The bag-up still counts.'));
   };
 
   const pickCache = async () => {
@@ -189,6 +201,13 @@ export default function Today() {
     );
     if (id) setSelection({ ...current, publication, cacheId: id });
   };
+
+  act.current.log = log;
+  act.current.pickCache = pickCache;
+  act.current.voidRow = voidBagUp;
+  const cacheNames = new Map(d.plan.caches.map((c) => [c.id, c.name] as const));
+  const rows = [...(my.data?.bagups ?? []).map((e) => ({ e, voided: false })), ...(my.data?.voided ?? []).map((v) => ({ e: v.entry, voided: true }))]
+    .sort((a, b) => b.e.createdAt.localeCompare(a.e.createdAt));
 
   // Whole dollars: it is an estimate until the boss tallies.
   const dollars = formatCount(Math.round((my.data?.cents ?? 0) / 100));
@@ -206,7 +225,6 @@ export default function Today() {
     vs == null ? null : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))} vs yesterday`,
   ].filter(Boolean).join(' · ');
 
-  const keyHeight = { height: compact ? 56 : 76 };
   const hazards = hazardLines(d.plan.hazards, pins.open);
   const hazardText = hazards.length ? `${hazards[0]}${hazards.length > 1 ? `  +${hazards.length - 1} more` : ''}` : null;
   // A short phone has no room for a separate confirm button, so the assignment card carries it.
@@ -278,86 +296,28 @@ export default function Today() {
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
               <Text style={styles.muted}>Nothing yet today. Tap an amount to log a bag-up; it is saved on this phone. At the end of the day, tap “Send my day” and get the file to your crew boss, for example by AirDrop.</Text>
             ) : null}
-            {[...(my.data?.bagups ?? []).map((e) => ({ e, voided: false })), ...(my.data?.voided ?? []).map((v) => ({ e: v.entry, voided: true }))]
-              .sort((a, b) => b.e.createdAt.localeCompare(a.e.createdAt))
-              .map(({ e, voided }) => (
-                <Pressable
-                  key={e.id}
-                  accessibilityRole="button"
-                  accessibilityHint={voided ? undefined : 'Void this bag-up'}
-                  disabled={voided}
-                  onPress={() => void voidBagUp(e)}
-                  style={styles.row}
-                >
-                  <Text style={styles.rowTime}>{fmtTime(e.createdAt)}</Text>
-                  <Text style={[styles.rowText, voided && styles.rowVoid]} numberOfLines={1}>
-                    +{e.trees.map((t) => `${formatCount(t.count)} ${t.species}`).join(', ')}
-                  </Text>
-                  {voided ? <Text style={styles.voidTag}>VOID</Text> : <Text style={styles.rowCache}>{d.plan!.caches.find((c) => c.id === e.cacheId)?.name ?? ''}</Text>}
-                </Pressable>
-              ))}
+            {rows.map(({ e, voided }) => (
+              <BagRow key={e.id} entry={e} voided={voided} cacheName={voided ? '' : cacheNames.get(e.cacheId) ?? ''} onVoid={onVoidRow} />
+            ))}
           </View>
 
           <Button title="Send my day" subtitle="To your crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
         </ScrollView>
       </View>
 
-      <View style={styles.pad}>
-        <View style={styles.chips}>
-          {/* Many species scroll sideways; the cache picker stays put and the row never grows. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
-            {speciesOptions.map((s) => (
-              <Pressable
-                key={s}
-                accessibilityRole="button"
-                accessibilityState={{ selected: s === species }}
-                onPress={() => setSelection({ ...current, publication, species: s })}
-                hitSlop={CHIP_SLOP}
-                style={[styles.chip, !compact && styles.chipTall, s === species && styles.chipOn]}
-              >
-                <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${cache?.name ?? 'no cache'}. Change cache`} onPress={pickCache} hitSlop={CHIP_SLOP} style={[styles.cacheLink, !compact && styles.chipTall]}>
-            <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
-            <Text style={styles.cacheText} numberOfLines={1}>{cache ? cache.name : 'Pick cache'}</Text>
-            <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-          </Pressable>
-        </View>
-        {[AMOUNTS.slice(0, 2), AMOUNTS.slice(2)].map((pair) => (
-          <View key={pair[0]} style={styles.amounts}>
-            {pair.map((n) => (
-              <Pressable
-                key={n}
-                accessibilityRole="button"
-                accessibilityLabel={`Log ${n} ${species ?? ''}`}
-                onPress={() => log(n)}
-                style={({ pressed }) => [styles.amount, keyHeight, pressed && styles.amountPressed]}
-              >
-                <Text style={styles.amountText} maxFontSizeMultiplier={1.4}>+{n}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ))}
-        {/* The slot is always here, so nothing below or above it moves after the first bag-up. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={lastTrees ? `Log ${lastTrees.count} ${lastTrees.species} again` : 'Same as last, available after your first bag-up'}
-          accessibilityState={{ disabled: !lastTrees }}
-          disabled={!lastTrees}
-          onPress={() => lastTrees && log(lastTrees.count, lastTrees.species)}
-          style={({ pressed }) => [styles.repeat, { height: compact ? 56 : 64 }, !lastTrees && styles.repeatEmpty, pressed && styles.pressed]}
-        >
-          <Text style={[styles.repeatValue, !lastTrees && styles.repeatValueEmpty]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
-            {lastTrees ? `Same as last  +${formatCount(lastTrees.count)} ${lastTrees.species}` : 'Same as last'}
-          </Text>
-        </Pressable>
-        <View style={styles.secondRow}>
-          <Button style={styles.flex} title={compact ? 'Other' : 'Other amount'} accessibilityLabel="Other amount" variant="secondary" onPress={() => { setCustomCount(undefined); setCustom(true); }} />
-          <Button style={styles.flex} title="Flag this spot" variant="secondary" onPress={() => setFlagging(true)} />
-        </View>
-      </View>
+      <LogPad
+        speciesOptions={speciesOptions}
+        species={species}
+        cacheName={cache?.name}
+        compact={compact}
+        lastCount={lastTrees?.count}
+        lastSpecies={lastTrees?.species}
+        onSpecies={onSpecies}
+        onLog={onLog}
+        onPickCache={onPickCache}
+        onOther={onOther}
+        onFlag={onFlag}
+      />
 
       <QuickPinSheet visible={flagging} blockId={d.blockId} onClose={() => setFlagging(false)} onSaved={setUndo} />
 
@@ -391,7 +351,7 @@ export default function Today() {
         onSubmit={(reason) => {
           const t = voidTarget;
           setVoidTarget(null);
-          if (t) voidIt(t, reason).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err));
+          if (t) voidIt(t, reason, true).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err, 'The bag-up still counts.'));
         }}
       />
     </View>
@@ -419,27 +379,7 @@ const useStyles = makeStyles((colors) => ({
   assignmentMeta: { fontSize: font.small, color: colors.textMuted },
   staleText: { color: colors.warning, fontWeight: '700' },
 
-  pad: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
-  secondRow: { flexDirection: 'row', gap: spacing.sm },
-  repeat: { borderRadius: radii.control, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
-  repeatEmpty: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
-  repeatValue: { fontSize: font.large + 2, fontWeight: '800', color: colors.primaryText, ...tabular },
-  repeatValueEmpty: { color: colors.textMuted, fontWeight: '600' },
 
-  chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  chipScroll: { flex: 1 },
-  chipRow: { gap: spacing.sm, alignItems: 'center' },
-  chip: { minHeight: 48, minWidth: 56, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  chipTall: { minHeight: touch.min },
-  chipOn: { backgroundColor: colors.text },
-  chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  chipTextOn: { color: colors.bg },
-  cacheLink: { flexShrink: 0, maxWidth: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
-  cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
-  amounts: { flexDirection: 'row', gap: spacing.sm },
-  amount: { flex: 1, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  amountPressed: { backgroundColor: colors.primaryMuted },
-  amountText: { fontSize: font.title, fontWeight: '800', color: colors.text, ...tabular },
 
 
   logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm },
@@ -447,12 +387,6 @@ const useStyles = makeStyles((colors) => ({
   link: { fontSize: font.body, fontWeight: '600', color: colors.primaryInk },
   season: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch.min, paddingLeft: spacing.lg },
   log: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, marginTop: -spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: touch.min, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  rowTime: { width: 72, fontSize: font.small, color: colors.textMuted, ...tabular },
-  rowText: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text, ...tabular },
-  rowVoid: { textDecorationLine: 'line-through', color: colors.textFaint },
-  rowCache: { fontSize: font.small, color: colors.textMuted },
-  voidTag: { fontSize: 12, fontWeight: '800', color: colors.danger, letterSpacing: 1 },
   muted: { fontSize: font.small, color: colors.textMuted, paddingVertical: spacing.md },
   help: { fontSize: font.small, color: colors.textMuted, textAlign: 'center' },
 }));

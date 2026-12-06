@@ -21,38 +21,50 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
   const bump = useBump();
   const { settings } = useSettings();
 
+  // `showNow`: the entry is on screen already (the Today count), so the reload can wait for a pause
+  // in the tapping. Screens that wait for the write have not shown it, so they reload at once.
   const commit = useCallback(
-    (entry: LogEntry): Promise<void> => commitOptimistically(entry, (e) => store.appendLog([e]), () => bump('log')),
+    (entry: LogEntry, showNow: boolean): Promise<void> =>
+      commitOptimistically(entry, (e) => store.appendLog([e]), () => bump(showNow ? 'log' : 'log-now')),
     [store, bump],
   );
 
-  const addNow = useCallback(
-    <T extends LogEntry['type']>(type: T, fields: Fields<T>): { entry: EntryOf<T>; saved: Promise<void> } => {
+  const build = useCallback(
+    <T extends LogEntry['type']>(type: T, fields: Fields<T>): EntryOf<T> => {
       if (!blockId) throw new Error('No block selected.');
       if (!settings) throw new Error('Set up this phone first (name and role).');
-      const entry = makeEntry(type, fields, {
+      return makeEntry(type, fields, {
         blockId, day, deviceId: settings.deviceId, author: settings.userName,
         planterId: settings.role === 'planter' && settings.activeBlockId === blockId ? settings.planterId : undefined,
       });
-      return { entry, saved: commit(entry) };
     },
-    [blockId, day, settings, commit],
+    [blockId, day, settings],
   );
 
-  /** Same, for screens that wait for the write: resolves with the entry once it is stored. */
+  /** For the Today pad, whose count shows the entry at once. Throws if this phone is not set up. */
+  const addNow = useCallback(
+    <T extends LogEntry['type']>(type: T, fields: Fields<T>): { entry: EntryOf<T>; saved: Promise<void> } => {
+      const entry = build(type, fields);
+      return { entry, saved: commit(entry, true) };
+    },
+    [build, commit],
+  );
+
+  /** For screens that wait for the write: resolves with the entry once it is stored. */
   const add = useCallback(
     async <T extends LogEntry['type']>(type: T, fields: Fields<T>): Promise<EntryOf<T>> => {
-      const { entry, saved } = addNow(type, fields);
-      await saved;
+      const entry = build(type, fields);
+      await commit(entry, false);
       return entry;
     },
-    [addNow],
+    [build, commit],
   );
 
+  /** `onScreenNow`: the caller already shows the void (Today's count); otherwise the screen waits for the write. */
   const voidIt = useCallback(
-    (target: LogEntry, reason: string): Promise<void> => {
+    (target: LogEntry, reason: string, onScreenNow = false): Promise<void> => {
       if (!settings) return Promise.reject(new Error('Set up this phone first (name and role).'));
-      return commit(voidEntry(target, reason, { deviceId: settings.deviceId, author: settings.userName }));
+      return commit(voidEntry(target, reason, { deviceId: settings.deviceId, author: settings.userName }), onScreenNow);
     },
     [settings, commit],
   );

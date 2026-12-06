@@ -1,7 +1,33 @@
 import type { Block, DayString, LngLat, PlanContent, SpeciesCount } from '../core/types';
 
+/**
+ * `toLocale*String(locale, options)` builds a new formatter on every call, which costs about a
+ * millisecond each on a phone: sixty rows of times is a visible pause. Build each once.
+ */
+function once<T>(make: () => T): () => T | undefined {
+  let made: T | undefined;
+  let tried = false;
+  return () => {
+    if (!tried) {
+      tried = true;
+      try {
+        made = make();
+      } catch {
+        made = undefined; // no Intl here: callers fall back to the slow way
+      }
+    }
+    return made;
+  };
+}
+
+const intFormat = once(() => new Intl.NumberFormat('en-US'));
+const dateTimeFormat = once(() => new Intl.DateTimeFormat('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
+const timeFormat = once(() => new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit' }));
+const dayFormat = once(() => new Intl.DateTimeFormat('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }));
+
 export function fmtInt(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
+  const f = intFormat();
+  return f ? f.format(Math.round(n)) : Math.round(n).toLocaleString('en-US');
 }
 
 export function fmtCountsInline(v: SpeciesCount[]): string {
@@ -12,19 +38,20 @@ export function fmtCountsInline(v: SpeciesCount[]): string {
 export function fmtDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return dateTimeFormat()?.format(d) ?? d.toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function fmtTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
+  return timeFormat()?.format(d) ?? d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' });
 }
 
 export function fmtDay(day: DayString): string {
   const [y, m, d] = day.split('-').map((x) => parseInt(x, 10));
   if (!y || !m || !d) return day;
-  return new Date(y, m - 1, d).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+  const date = new Date(y, m - 1, d);
+  return dayFormat()?.format(date) ?? date.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 export function shiftDay(day: DayString, delta: number): DayString {

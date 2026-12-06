@@ -4,7 +4,6 @@ import type { Store } from '../core/store';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
 import { openSqliteStore } from '../db';
 import { makeStyles, useColors } from './appearance';
-import { usePendingLog, withPending } from './optimisticLog';
 import { font, spacing } from './theme';
 
 interface StoreContextValue {
@@ -13,8 +12,8 @@ interface StoreContextValue {
   revision: number;
   /** Bumped by log writes only: plan, block and settings queries do not reload for it. */
   logRevision: number;
-  /** `bump()` reloads every query. `bump('log')` is for log appends and is coalesced. */
-  bump: (what?: 'log') => void;
+  /** `bump()` reloads every query. `bump('log')` is for log appends that are already on screen: coalesced. `'log-now'` is the same, at once. */
+  bump: (what?: 'log' | 'log-now') => void;
 }
 
 /** A burst of bag-ups reloads the log once, shortly after the last tap, not once per tap. */
@@ -46,9 +45,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const bump = useCallback((what?: 'log') => {
-    if (what !== 'log') return setRevision((r) => r + 1);
+  const bump = useCallback((what?: 'log' | 'log-now') => {
+    if (!what) return setRevision((r) => r + 1);
     clearTimeout(logTimer.current);
+    if (what === 'log-now') return setLogRevision((r) => r + 1);
     logTimer.current = setTimeout(() => setLogRevision((r) => r + 1), LOG_RELOAD_MS);
   }, []);
   const value = useMemo(() => (store ? { store, revision, logRevision, bump } : null), [store, revision, logRevision, bump]);
@@ -83,7 +83,7 @@ export function useStore(): Store {
   return useStoreContext().store;
 }
 
-export function useBump(): (what?: 'log') => void {
+export function useBump(): (what?: 'log' | 'log-now') => void {
   return useStoreContext().bump;
 }
 
@@ -200,12 +200,7 @@ export function useDraft(blockId: ID | undefined) {
 
 /** Log entries for a block; `day` undefined = whole season. */
 export function useLog(blockId: ID | undefined, day?: DayString) {
-  const q = useStoreQuery<LogEntry[]>((s) => (blockId ? s.listLog(blockId, day) : Promise.resolve([])), [blockId, day]);
-  const pending = usePendingLog();
-  const queried = q.data;
-  // Taps that are still being written show at once.
-  const data = useMemo(() => (queried ? withPending(queried, pending, { blockId, day }) : queried), [queried, pending, blockId, day]);
-  return { ...q, data };
+  return useStoreQuery<LogEntry[]>((s) => (blockId ? s.listLog(blockId, day) : Promise.resolve([])), [blockId, day]);
 }
 
 export function errorMessage(e: unknown): string {
