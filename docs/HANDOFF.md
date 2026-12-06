@@ -60,7 +60,7 @@ Data-model and format changes are listed in `docs/OPEN-ITEMS.md`.
   - Zoomed views blur, because the PDF is rendered at 72 dpi and scaled by transform.
   - The PDF reader keeps the whole page, including collar and legend, for some sheets and crops others. Decide which is wanted.
   - The boss plan tab row (`src/app/boss/[blockId]/plan.tsx` around lines 62-72) and the "No radio set up" bar (`src/ui/RadioStatus.tsx`, about 44 pt) still take height from the map.
-  - The new `contentInsets` values were type-checked and tested but not yet looked at in a browser.
+  - Browser check after the `contentInsets` change: the planter Map tab fills the screen well. The boss plan editor (Cedar 07 demo) still shows the plan as a small block in the middle of a dark frame with empty space around it, which is the user's "tiny square" complaint. Fix this first: the first view in `PlanMapEditor` should zoom to the plan like the planter map does.
 - **PDF import on web:** "Open a map or file" with a PDF does nothing in the web build, because `expo-file-system` is unsupported there. Test maps were loaded through plan files.
 - **A UI article** the user asked about (a Medium post on SaaS UI examples) returned HTTP 403, so its advice was not used.
 - **UI makeover:** the user wants to plan one. A research agent was started at the end of the session and its report was not in when this file was written. Restart that research if nothing follows here: three directions, a phased plan, and questions for the user. Keep the pad fixed, the 56 pt targets and the honest status wording.
