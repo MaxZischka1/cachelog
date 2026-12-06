@@ -23,8 +23,8 @@ screen appears only while a different day is drafted. Tap count is the same as b
 
 Still slow, not yet addressed:
 
-- On a 375×667 phone the four amounts sit below "Same as last" after the first bag-up and need a
-  scroll. At 390×844 they fit. The browser has no safe-area insets, so check both on hardware.
+- On a 375×667 phone the pad is fixed and fits (checked in the browser only). The browser has no
+  safe-area insets, so check both phone sizes on hardware.
 - A new block starts with default species and no prices, even when the last block had them.
 - Drawing and map taps are only checked on the web picture map; MapLibre on iPhone is unverified.
 - Without radios, the plan still travels as a file that has to be AirDropped to the crew.

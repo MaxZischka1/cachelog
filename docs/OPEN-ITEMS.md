@@ -35,3 +35,31 @@ Tested with a fake GATT transport and in-memory state machines, never with a rad
 12. **iOS only for the saved link.** Reconnect and saving of the boss pair stay behind the existing `Platform.OS === 'ios'` checks.
 13. **Lint was not run.** ESLint is not installed in the shared dependencies. A lint command was run by mistake and tried to install it; the package manifest changes were reverted. Typecheck and tests are green except the existing missing generated PDF.js file error that also exists on the base commit.
 14. **Format changes, all additive and optional:** `Block.bossRadio`, `PlanterRadioPair.awaitingBoss`, `DeviceSettings.radioPlanReports`. Old plan files load. Older apps ignore the new fields; a planter on an older app simply sees no boss radio and uses manual entry.
+
+## Data-model and format changes in this branch (all optional, old files still load)
+
+| Change | Where | Notes |
+|---|---|---|
+| `DeviceSettings.appearance` (`day`/`night`/`system`) | `src/core/types.ts` | Stored in the settings JSON blob, no migration. `app.json` `userInterfaceStyle` is now `automatic`, and `expo-system-ui` was added for Android. Needs a new native build. |
+| `Block.bossRadio` | types | The boss radio's node and public key, carried in the plan file's block. Trusted from the file. |
+| `PlanterRadioPair.awaitingBoss` | types | Pairing state. |
+| `DeviceSettings.radioPlanReports` | types | Plan versions a planter phone reported over radio. A phone report, not a person's confirmation. |
+| `DeviceSettings.formerDevices` | types, `backup.ts` | `{deviceId, planterId}` pairs. Only a planter phone restoring that same planter's backup adopts one. Boss phones never do. |
+| `TallyEntry.pricesCents` | types, `tally/pricing.ts` | Prices in effect when the tally was saved. Older tallies still use the block's current price. Invalid values make `isValidLogEntry` drop the entry as damaged. |
+| New file kind `cachelog-backup` (`.backup.cachelog`) | `core/backup.ts` | An older app opening one says "Not a Cachelog file". `sniffFile` now returns `unknown` for non-JSON. Backup `from.planterId` is new and optional. |
+| CJ1 join frames | `docs/PROTOCOL.md` | CL1 and CB1 are unchanged. |
+| Payroll CSV | `tally/csv.ts` | A planter with bag-ups and no tally has empty cells, not 0. |
+
+## Spec conflicts to decide
+
+- The firmware forces the US region on every boot (branch `cachelog-defaults`, not merged). The mesh spec says build defaults apply only on first boot.
+- Not built: mid-day plan changes over the mesh (CP1), the boss collect view over radio, store-and-forward, power work.
+
+## Not verified anywhere (browser only, or simulation only)
+
+- Everything on a real iPhone and a real radio.
+- MapLibre labels, the hazard-area label possibly repeating, the home-indicator gap, the multi-file picker.
+- A second AirDrop arriving while the Crew files list is showing.
+- The 375-wide layout when the radio bar is present, and large text (Dynamic Type) on the pad.
+- The "Crew files received" list and the restore dialog were not reached by the capture script.
+- Lint is not configured (ESLint is not a dependency).
