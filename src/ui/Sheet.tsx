@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { TextField } from './NumberField';
-import { colors, font, spacing } from './theme';
+import { makeStyles } from './appearance';
+import { font, spacing } from './theme';
 
 /** Page-sheet modal with a title bar, scrollable body and pinned action buttons. */
 export function Sheet({
@@ -19,6 +20,7 @@ export function Sheet({
   children: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  const styles = useStyles();
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={styles.flex} edges={['top', 'bottom', 'left', 'right']}>
@@ -59,6 +61,7 @@ export function TextPromptSheet({
   onCancel: () => void;
   onSubmit: (text: string) => void;
 }) {
+  const styles = useStyles();
   const [text, setText] = useState('');
   useEffect(() => {
     if (visible) setText('');
@@ -83,7 +86,7 @@ export function TextPromptSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   header: {
     flexDirection: 'row',
@@ -98,4 +101,4 @@ const styles = StyleSheet.create({
   body: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
   actions: { padding: spacing.lg, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.borderLight },
   message: { fontSize: font.body, color: colors.text },
-});
+}));

@@ -1,3 +1,4 @@
+import { deepEqual } from './content';
 /**
  * Plain-language plan diff for the crew boss Review screen.
  *
@@ -183,7 +184,8 @@ interface Ctx {
   after: PlanContent;
 }
 
-function pieceName(ctx: Ctx, id: ID, side: 'before' | 'after'): string {
+function pieceName(ctx: Ctx, id: ID | undefined, side: 'before' | 'after'): string {
+  if (!id) return 'no piece';
   const primary = side === 'after' ? ctx.after : ctx.before;
   const other = side === 'after' ? ctx.before : ctx.after;
   return (
@@ -202,15 +204,16 @@ function cacheName(ctx: Ctx, id: ID, side: 'before' | 'after'): string {
 function assignmentChange(ctx: Ctx, name: string, planterId: ID, b?: Assignment, a?: Assignment): PlanChange | null {
   if (!b && !a) return null;
   if (!b && a) {
-    const cache = a.cacheId ? ` (${cacheName(ctx, a.cacheId, 'after')})` : '';
+    const cache = a.cacheId ? cacheName(ctx, a.cacheId, 'after') : '';
+    const destination = a.pieceId ? `${pieceName(ctx, a.pieceId, 'after')}${cache ? ` (${cache})` : ''}` : cache;
     return {
       kind: 'assignment-added',
-      text: `${name} assigned to ${pieceName(ctx, a.pieceId, 'after')}${cache}`,
-      ids: [planterId, a.pieceId, ...(a.cacheId ? [a.cacheId] : [])],
+      text: `${name} assigned to ${destination}`,
+      ids: [planterId, ...(a.pieceId ? [a.pieceId] : []), ...(a.cacheId ? [a.cacheId] : [])],
     };
   }
   if (b && !a) {
-    return { kind: 'assignment-removed', text: `${name} unassigned`, ids: [planterId, b.pieceId] };
+    return { kind: 'assignment-removed', text: `${name} unassigned`, ids: [planterId, ...(b.pieceId ? [b.pieceId] : []), ...(b.cacheId ? [b.cacheId] : [])] };
   }
   const x = b as Assignment;
   const y = a as Assignment;
@@ -218,7 +221,8 @@ function assignmentChange(ctx: Ctx, name: string, planterId: ID, b?: Assignment,
   const ids: ID[] = [planterId];
   if (x.pieceId !== y.pieceId) {
     parts.push(`${pieceName(ctx, x.pieceId, 'before')} → ${pieceName(ctx, y.pieceId, 'after')}`);
-    ids.push(x.pieceId, y.pieceId);
+    if (x.pieceId) ids.push(x.pieceId);
+    if (y.pieceId) ids.push(y.pieceId);
   }
   if ((x.cacheId ?? null) !== (y.cacheId ?? null)) {
     const from = x.cacheId ? cacheName(ctx, x.cacheId, 'before') : 'no cache';
@@ -380,7 +384,7 @@ function plural(n: number, one: string, many: string): string {
 
 function firstPublish(after: PlanContent): PlanChange[] {
   const out: PlanChange[] = [];
-  const empty: PlanContent = { ...after, planters: [], caches: [], pieces: [], assignments: [], hazards: [], notes: undefined };
+  const empty: PlanContent = { ...after, planters: [], caches: [], pieces: [], assignments: [], hazards: [], sketch: undefined, notes: undefined };
   const ctx: Ctx = { before: empty, after };
 
   // Planters + assignments
@@ -389,10 +393,11 @@ function firstPublish(after: PlanContent): PlanChange[] {
   if (planters.length > FIRST_PUBLISH_LIST_MAX) {
     out.push({ kind: 'planter-added', text: `Added ${plural(planters.length, 'planter', 'planters')}`, ids: planters.map((p) => p.id) });
     if (assignments.length) {
-      const pieces = new Set(assignments.map((a) => a.pieceId));
+      const pieces = new Set(assignments.flatMap((a) => a.pieceId ? [a.pieceId] : []));
+      const cacheOnly = assignments.filter((a) => !a.pieceId);
       out.push({
         kind: 'assignment-added',
-        text: `${plural(assignments.length, 'planter', 'planters')} assigned to ${plural(pieces.size, 'piece', 'pieces')}`,
+        text: `${plural(assignments.length, 'planter', 'planters')} assigned ${cacheOnly.length ? `(${cacheOnly.length} at a cache only)` : `to ${plural(pieces.size, 'piece', 'pieces')}`}`,
         ids: [...new Set([...assignments.map((a) => a.planterId), ...pieces])],
       });
     }
@@ -426,9 +431,24 @@ function firstPublish(after: PlanContent): PlanChange[] {
   }
 
   // Hazards: always listed (safety)
-  out.push(...hazardsSection(ctx));
+  out.push(...hazardsSection(ctx), ...sketchSection(ctx));
   out.push(...planNotesChange(undefined, after.notes));
   return out;
+}
+
+function sketchSection(ctx: Ctx): PlanChange[] {
+  const before = byId(ctx.before.sketch ?? []);
+  const after = byId(ctx.after.sketch ?? []);
+  const changes: PlanChange[] = [];
+  for (const mark of after.values()) {
+    const previous = before.get(mark.id);
+    if (!previous) changes.push({ kind: 'sketch-added', text: `Added map mark “${mark.label}”`, ids: [mark.id] });
+    else if (!deepEqual(previous, mark)) changes.push({ kind: 'sketch-changed', text: `Changed map mark “${mark.label}”`, ids: [mark.id] });
+  }
+  for (const mark of before.values()) {
+    if (!after.has(mark.id)) changes.push({ kind: 'sketch-removed', text: `Removed map mark “${mark.label}”`, ids: [mark.id] });
+  }
+  return changes;
 }
 
 // ---------- entry point ----------
@@ -443,7 +463,7 @@ export function diffPlans(before: PlanContent | null, after: PlanContent): PlanC
   out.push(...plantersSection(ctx));
   out.push(...cachesSection(ctx));
   out.push(...piecesSection(ctx));
-  out.push(...hazardsSection(ctx));
+  out.push(...hazardsSection(ctx), ...sketchSection(ctx));
   out.push(...planNotesChange(before.notes, after.notes));
   return out;
 }

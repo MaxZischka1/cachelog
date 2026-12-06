@@ -21,6 +21,12 @@ describe('pins', () => {
     expect(openPins([...log, voidEntry(resolved, 'still low', boss)]).map((p) => p.id).sort()).toEqual([wasps.id, low.id].sort());
   });
 
+  test('duplicate field reports display the same resolution regardless of arrival order', () => {
+    const first = { ...makeEntry('pin-resolved', { pinId: low.id }, boss), id: 'a' };
+    const other = { ...first, id: 'b', note: 'Also checked' };
+    expect(pinStates([first, low, other])).toEqual(pinStates([other, low, first]));
+  });
+
   test('sharing set carries pins, resolutions and their voids but not tallies', () => {
     const resolved = makeEntry('pin-resolved', { pinId: low.id }, boss);
     const v = voidEntry(wasps, 'mistake', ctx);

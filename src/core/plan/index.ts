@@ -3,6 +3,7 @@ export { distanceM, bearingDeg, compass, polygonAreaHa, centroid, pointInPolygon
 export { emptyPlan, loadList, assignmentFor } from './content';
 export {
   startDraft,
+  startWorkingDraft,
   updateDraft,
   hasChanges,
   publish,

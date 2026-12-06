@@ -1,6 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, font, radius, spacing, touch } from './theme';
+import { useColors } from './appearance';
+import { font, radii, spacing, touch, type Colors } from './theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -19,7 +20,8 @@ export interface ButtonProps {
 }
 
 export function Button({ title, onPress, variant = 'primary', size = 'normal', disabled, busy, subtitle, style, accessibilityLabel }: ButtonProps) {
-  const v = variants[variant];
+  const colors = useColors();
+  const v = variantsFor(colors)[variant];
   const off = disabled || busy;
   return (
     <Pressable
@@ -31,6 +33,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
         styles.base,
         size === 'big' && styles.big,
         size === 'small' && styles.small,
+        !!subtitle && styles.withSubtitle,
         { backgroundColor: v.bg, borderColor: v.border },
         pressed && !off && styles.pressed,
         off && styles.disabled,
@@ -48,30 +51,31 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
   );
 }
 
-const variants: Record<ButtonVariant, { bg: string; text: string; border: string }> = {
-  primary: { bg: colors.primary, text: colors.primaryText, border: colors.primary },
+const variantsFor = (colors: Colors): Record<ButtonVariant, { bg: string; text: string; border: string }> => ({
+  primary: { bg: colors.primary, text: colors.primaryText, border: colors.primaryInk },
   secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.border },
-  danger: { bg: colors.danger, text: colors.dangerText, border: colors.danger },
-  ghost: { bg: 'transparent', text: colors.text, border: colors.borderLight },
-};
+  danger: { bg: colors.dangerFill, text: colors.dangerText, border: colors.dangerFill },
+  ghost: { bg: 'transparent', text: colors.primaryInk, border: 'transparent' },
+});
 
 const styles = StyleSheet.create({
   base: {
     minHeight: touch.min,
-    borderRadius: radius,
-    borderWidth: 2,
-    paddingHorizontal: spacing.lg,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     justifyContent: 'center',
   },
   big: { minHeight: touch.big, paddingVertical: spacing.md },
+  withSubtitle: { paddingVertical: spacing.md },
   small: { minHeight: 48, paddingHorizontal: spacing.md },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   texts: { alignItems: 'center', flexShrink: 1 },
-  title: { fontSize: font.large, fontWeight: '700', textAlign: 'center' },
-  titleBig: { fontSize: font.large + 2 },
-  titleSmall: { fontSize: font.body },
-  subtitle: { fontSize: font.small, marginTop: 2, textAlign: 'center' },
-  pressed: { opacity: 0.7 },
+  title: { fontSize: font.body, fontWeight: '700', textAlign: 'center' },
+  titleBig: { fontSize: font.large },
+  titleSmall: { fontSize: font.body, fontWeight: '600' },
+  subtitle: { fontSize: font.small, marginTop: 2, opacity: 0.85, textAlign: 'center' },
+  pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.4 },
 });

@@ -1,5 +1,5 @@
 import type { Hazard, ID, LogEntry, PinEntry, PinKind, PinResolvedEntry } from '../types';
-import { activeEntries } from './log';
+import { activeEntries, compareFieldEntries } from './log';
 
 export const PIN_KINDS: { kind: PinKind; label: string; hint: string }[] = [
   { kind: 'hazard', label: 'Hazard', hint: 'Wasps, cliff, bear sign, danger tree' },
@@ -25,11 +25,15 @@ export interface PinState {
 export function pinStates(log: LogEntry[], blockId?: ID): PinState[] {
   const active = activeEntries(log).filter((e) => !blockId || e.blockId === blockId);
   const resolved = new Map<ID, PinResolvedEntry>();
-  for (const e of active) if (e.type === 'pin-resolved' && !resolved.has(e.pinId)) resolved.set(e.pinId, e);
+  for (const entry of active) {
+    if (entry.type !== 'pin-resolved') continue;
+    const first = resolved.get(entry.pinId);
+    if (!first || compareFieldEntries(entry, first) < 0) resolved.set(entry.pinId, entry);
+  }
   return active
     .filter((e): e is PinEntry => e.type === 'pin')
     .map((pin) => ({ pin, resolved: resolved.get(pin.id) ?? null }))
-    .sort((a, b) => (a.pin.createdAt < b.pin.createdAt ? 1 : a.pin.createdAt > b.pin.createdAt ? -1 : 0));
+    .sort((a, b) => compareFieldEntries(b.pin, a.pin));
 }
 
 export function openPins(log: LogEntry[], blockId?: ID): PinEntry[] {

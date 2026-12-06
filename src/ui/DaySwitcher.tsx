@@ -1,12 +1,14 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { today } from '../core/plan';
 import type { DayString } from '../core/types';
 import { Button } from './Button';
 import { fmtDay, shiftDay } from './format';
-import { colors, font, spacing } from './theme';
+import { makeStyles } from './appearance';
+import { font, spacing } from './theme';
 
 export function DaySwitcher({ day, onChange }: { day: DayString; onChange: (d: DayString) => void }) {
+  const styles = useStyles();
   const isToday = day === today();
   return (
     <View style={styles.row}>
@@ -20,11 +22,11 @@ export function DaySwitcher({ day, onChange }: { day: DayString; onChange: (d: D
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   btn: { width: 64 },
   mid: { flex: 1, alignItems: 'center' },
   day: { fontSize: font.large, fontWeight: '800', color: colors.text },
   sub: { fontSize: font.small, color: colors.textMuted },
-  link: { fontSize: font.body, color: colors.primary, fontWeight: '700', paddingVertical: 4 },
-});
+  link: { fontSize: font.body, color: colors.primaryInk, fontWeight: '700', paddingVertical: 4 },
+}));

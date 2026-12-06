@@ -5,22 +5,25 @@ import { newImportId } from './ids';
 import type { ImportResult } from './types';
 import { featuresToPieces } from './vector';
 
+function fileName(nameOrUri: string): string {
+  const clean = /^[a-z][a-z0-9+.-]*:\/\//i.test(nameOrUri) ? nameOrUri.split(/[?#]/)[0] : nameOrUri;
+  const basename = clean.slice(clean.lastIndexOf('/') + 1);
+  try {
+    return decodeURIComponent(basename);
+  } catch {
+    return basename;
+  }
+}
+
 export function extensionOf(nameOrUri: string): string {
-  const clean = nameOrUri.split(/[?#]/)[0];
-  const base = clean.slice(clean.lastIndexOf('/') + 1);
+  const base = fileName(nameOrUri);
   const dot = base.lastIndexOf('.');
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
 }
 
 /** Display name: file name without folder or extension. */
 export function layerName(nameOrUri: string): string {
-  let base = nameOrUri.split(/[?#]/)[0];
-  base = base.slice(base.lastIndexOf('/') + 1);
-  try {
-    base = decodeURIComponent(base);
-  } catch {
-    /* keep raw */
-  }
+  const base = fileName(nameOrUri);
   const dot = base.lastIndexOf('.');
   const stem = (dot > 0 ? base.slice(0, dot) : base).trim();
   return stem || 'Imported map';
@@ -28,13 +31,13 @@ export function layerName(nameOrUri: string): string {
 
 const fmt = (v: number) => v.toFixed(5);
 
-/** User-facing message for a GeoPDF until on-device PDF rendering exists. */
+/** Describe a GeoPDF’s coordinates and the conversion fallback. */
 export function describeGeoPdf(info: GeoPdfInfo | null): string {
   const how =
     'Convert it to GeoTIFF on a laptop and import the .tif instead: in QGIS, add the PDF as a raster layer and use ' +
     'Raster > Conversion > Translate (save as GeoTIFF), or run: gdal_translate -of GTiff -co COMPRESS=DEFLATE map.pdf map.tif';
   if (!info) {
-    return `This PDF has no georeferencing that Cachelog can read, and PDF maps can't be shown on the phone yet. ${how}`;
+    return `This PDF has no georeferencing that Cachelog can read. Place a flat, north-up page with its edge coordinates, or export the original map as a GeoPDF or GeoTIFF.`;
   }
   const lines = info.pages.map((p) => {
     const [tl, tr, br, bl] = p.corners;
@@ -45,7 +48,7 @@ export function describeGeoPdf(info: GeoPdfInfo | null): string {
     );
   });
   return (
-    `This GeoPDF is georeferenced, but PDF maps can't be drawn on the phone yet. ${how}\n\n` +
+    `Cachelog found geographic coordinates in this GeoPDF. If its page fails to render, use a GeoTIFF instead. ${how}\n\n` +
     `Georeference found (lat, lon):\n${lines.join('\n')}`
   );
 }

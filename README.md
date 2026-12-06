@@ -6,6 +6,12 @@ Expo SDK 58 · React Native · TypeScript · MapLibre · SQLite. Everything work
 
 See `SPEC.md` for the feature checklist and `CONTRACTS.md` for how the modules fit together.
 
+## Sketch tomorrow’s block
+
+Open a block and choose **Plan tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a piece or cache and choose **Choose planters** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, choose **Publish and send**, and share the full plan file so the crew receives the drawings.
+
+Try the [Cedar 07 practice plan](docs/examples/cedar-day-sketch.cachelog) on an updated pilot build. Sam and Jo start at the west landing, Alex starts at the east landing, and the arrow points uphill to the flagged timber edge.
+
 ## Run it on your iPhone
 
 The map (MapLibre) uses native code, so **Expo Go won't work**. You need a development build.
@@ -31,16 +37,16 @@ npx expo export --platform ios   # confirms the app bundles
 
 Every file ends in `.cachelog`. Tap one that was AirDropped to you and it opens in the app, or use any Import button; the app works out which kind it is.
 
-- **Plan (boss → crew):** Share plan → AirDrop. Carries the block, the published version, the map images and every crew pin. Older or identical versions are skipped.
+- **Plan (boss → crew):** Publish and send (or Send plan on the block screen) → AirDrop. Carries the block, the published version, the map images and every crew pin. Older or identical versions are skipped.
 - **Crew updates (anyone → boss):** "Send my updates" carries that phone's bag-ups, pins and piece status. Importing the same file twice is safe.
-- **Suggestion (boss/foreman → publishing boss):** Review → "Send as a suggestion instead". The receiver sees the change list and loads it into their draft; nothing is published until they review it.
+- **Suggestion (boss/foreman → publishing boss):** Review → "Suggest instead". The receiver sees the change list and loads it into their draft; nothing is published until they review it.
 
 See `docs/GAP-REVIEW.md` for what changed in v0.2 and why.
 
 ## Not done yet / needs a real phone
 
 - Nothing has run on a device yet. Expect MapLibre, location and file-sharing issues to show up in the first test.
-- GeoPDFs: their position is read but they can't be displayed yet. Convert to GeoTIFF first (QGIS: Raster → Conversion → Translate, or `gdal_translate in.pdf out.tif`).
+- The iPhone app renders GeoPDF images on-device. For a PDF with multiple georeferenced pages, choose the page to add. Native rendering and sharing need a device check. For a plain PDF, JPG, or PNG, import a flat, north-up map. In the full app, tap where its upper-left and lower-right corners belong on the basemap. You can also enter the west, south, east and north edges in WGS84 decimal degrees. Choose the page of a multipage PDF. For a photo from Apple Photos, first save a JPG or PNG copy to Files. Check the manually placed map against known landmarks before relying on it in the field.
 - Map label font and the OpenFreeMap basemap style are unverified (the build machine couldn't reach them).
 - Opening `.cachelog` files from AirDrop is wired up (file type registered, `/open` route) but untested on a device.
-- Sharing is still file passing. No camp Wi-Fi / phone-to-phone sync, contractor web dashboard, quality plots or radio-tag integration yet (see SPEC.md v2/later).
+- Share complete plans and crew updates as files. In a native development build, a boss can pair one verified radio per planter and send assignment-only changes from one Bluetooth connection. The crew roster remembers phone delivery and human confirmation across restarts and allows retrying one unresolved update. The baseline map must already be on each phone. The planter’s paired radio can receive while Today, Map or Plan is open. Review and confirm from Today to apply the change. After you connect, the iPhone retries the same paired radio up to three times if Bluetooth drops while Cachelog is open. The pilot requires the app in the foreground. Import the full plan file for map changes.

@@ -1,5 +1,5 @@
 /** Small immutable edit helpers for PlanContent, used with updateDraft / quickPublish. */
-import type { Assignment, Cache, Hazard, ID, PlanContent, Piece, Planter } from '../core/types';
+import type { Assignment, Cache, Hazard, ID, PlanContent, Piece, Planter, SketchMark } from '../core/types';
 
 function upsert<T extends { id: ID }>(list: T[], item: T): T[] {
   const i = list.findIndex((x) => x.id === item.id);
@@ -14,7 +14,7 @@ export const upsertCache = (cache: Cache) => (c: PlanContent): PlanContent => ({
 export const removeCache = (id: ID) => (c: PlanContent): PlanContent => ({
   ...c,
   caches: c.caches.filter((x) => x.id !== id),
-  assignments: c.assignments.map((a) => (a.cacheId === id ? { ...a, cacheId: undefined } : a)),
+  assignments: c.assignments.filter((a) => a.pieceId || a.cacheId !== id).map((a) => (a.cacheId === id ? { ...a, cacheId: undefined } : a)),
 });
 
 export const upsertPiece = (piece: Piece) => (c: PlanContent): PlanContent => ({ ...c, pieces: upsert(c.pieces, piece) });
@@ -26,6 +26,13 @@ export const removePiece = (id: ID) => (c: PlanContent): PlanContent => ({
   pieces: c.pieces.filter((x) => x.id !== id),
   assignments: c.assignments.filter((a) => a.pieceId !== id),
 });
+
+export const upsertSketchMark = (mark: SketchMark) => (c: PlanContent): PlanContent => ({ ...c, sketch: upsert(c.sketch ?? [], mark) });
+
+export const removeSketchMark = (id: ID) => (c: PlanContent): PlanContent => {
+  const sketch = c.sketch?.filter((mark) => mark.id !== id);
+  return { ...c, sketch: sketch?.length ? sketch : undefined };
+};
 
 export const upsertHazard = (h: Hazard) => (c: PlanContent): PlanContent => ({ ...c, hazards: upsert(c.hazards, h) });
 
@@ -39,10 +46,10 @@ export const removePlanter = (id: ID) => (c: PlanContent): PlanContent => ({
   assignments: c.assignments.filter((a) => a.planterId !== id),
 });
 
-/** Set (or clear, when pieceId is undefined) a planter's assignment. */
+/** Set a planter’s destination. Clear it when neither a piece nor a cache is supplied. */
 export const setAssignment = (planterId: ID, pieceId: ID | undefined, cacheId: ID | undefined) => (c: PlanContent): PlanContent => {
   const rest = c.assignments.filter((a) => a.planterId !== planterId);
-  if (!pieceId) return { ...c, assignments: rest };
+  if (!pieceId && !cacheId) return { ...c, assignments: rest };
   const a: Assignment = cacheId ? { planterId, pieceId, cacheId } : { planterId, pieceId };
   // keep order stable
   const i = c.assignments.findIndex((x) => x.planterId === planterId);

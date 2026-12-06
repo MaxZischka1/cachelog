@@ -1,0 +1,93 @@
+import { Ionicons } from '@expo/vector-icons';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import type { DayProgress } from '../../core/tally';
+import type { DayString } from '../../core/types';
+import { makeStyles, useColors } from '../appearance';
+import { fmtDateTime, fmtDay, fmtInt, fmtTime } from '../format';
+import { pinText } from '../pins';
+import { font, radii, spacing, tabular, touch } from '../theme';
+
+const n = (count: number, word: string) => `${fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
+
+/** The boss's daytime glance. Every figure carries where it came from; none of it is live. */
+export function TodayCard({ day, progress, onPins, onPieces }: { day: DayString; progress: DayProgress; onPins: () => void; onPieces: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  const { bagged, silent, pins, pieces, source, exact } = progress;
+
+  const treesFrom = bagged.newest
+    ? `From ${bagged.reporting} of ${n(bagged.roster, 'planter')}${bagged.offList ? ` and ${bagged.offList} not on the list` : ''}, newest bag-up logged ${fmtTime(bagged.newest)}`
+    : `No bag-ups dated today on this phone (${n(bagged.roster, 'planter')} on the list)`;
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.block}>
+        <Text style={styles.heading} accessibilityRole="header">Today · {fmtDay(day)}</Text>
+        <Text style={styles.source}>Only what has reached this phone from crew files or radio.</Text>
+        {exact ? null : <Text style={styles.source}>No plan for today. Crew list and pieces are from v{source.version}, made for {fmtDay(source.content.day)}.</Text>}
+      </View>
+
+      <View style={[styles.block, styles.divided]}>
+        <View style={styles.heroRow}>
+          <Text style={styles.hero}>{fmtInt(bagged.trees)}</Text>
+          <Text style={styles.label}>trees bagged</Text>
+        </View>
+        <Text style={styles.source}>{treesFrom}</Text>
+      </View>
+
+      <View style={[styles.block, styles.divided]}>
+        <Text style={styles.label}>
+          {bagged.roster === 0 ? 'No planters on this plan' : silent.length ? `Nothing yet from ${n(silent.length, 'planter')}` : 'Something from every planter'}
+        </Text>
+        {silent.length ? <Text style={styles.names} numberOfLines={2}>{silent.map((p) => p.name).join(', ')}</Text> : null}
+        <Text style={styles.source}>Looks for bag-ups, pins, piece updates and plan confirmations dated today.</Text>
+      </View>
+
+      <Row
+        label={pins.open ? n(pins.open, 'open crew pin') : 'No open crew pins'}
+        source={pins.newest ? `Newest: ${pinText(pins.newest)} · ${pins.newest.author}, ${fmtDateTime(pins.newest.createdAt)}` : 'None open on this phone'}
+        icon="flag"
+        iconColor={pins.open ? colors.warning : colors.primaryInk}
+        onPress={onPins}
+      />
+      <Row
+        label={pieces.total ? `${pieces.done} of ${n(pieces.total, 'piece')} marked done` : 'No pieces on this plan'}
+        source={pieces.lastMark ? `Latest piece mark ${fmtDateTime(pieces.lastMark.createdAt)} by ${pieces.lastMark.author}` : 'No piece marks on this phone yet'}
+        icon="checkmark-circle"
+        iconColor={colors.primaryInk}
+        onPress={onPieces}
+      />
+    </View>
+  );
+}
+
+function Row({ label, source, icon, iconColor, onPress }: { label: string; source: string; icon: React.ComponentProps<typeof Ionicons>['name']; iconColor: string; onPress: () => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.row, styles.divided, pressed && styles.pressed]}>
+      <Ionicons name={icon} size={24} color={iconColor} />
+      <View style={styles.flex}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.source} numberOfLines={2}>{source}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+    </Pressable>
+  );
+}
+
+const useStyles = makeStyles((colors) => ({
+  flex: { flex: 1 },
+  card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg },
+  block: { paddingVertical: spacing.md, gap: spacing.xs },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderLight },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, paddingVertical: spacing.sm },
+  heading: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  heroRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  hero: { ...tabular, fontSize: font.huge, fontWeight: '800', color: colors.text },
+  label: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  names: { fontSize: font.small, color: colors.textMuted },
+  source: { fontSize: font.small, color: colors.textMuted },
+  pressed: { opacity: 0.6 },
+}));

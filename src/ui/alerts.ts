@@ -1,8 +1,10 @@
-import { Alert } from 'react-native';
+import { ActionSheetIOS, Alert, Platform } from 'react-native';
 import { errorMessage } from './store';
+import { currentScheme } from './appearance';
 
-export function showError(title: string, e: unknown) {
-  Alert.alert(title, errorMessage(e));
+/** `then` says what state things are in now ("It is not in your count."). */
+export function showError(title: string, e: unknown, then?: string) {
+  Alert.alert(title, then ? `${errorMessage(e)}\n\n${then}` : errorMessage(e));
 }
 
 export function confirm(title: string, message: string, confirmLabel = 'OK', destructive = false): Promise<boolean> {
@@ -37,4 +39,31 @@ export async function attempt<T>(title: string, fn: () => Promise<T>): Promise<T
     showError(title, e);
     return undefined;
   }
+}
+
+/**
+ * A native menu that slides up from the bottom (iOS action sheet); an alert list elsewhere.
+ * Resolves undefined on cancel.
+ */
+export function chooseSheet<T extends string>(title: string, message: string | undefined, options: { label: string; value: T; destructive?: boolean }[]): Promise<T | undefined> {
+  if (Platform.OS !== 'ios') return choose(title, message, options);
+  return new Promise((resolve) => {
+    const labels = [...options.map((o) => o.label), 'Cancel'];
+    const destructive = options.map((o, i) => (o.destructive ? i : -1)).filter((i) => i >= 0);
+    ActionSheetIOS.showActionSheetWithOptions(
+      { title, message, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: destructive.length ? destructive : undefined, userInterfaceStyle: currentScheme() },
+      (i) => resolve(i < options.length ? options[i].value : undefined),
+    );
+  });
+}
+
+/** Prompt for one line of free-form input on iPhone. */
+export function promptText(title: string, message: string, value: string): Promise<string | undefined> {
+  if (Platform.OS !== 'ios') throw new Error('Manual map placement is available on iPhone. Use a GeoPDF or GeoTIFF on this device.');
+  return new Promise((resolve) => {
+    Alert.prompt(title, message, [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(undefined) },
+      { text: 'Place map', onPress: (text?: string) => resolve(text ?? '') },
+    ], 'plain-text', value);
+  });
 }

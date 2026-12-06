@@ -1,0 +1,265 @@
+{
+  "format": "cachelog-plan",
+  "formatVersion": 1,
+  "block": {
+    "id": "demo-cedar-day-sketch",
+    "name": "Cedar 07 · Sketch practice",
+    "pricesCents": {
+      "Sx": 18
+    },
+    "emergency": {},
+    "layers": [
+      {
+        "id": "road",
+        "kind": "vector",
+        "name": "Demo access road",
+        "geojson": {
+          "type": "FeatureCollection",
+          "features": [
+            {
+              "type": "Feature",
+              "properties": {
+                "name": "Access road"
+              },
+              "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                  [
+                    -123.427,
+                    53.01745
+                  ],
+                  [
+                    -123.4256,
+                    53.0176
+                  ],
+                  [
+                    -123.4228,
+                    53.01733
+                  ],
+                  [
+                    -123.4202,
+                    53.0173
+                  ],
+                  [
+                    -123.4189,
+                    53.01695
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "createdAt": "2026-12-01T22:00:00Z"
+  },
+  "version": {
+    "blockId": "demo-cedar-day-sketch",
+    "version": 1,
+    "parentVersion": null,
+    "publishedAt": "2026-12-01T22:00:00Z",
+    "content": {
+      "blockId": "demo-cedar-day-sketch",
+      "day": "2026-12-02",
+      "planters": [
+        {
+          "id": "sam",
+          "name": "Sam"
+        },
+        {
+          "id": "alex",
+          "name": "Alex"
+        },
+        {
+          "id": "jo",
+          "name": "Jo"
+        }
+      ],
+      "caches": [
+        {
+          "id": "cache-1",
+          "name": "Cache 1 · West landing",
+          "position": [
+            -123.4256,
+            53.0176
+          ],
+          "trees": [
+            {
+              "species": "Sx",
+              "count": 3200
+            }
+          ]
+        },
+        {
+          "id": "cache-4",
+          "name": "Cache 4 · East landing",
+          "position": [
+            -123.4202,
+            53.0173
+          ],
+          "trees": [
+            {
+              "species": "Sx",
+              "count": 3200
+            }
+          ]
+        }
+      ],
+      "pieces": [
+        {
+          "id": "west-1",
+          "name": "West bench",
+          "polygon": [
+            [
+              -123.4264,
+              53.01785
+            ],
+            [
+              -123.4232,
+              53.0177
+            ],
+            [
+              -123.4234,
+              53.01975
+            ],
+            [
+              -123.4261,
+              53.0195
+            ]
+          ],
+          "prescription": {
+            "spacingM": 2.3,
+            "species": [
+              "Sx"
+            ]
+          }
+        },
+        {
+          "id": "east-1",
+          "name": "East bench",
+          "polygon": [
+            [
+              -123.4231,
+              53.0177
+            ],
+            [
+              -123.4195,
+              53.01762
+            ],
+            [
+              -123.42,
+              53.01939
+            ],
+            [
+              -123.4233,
+              53.01975
+            ]
+          ],
+          "prescription": {
+            "spacingM": 2.3,
+            "species": [
+              "Sx"
+            ]
+          }
+        }
+      ],
+      "assignments": [
+        {
+          "planterId": "sam",
+          "pieceId": "west-1",
+          "cacheId": "cache-1"
+        },
+        {
+          "planterId": "alex",
+          "pieceId": "east-1",
+          "cacheId": "cache-4"
+        },
+        {
+          "planterId": "jo",
+          "cacheId": "cache-1"
+        }
+      ],
+      "hazards": [],
+      "notes": "Use the access road between the two caches.",
+      "sketch": [
+        {
+          "id": "north-edge",
+          "kind": "treeline",
+          "label": "Flagged timber edge",
+          "path": [
+            [
+              -123.4261,
+              53.0195
+            ],
+            [
+              -123.425,
+              53.01968
+            ],
+            [
+              -123.4245,
+              53.0196
+            ],
+            [
+              -123.4234,
+              53.01975
+            ],
+            [
+              -123.422,
+              53.01961
+            ],
+            [
+              -123.42,
+              53.01939
+            ]
+          ]
+        },
+        {
+          "id": "work-direction",
+          "kind": "arrow",
+          "label": "Work uphill",
+          "path": [
+            [
+              -123.42555,
+              53.01795
+            ],
+            [
+              -123.42538,
+              53.01845
+            ],
+            [
+              -123.42492,
+              53.01897
+            ]
+          ]
+        },
+        {
+          "id": "wet-toe",
+          "kind": "freehand",
+          "label": "Wet draw",
+          "path": [
+            [
+              -123.4208,
+              53.01868
+            ],
+            [
+              -123.421,
+              53.01857
+            ],
+            [
+              -123.42085,
+              53.01845
+            ],
+            [
+              -123.42115,
+              53.0182
+            ]
+          ]
+        }
+      ]
+    },
+    "author": "Demo boss",
+    "message": "Meet at the west landing. Follow the bench to the flagged edge.",
+    "quick": false
+  },
+  "exportedAt": "2026-12-01T22:00:00Z"
+}

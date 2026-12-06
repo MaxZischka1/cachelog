@@ -6,7 +6,7 @@
  * Uses Jest globals; not imported by app code.
  */
 import type { Store } from '../core/store';
-import type { Block, DeviceSettings, Draft, LogEntry, PlanContent, PlanVersion } from '../core/types';
+import type { Block, DeviceSettings, Draft, LogEntry, PlanContent, PlanVersion, RadioDispatch } from '../core/types';
 
 const content = (blockId: string, day = '2026-05-12'): PlanContent => ({
   blockId,
@@ -55,6 +55,48 @@ export function runStoreContract(name: string, makeStore: () => Promise<Store>):
     let store: Store;
     beforeEach(async () => {
       store = await makeStore();
+    });
+
+    describe('radio dispatches', () => {
+      const dispatch: RadioDispatch = {
+        blockId: 'b1', planterId: 'p1', version: 2, publishedAt: version('b1', 2).publishedAt,
+        node: 22, peerKeyHex: '10'.repeat(32), scope: 'b'.repeat(16), digest: 'c'.repeat(16), status: 'pending',
+      };
+
+      test('tracks each planter independently and never downgrades a receipt on retry', async () => {
+        await store.addVersion(version('b1', 2));
+        const second = { ...dispatch, planterId: 'p2', node: 33, peerKeyHex: '20'.repeat(32) };
+        expect(await store.advanceRadioDispatch(dispatch, 'confirmed')).toBe(false);
+        expect(await store.queueRadioDispatch(dispatch)).toBe(true);
+        expect(await store.queueRadioDispatch(second)).toBe(true);
+        expect(await store.advanceRadioDispatch(dispatch, 'delivered')).toBe(true);
+        expect(await store.queueRadioDispatch(dispatch)).toBe(true);
+        const statuses = () => store.listRadioDispatches('b1', 2, dispatch.publishedAt)
+          .then(rows => Object.fromEntries(rows.map(item => [item.planterId, item.status])));
+        expect(await statuses()).toEqual({ p1: 'delivered', p2: 'pending' });
+        expect(await store.advanceRadioDispatch(dispatch, 'confirmed')).toBe(true);
+        expect(await store.advanceRadioDispatch(dispatch, 'delivered')).toBe(false);
+        expect(await store.queueRadioDispatch(dispatch)).toBe(false);
+        expect(await statuses()).toEqual({ p1: 'confirmed', p2: 'pending' });
+      });
+
+      test('rejects stale versions, mismatched identities and replies to replaced hardware', async () => {
+        await store.addVersion(version('b1', 2));
+        expect(await store.queueRadioDispatch(dispatch)).toBe(true);
+        expect(await store.advanceRadioDispatch({ ...dispatch, digest: '0'.repeat(16) }, 'confirmed')).toBe(false);
+        const replacement = { ...dispatch, node: 44, peerKeyHex: '40'.repeat(32) };
+        expect(await store.queueRadioDispatch(replacement)).toBe(true);
+        expect(await store.advanceRadioDispatch(dispatch, 'confirmed')).toBe(false);
+        expect(await store.advanceRadioDispatch(replacement, 'delivered')).toBe(true);
+        await store.addVersion(version('b1', 3));
+        expect(await store.queueRadioDispatch(replacement)).toBe(false);
+        expect(await store.advanceRadioDispatch(replacement, 'confirmed')).toBe(false);
+        const next = { ...replacement, version: 3, publishedAt: version('b1', 3).publishedAt, status: 'pending' as const };
+        expect(await store.queueRadioDispatch(next)).toBe(true);
+        expect(await store.listRadioDispatches('b1', 3, next.publishedAt)).toEqual([next]);
+        await store.deleteBlock('b1');
+        expect(await store.listRadioDispatches('b1', 3, next.publishedAt)).toEqual([]);
+      });
     });
 
     describe('blocks', () => {

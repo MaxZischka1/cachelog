@@ -1,6 +1,6 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { Store } from '../core/store';
-import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
+import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from '../core/types';
 import { DuplicateVersionError } from './shared';
 
 /**
@@ -46,9 +46,41 @@ export const MIGRATIONS: string[] = [
     json TEXT NOT NULL
   );
   `,
+  // 1 -> 2
+  `
+  CREATE TABLE radio_dispatches (
+    block_id     TEXT NOT NULL,
+    planter_id   TEXT NOT NULL,
+    version      INTEGER NOT NULL,
+    published_at TEXT NOT NULL,
+    node         INTEGER NOT NULL,
+    peer_key     TEXT NOT NULL,
+    scope        TEXT NOT NULL,
+    digest       TEXT NOT NULL,
+    status       INTEGER NOT NULL,
+    PRIMARY KEY (block_id, planter_id)
+  );
+  `,
+  // 2 -> 3
+  `
+  CREATE TABLE radio_bag_receipts (
+    block_id   TEXT NOT NULL,
+    planter_id TEXT NOT NULL,
+    entry_id   TEXT NOT NULL,
+    digest     TEXT NOT NULL,
+    PRIMARY KEY (block_id, planter_id, entry_id, digest)
+  );
+  `,
 ];
 
 type JsonRow = { json: string };
+type DispatchRow = Omit<RadioDispatch, 'status'> & { status: number };
+const RADIO_STATES = ['pending', 'delivered', 'confirmed'] as const;
+
+function identityFor(dispatch: RadioDispatch) {
+  return [dispatch.blockId, dispatch.planterId, dispatch.version, dispatch.publishedAt,
+    dispatch.node, dispatch.peerKeyHex, dispatch.scope, dispatch.digest] as const;
+}
 
 function parse<T>(row: JsonRow | null): T | null {
   return row ? (JSON.parse(row.json) as T) : null;
@@ -105,6 +137,8 @@ class SqliteStore implements Store {
     await this.db.withTransactionAsync(async () => {
       await this.db.runAsync('DELETE FROM log WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM versions WHERE block_id = ?', [id]);
+      await this.db.runAsync('DELETE FROM radio_dispatches WHERE block_id = ?', [id]);
+      await this.db.runAsync('DELETE FROM radio_bag_receipts WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM drafts WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM blocks WHERE id = ?', [id]);
     });
@@ -169,6 +203,10 @@ class SqliteStore implements Store {
     });
   }
 
+  async getLogEntry(id: ID): Promise<LogEntry | null> {
+    return parse<LogEntry>(await this.db.getFirstAsync<JsonRow>('SELECT json FROM log WHERE id = ?', [id]));
+  }
+
   async listLog(blockId: ID, day?: DayString): Promise<LogEntry[]> {
     const rows =
       day === undefined
@@ -178,6 +216,72 @@ class SqliteStore implements Store {
             day,
           ]);
     return rows.map((r) => JSON.parse(r.json) as LogEntry);
+  }
+
+  async listRadioDispatches(blockId: ID, version: number, publishedAt: string): Promise<RadioDispatch[]> {
+    const rows = await this.db.getAllAsync<DispatchRow>(
+      `SELECT block_id AS blockId, planter_id AS planterId, version, published_at AS publishedAt,
+              node, peer_key AS peerKeyHex, scope, digest, status
+       FROM radio_dispatches WHERE block_id = ? AND version = ? AND published_at = ?`,
+      [blockId, version, publishedAt],
+    );
+    return rows.map(row => ({ ...row, status: RADIO_STATES[row.status] }));
+  }
+
+  async queueRadioDispatch(dispatch: RadioDispatch): Promise<boolean> {
+    const result = await this.db.runAsync(
+      `INSERT INTO radio_dispatches
+         (block_id, planter_id, version, published_at, node, peer_key, scope, digest, status)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, 0
+       WHERE EXISTS (
+         SELECT 1 FROM versions WHERE block_id = ? AND version = ? AND published_at = ?
+           AND version = (SELECT MAX(version) FROM versions WHERE block_id = ?)
+       )
+       ON CONFLICT (block_id, planter_id) DO UPDATE SET
+         version = excluded.version, published_at = excluded.published_at,
+         node = excluded.node, peer_key = excluded.peer_key, scope = excluded.scope, digest = excluded.digest,
+         status = CASE WHEN radio_dispatches.version = excluded.version
+                            AND radio_dispatches.published_at = excluded.published_at
+                            AND radio_dispatches.node = excluded.node AND radio_dispatches.peer_key = excluded.peer_key
+                            AND radio_dispatches.scope = excluded.scope AND radio_dispatches.digest = excluded.digest
+                       THEN radio_dispatches.status ELSE 0 END
+       WHERE radio_dispatches.status <> 2 OR radio_dispatches.version <> excluded.version
+          OR radio_dispatches.published_at <> excluded.published_at`,
+      [...identityFor(dispatch), dispatch.blockId, dispatch.version, dispatch.publishedAt, dispatch.blockId],
+    );
+    return result.changes > 0;
+  }
+
+  async advanceRadioDispatch(dispatch: RadioDispatch, status: Exclude<RadioDeliveryStatus, 'pending'>): Promise<boolean> {
+    const rank = RADIO_STATES.indexOf(status);
+    const result = await this.db.runAsync(
+      `UPDATE radio_dispatches SET status = ?
+       WHERE block_id = ? AND planter_id = ? AND version = ? AND published_at = ?
+         AND node = ? AND peer_key = ? AND scope = ? AND digest = ? AND status < ?
+         AND EXISTS (
+           SELECT 1 FROM versions WHERE block_id = ? AND version = ? AND published_at = ?
+             AND version = (SELECT MAX(version) FROM versions WHERE block_id = ?)
+         )`,
+      [rank, ...identityFor(dispatch), rank, dispatch.blockId, dispatch.version, dispatch.publishedAt, dispatch.blockId],
+    );
+    return result.changes > 0;
+  }
+
+  async listRadioBagReceipts(blockId: ID, planterId: ID): Promise<RadioBagReceipt[]> {
+    return this.db.getAllAsync<RadioBagReceipt>(
+      `SELECT block_id AS blockId, planter_id AS planterId, entry_id AS entryId, digest
+       FROM radio_bag_receipts WHERE block_id = ? AND planter_id = ?`,
+      [blockId, planterId],
+    );
+  }
+
+  async saveRadioBagReceipt(receipt: RadioBagReceipt): Promise<boolean> {
+    const result = await this.db.runAsync(
+      `INSERT OR IGNORE INTO radio_bag_receipts (block_id, planter_id, entry_id, digest)
+       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM log WHERE id = ? AND block_id = ?)`,
+      [receipt.blockId, receipt.planterId, receipt.entryId, receipt.digest, receipt.entryId, receipt.blockId],
+    );
+    return result.changes > 0;
   }
 
   // ---- settings

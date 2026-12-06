@@ -1,45 +1,51 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
+import { assignmentFor, serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
 import { shareTextFile } from '../../../ui/files';
-import { safeFileName } from '../../../ui/format';
-import { Flag } from '../../../ui/Section';
+import { fmtDay, safeFileName } from '../../../ui/format';
 import React, { useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { BlockMap } from '../../../map';
 import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
+import { withProgress } from '../../../ui/taskProgress';
 import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
+import { missingEmergency } from '../../../ui/safety';
 import { TextField } from '../../../ui/NumberField';
+import { setPlanNotes } from '../../../ui/planEdits';
 import { Screen } from '../../../ui/Screen';
-import { EmptyState, Muted, Section } from '../../../ui/Section';
-import { colors, font, radius, spacing } from '../../../ui/theme';
+import { EmptyState, Flag, Muted, Section } from '../../../ui/Section';
+import { makeStyles } from '../../../ui/appearance';
+import { font, radius, spacing } from '../../../ui/theme';
 
 /** Review the draft as a plain-language diff + ghosted map, then publish a numbered version. */
 export default function ReviewScreen() {
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const plan = usePlanDraft(blockId);
   const [message, setMessage] = useState('');
+  /** Notes being typed; undefined until the field is touched. */
+  const [notes, setNotes] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [focus, setFocus] = useState<string[] | null>(null);
 
   const allIds = useMemo(() => [...new Set(plan.changes.flatMap((c) => c.ids))], [plan.changes]);
   const home = `/boss/${blockId}`;
 
+  const saveNotes = async () => {
+    if (notes !== undefined && notes.trim() !== (plan.draft?.content.notes ?? '')) await plan.edit(setPlanNotes(notes));
+  };
+
   const doPublish = async () => {
     setBusy(true);
     try {
-      const v = await plan.publishDraft(message);
-      Alert.alert(`Published v${v.version}`, 'Send it to the crew now?', [
-        { text: 'Later', style: 'cancel', onPress: () => router.dismissTo(home) },
-        {
-          text: 'Share plan',
-          onPress: () => {
-            router.dismissTo(home);
-            router.push(`${home}/share`);
-          },
-        },
-      ]);
+      // The field may still have focus, so its blur has not saved yet.
+      const v = await withProgress('Publishing the plan…', async () => {
+        await saveNotes();
+        return plan.publishDraft(message);
+      });
+      router.dismissTo(home);
+      router.push({ pathname: '/boss/[blockId]/share', params: { blockId, send: String(v.version) } });
     } catch (e) {
       showError('Could not publish', e);
     } finally {
@@ -83,13 +89,24 @@ export default function ReviewScreen() {
     );
   }
 
+  const content = plan.draft.content;
+  const notesChanged = notes !== undefined && notes.trim() !== (content.notes ?? '');
+  const missing = missingEmergency(plan.block.emergency);
+  const cacheIds = new Set(content.caches.map(cache => cache.id));
+  const withoutCache = content.planters.filter(planter => {
+    const cacheId = assignmentFor(content, planter.id)?.cacheId;
+    return !cacheId || !cacheIds.has(cacheId);
+  });
+
   return (
     <Screen
       footer={
         <>
-          <Button title={plan.latest ? `Publish v${plan.latest.version + 1}` : 'Publish v1'} size="big" disabled={!plan.dirty} busy={busy} onPress={doPublish} />
-          <Button title="Send as a suggestion instead" subtitle="For whoever publishes this block's plan" variant="secondary" disabled={!plan.dirty || busy} onPress={doSuggest} />
-          <Button title="Discard draft" variant="ghost" onPress={doDiscard} />
+          <Button title={`Publish v${(plan.latest?.version ?? 0) + 1} and send`} subtitle={fmtDay(plan.draft.content.day)} size="big" disabled={!plan.dirty && !notesChanged} busy={busy} onPress={doPublish} />
+          <View style={styles.minor}>
+            <Button style={styles.flex} title="Suggest instead" size="small" variant="ghost" accessibilityLabel="Send as a suggestion to whoever publishes this block's plan" disabled={!plan.dirty || busy} onPress={doSuggest} />
+            <Button style={styles.flex} title="Discard draft" size="small" variant="ghost" onPress={doDiscard} />
+          </View>
         </>
       }
     >
@@ -104,6 +121,19 @@ export default function ReviewScreen() {
           style={styles.map}
         />
       </View>
+      {missing.length ? (
+        <Card title="Emergency card is incomplete" tone="warning">
+          <Text style={styles.change}>Missing: {missing.join(', ')}</Text>
+          <Button title="Add emergency details" size="small" variant="secondary" onPress={() => router.push(`/boss/block-form?blockId=${blockId}`)} />
+        </Card>
+      ) : null}
+      {withoutCache.length ? (
+        <Card title="No starting cache" tone="warning">
+          <Text style={styles.change}>{withoutCache.map(planter => planter.name).join(', ')}</Text>
+          <Button title="Edit crew assignments" size="small" variant="secondary"
+            onPress={() => router.dismissTo({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
+        </Card>
+      ) : null}
       {plan.mergeNotes.length ? (
         <Section title="The plan changed while you were drafting">
           <Muted>Your draft was moved onto v{plan.latest?.version}. Check these:</Muted>
@@ -120,13 +150,23 @@ export default function ReviewScreen() {
           </Card>
         ))}
       </Section>
-      <TextField label="Message for the crew (optional)" value={message} onChangeText={setMessage} placeholder="e.g. Jess moved to piece 6, wasps at cache 2" multiline />
+      <TextField
+        label="Notes on today's plan"
+        value={notes ?? content.notes ?? ''}
+        onChangeText={setNotes}
+        onBlur={() => saveNotes().catch((e) => showError('Could not save notes', e))}
+        placeholder="e.g. Truck leaves 6:15. Heli lift at 10."
+        multiline
+      />
+      <TextField label="What changed, in a line (optional)" value={message} onChangeText={setMessage} placeholder="e.g. Jess moved to piece 6, wasps at cache 2" multiline />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  mapWrap: { height: 300, borderRadius: radius, overflow: 'hidden', borderWidth: 2, borderColor: colors.border },
+const useStyles = makeStyles((colors) => ({
+  mapWrap: { height: 240, borderRadius: radius, overflow: 'hidden', borderWidth: 2, borderColor: colors.border },
   map: { flex: 1 },
+  flex: { flex: 1 },
+  minor: { flexDirection: 'row', gap: spacing.sm },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

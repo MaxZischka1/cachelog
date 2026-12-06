@@ -1,13 +1,18 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { newId, polygonAreaHa } from '../../core/plan';
-import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece } from '../../core/types';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, Text, View } from 'react-native';
+import { centroid, newId, polygonAreaHa } from '../../core/plan';
+import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
-import { choose, confirm, showError } from '../alerts';
+import { chooseSheet, confirm, showError } from '../alerts';
 import { Button } from '../Button';
 import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
-import { nextName, removeCache, removeHazard, removePiece, upsertCache, upsertHazard, upsertPiece } from '../planEdits';
-import { colors, font, radius, spacing } from '../theme';
+import { Sheet, TextPromptSheet } from '../Sheet';
+import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
+import { makeStyles, useColors } from '../appearance';
+import { font, radius, spacing } from '../theme';
+import { inheritedPiece } from './crewEdits';
+import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, PieceSheet } from './FeatureSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
@@ -18,15 +23,25 @@ type Tool =
   | { kind: 'draw-piece'; redrawId?: ID }
   | { kind: 'add-hazard-point' }
   | { kind: 'draw-hazard-area' }
+  | { kind: 'lasso' }
+  | { kind: 'sketch'; markKind: SketchMark['kind'] }
   | { kind: 'move'; type: 'cache' | 'hazard'; id: ID };
 
-type Selection = { type: 'cache' | 'piece' | 'hazard'; id: ID } | null;
+type Selection = { type: 'cache' | 'piece' | 'hazard' | 'sketch'; id: ID } | null;
 
 type SheetState =
   | { type: 'cache'; value: Cache; isNew: boolean }
-  | { type: 'piece'; value: Piece; isNew: boolean }
+  /** withCache: a cache area, so the piece gets its own cache in the middle when saved. */
+  | { type: 'piece'; value: Piece; isNew: boolean; withCache?: boolean }
   | { type: 'hazard'; value: Hazard; isNew: boolean }
   | null;
+
+const MARK_LABELS: Record<SketchMark['kind'], string> = {
+  treeline: 'Treeline',
+  arrow: 'Arrow',
+  freehand: 'Freehand mark',
+  label: 'Text label',
+};
 
 export interface PlanMapEditorProps {
   /** Open crew pins, shown for context while planning (not editable here). */
@@ -43,9 +58,13 @@ export interface PlanMapEditorProps {
 
 /** Full-screen map with a toolbar for adding/moving/deleting caches, pieces and hazards. */
 export function PlanMapEditor({ block, content, onEdit, footer, banner, highlightIds, pins }: PlanMapEditorProps) {
+  const styles = useStyles();
   const [tool, setTool] = useState<Tool>({ kind: 'view' });
   const [selection, setSelection] = useState<Selection>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
+  const [sketchMenu, setSketchMenu] = useState(false);
+  const [mark, setMark] = useState<SketchMark | null>(null);
+  const [crew, setCrew] = useState<CrewTarget | null>(null);
   const speciesOptions = useMemo(() => speciesFromBlock(block, content), [block, content]);
 
   const run = async (fn: (c: PlanContent) => PlanContent) => {
@@ -58,6 +77,35 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
 
   const toView = () => setTool({ kind: 'view' });
 
+  /** A new cache loaded like the last one. */
+  const freshCache = (position: LngLat): Cache => {
+    const like = [...content.caches].reverse().find((c) => c.trees.length > 0);
+    return { id: newId(), name: nextName('Cache', content.caches), position, trees: like ? like.trees.map((t) => ({ ...t })) : [] };
+  };
+
+  // Once there is something to copy, a new cache or piece is saved straight away and left selected,
+  // with what it copied on show. Only the first one stops at the form.
+  const addCache = (position: LngLat) => {
+    const cache = freshCache(position);
+    if (!cache.trees.length) return setSheet({ type: 'cache', isNew: true, value: cache });
+    setSelection({ type: 'cache', id: cache.id });
+    void run(upsertCache(cache));
+  };
+
+  const addPiece = (ring: LngLat[], withCache: boolean) => {
+    const prescription = inheritedPiece(content.pieces);
+    const piece: Piece = { id: newId(), name: nextName('Piece', content.pieces), polygon: ring, prescription };
+    if (!prescription) return setSheet({ type: 'piece', isNew: true, withCache, value: piece });
+    setSelection({ type: 'piece', id: piece.id });
+    savePiece(piece, withCache);
+  };
+
+  const savePiece = (piece: Piece, withCache: boolean) => {
+    if (!withCache) return void run(upsertPiece(piece));
+    const cache = freshCache(centroid(piece.polygon));
+    void run((c) => upsertCache(cache)(upsertPiece(piece)(c)));
+  };
+
   const mode: MapMode = (() => {
     switch (tool.kind) {
       case 'add-cache':
@@ -65,7 +113,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           kind: 'place-point',
           onPlace: (p: LngLat) => {
             toView();
-            setSheet({ type: 'cache', isNew: true, value: { id: newId(), name: nextName('Cache', content.caches), position: p, trees: [] } });
+            addCache(p);
           },
         };
       case 'add-hazard-point':
@@ -91,7 +139,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             if (existing) {
               void run(upsertPiece({ ...existing, polygon: ring }));
             } else {
-              setSheet({ type: 'piece', isNew: true, value: { id: newId(), name: nextName('Piece', content.pieces), polygon: ring } });
+              addPiece(ring, false);
             }
           },
         };
@@ -104,6 +152,28 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             toView();
             if (ring.length < 3) return;
             setSheet({ type: 'hazard', isNew: true, value: { id: newId(), kind: 'area', geometry: ring, note: '' } });
+          },
+        };
+      case 'sketch': {
+        const finish = (path: LngLat[]) => {
+          toView();
+          setMark({ id: newId(), kind: tool.markKind, label: '', path });
+        };
+        if (tool.markKind === 'label') return { kind: 'place-point', onPlace: (point) => finish([point]) };
+        return {
+          kind: 'draw-freehand',
+          open: true,
+          onCancel: toView,
+          onDone: finish,
+        };
+      }
+      case 'lasso':
+        return {
+          kind: 'draw-freehand',
+          onCancel: toView,
+          onDone: (ring: LngLat[]) => {
+            toView();
+            void labelArea(ring);
           },
         };
       case 'move': {
@@ -134,16 +204,35 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     'add-hazard-point': 'Tap the map where the hazard is.',
     'draw-piece': 'Tap the corners of the piece, then Done on the map.',
     'draw-hazard-area': 'Tap the corners of the hazard area, then Done on the map.',
+    lasso: 'Drag a finger around the area.',
+    sketch: 'Tap where the text should go.',
     move: 'Tap the new spot on the map.',
   };
 
-  const addHazard = async () => {
-    const kind = await choose('Add hazard', 'A single spot or an area?', [
-      { label: 'Spot (wasp nest, bear sign)', value: 'point' },
-      { label: 'Area (cliff band, washout)', value: 'area' },
+  /** After a lasso: what is this area? */
+  const labelArea = async (ring: LngLat[]) => {
+    const ha = fmtHa(polygonAreaHa(ring));
+    const what = await chooseSheet(`What is this area? (${ha})`, undefined, [
+      { label: 'Cache area: piece with its own cache', value: 'cache-area' },
+      { label: 'Piece', value: 'piece' },
+      { label: 'Hazard zone', value: 'hazard', destructive: true },
     ]);
-    if (kind === 'point') setTool({ kind: 'add-hazard-point' });
-    if (kind === 'area') setTool({ kind: 'draw-hazard-area' });
+    if (what === 'hazard') {
+      setSheet({ type: 'hazard', isNew: true, value: { id: newId(), kind: 'area', geometry: ring, note: '' } });
+    } else if (what === 'piece' || what === 'cache-area') {
+      addPiece(ring, what === 'cache-area');
+    }
+  };
+
+  const more = async () => {
+    const pick = await chooseSheet('Add', undefined, [
+      { label: 'Piece (tap corners)', value: 'piece' },
+      { label: 'Hazard spot', value: 'hazard-point' },
+      { label: 'Hazard area (tap corners)', value: 'hazard-area' },
+    ]);
+    if (pick === 'piece') setTool({ kind: 'draw-piece' });
+    if (pick === 'hazard-point') setTool({ kind: 'add-hazard-point' });
+    if (pick === 'hazard-area') setTool({ kind: 'draw-hazard-area' });
   };
 
   const openSelected = () => {
@@ -154,6 +243,8 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     } else if (selection.type === 'piece') {
       const v = content.pieces.find((x) => x.id === selection.id);
       if (v) setSheet({ type: 'piece', value: v, isNew: false });
+    } else if (selection.type === 'sketch') {
+      setMark(content.sketch?.find((item) => item.id === selection.id) ?? null);
     } else {
       const v = content.hazards.find((x) => x.id === selection.id);
       if (v) setSheet({ type: 'hazard', value: v, isNew: false });
@@ -165,18 +256,19 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     if (!(await confirm(`Delete ${label}?`, `This only changes the draft until you publish.${extra}`, 'Delete', true))) return;
     setSheet(null);
     setSelection(null);
-    await run(sel.type === 'cache' ? removeCache(sel.id) : sel.type === 'piece' ? removePiece(sel.id) : removeHazard(sel.id));
+    await run(sel.type === 'cache' ? removeCache(sel.id) : sel.type === 'piece' ? removePiece(sel.id) : sel.type === 'sketch' ? removeSketchMark(sel.id) : removeHazard(sel.id));
   };
 
   const selectedInfo = describe(selection, content);
-
   return (
     <View style={styles.flex}>
       <BlockMap
         block={block}
         plan={content}
         mode={mode}
+        contentInsets={{ top: 70, bottom: 84 }}
         highlightIds={highlightIds ?? (selection ? [selection.id] : undefined)}
+        onSelectSketch={(id) => { if (tool.kind === 'view') setSelection({ type: 'sketch', id }); }}
         showUserLocation
         pins={pins}
         onSelect={(sel) => {
@@ -189,9 +281,10 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {tool.kind === 'view' ? (
           <View style={styles.toolbar}>
-            <Button style={styles.tool} title="+ Cache" onPress={() => setTool({ kind: 'add-cache' })} />
-            <Button style={styles.tool} title="+ Piece" onPress={() => setTool({ kind: 'draw-piece' })} />
-            <Button style={styles.tool} title="+ Hazard" onPress={addHazard} />
+            <ToolItem icon="scan-outline" label="Draw area" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw an area by dragging: cache area, piece or hazard zone" />
+            <ToolItem icon="cube-outline" label="Add cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
+            <ToolItem icon="brush-outline" label="Sketch on the map" onPress={() => setSketchMenu(true)} />
+            <ToolItem icon="ellipsis-horizontal" label="More: add a piece or hazard" onPress={more} />
           </View>
         ) : null}
       </View>
@@ -201,8 +294,11 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           <View style={styles.selPanel}>
             <Text style={styles.selTitle}>{selectedInfo.title}</Text>
             {selectedInfo.detail ? <Text style={styles.selDetail}>{selectedInfo.detail}</Text> : null}
+            {selection.type === 'cache' || selection.type === 'piece' ? (
+              <Button title="Choose planters" onPress={() => setCrew({ type: selection.type as 'cache' | 'piece', id: selection.id })} />
+            ) : null}
             <View style={styles.selButtons}>
-              <Button style={styles.flex} size="small" title="Edit" onPress={openSelected} />
+              <Button style={styles.flex} size="small" variant="secondary" title="Edit" onPress={openSelected} />
               {selection.type === 'piece' ? (
                 <Button style={styles.flex} size="small" variant="secondary" title="Redraw" onPress={() => setTool({ kind: 'draw-piece', redrawId: selection.id })} />
               ) : selectedInfo.movable ? (
@@ -220,7 +316,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           </View>
         ) : tool.kind === 'view' ? (
           footer
-        ) : tool.kind === 'draw-piece' || tool.kind === 'draw-hazard-area' ? null : (
+        ) : tool.kind === 'draw-piece' || tool.kind === 'draw-hazard-area' || tool.kind === 'lasso' || (tool.kind === 'sketch' && tool.markKind !== 'label') ? null : (
           // The map shows its own hint at the top and Cancel/Done only for drawing; give place/move a way out.
           <View style={styles.modeBar}>
             <Text style={styles.modeText}>{instructions[tool.kind]}</Text>
@@ -229,6 +325,29 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         )}
       </View>
 
+      <Sheet visible={sketchMenu} title="Draw on the map" onClose={() => setSketchMenu(false)}>
+        {(Object.keys(MARK_LABELS) as SketchMark['kind'][]).map((kind) => (
+          <Button key={kind} title={MARK_LABELS[kind]} variant="secondary" onPress={() => {
+            setSketchMenu(false);
+            setTool({ kind: 'sketch', markKind: kind });
+          }} />
+        ))}
+      </Sheet>
+      <TextPromptSheet
+        visible={!!mark}
+        title={mark?.kind === 'label' ? 'Text label' : mark ? `Label ${MARK_LABELS[mark.kind].toLowerCase()}` : 'Label mark'}
+        placeholder={mark?.label || 'Name or instruction'}
+        confirmLabel="Save mark"
+        onCancel={() => setMark(null)}
+        onSubmit={(label) => {
+          if (mark) {
+            setSelection({ type: 'sketch', id: mark.id });
+            void run(upsertSketchMark({ ...mark, label }));
+          }
+          setMark(null);
+        }}
+      />
+      <AssignSheet target={crew} content={content} onEdit={onEdit} onClose={() => setCrew(null)} />
       <CacheSheet
         value={sheet?.type === 'cache' ? sheet.value : null}
         isNew={!!sheet?.isNew}
@@ -236,6 +355,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         onClose={() => setSheet(null)}
         onSave={(c) => {
           setSheet(null);
+          setSelection({ type: 'cache', id: c.id });
           void run(upsertCache(c));
         }}
         onDelete={() => sheet?.type === 'cache' && deleteFeature({ type: 'cache', id: sheet.value.id }, sheet.value.name)}
@@ -246,8 +366,10 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         speciesOptions={speciesOptions}
         onClose={() => setSheet(null)}
         onSave={(p) => {
+          const withCache = sheet?.type === 'piece' && sheet.withCache;
           setSheet(null);
-          void run(upsertPiece(p));
+          setSelection({ type: 'piece', id: p.id });
+          savePiece(p, !!withCache);
         }}
         onDelete={() => sheet?.type === 'piece' && deleteFeature({ type: 'piece', id: sheet.value.id }, sheet.value.name)}
       />
@@ -265,23 +387,43 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   );
 }
 
+/** One compact item of the floating tool pill. */
+function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; main?: boolean; onPress: () => void; accessibilityLabel?: string }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.toolItem, main && styles.toolItemMain, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={18} color={main ? colors.primaryText : colors.text} />
+      {main ? <Text style={[styles.toolText, styles.toolTextMain]}>{label}</Text> : null}
+    </Pressable>
+  );
+}
+
 function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; movable: boolean } | null {
   if (!sel) return null;
+  if (sel.type === 'sketch') {
+    const mark = c.sketch?.find((item) => item.id === sel.id);
+    return mark ? { title: mark.label, detail: MARK_LABELS[mark.kind], movable: false } : null;
+  }
   if (sel.type === 'cache') {
     const x = c.caches.find((v) => v.id === sel.id);
-    return x ? { title: x.name, detail: fmtCountsInline(x.trees), movable: true } : null;
+    if (!x) return null;
+    const names = c.planters.filter((p) => c.assignments.some((a) => a.planterId === p.id && a.cacheId === x.id)).map((p) => p.name);
+    return { title: x.name, detail: [fmtCountsInline(x.trees), names.join(', ')].filter(Boolean).join(' · '), movable: true };
   }
   if (sel.type === 'piece') {
     const x = c.pieces.find((v) => v.id === sel.id);
     if (!x) return null;
     const who = c.assignments.filter((a) => a.pieceId === x.id).map((a) => c.planters.find((p) => p.id === a.planterId)?.name).filter(Boolean);
-    return { title: x.name, detail: `${fmtHa(polygonAreaHa(x.polygon))}${who.length ? ` · ${who.join(', ')}` : ''}`, movable: false };
+    const rx = x.prescription;
+    const spec = [rx?.densityPerHa ? `${rx.densityPerHa}/ha` : null, rx?.spacingM ? `${rx.spacingM} m` : null, rx?.species?.join(', ') || null].filter(Boolean).join(' · ');
+    return { title: x.name, detail: [fmtHa(polygonAreaHa(x.polygon)), spec, who.join(', ') || 'nobody yet'].filter(Boolean).join(' · '), movable: false };
   }
   const x = c.hazards.find((v) => v.id === sel.id);
   return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? 'Area' : undefined, movable: x.kind === 'point' } : null;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   topBar: { position: 'absolute', top: spacing.sm, left: spacing.sm, right: spacing.sm, gap: spacing.sm },
   banner: {
@@ -295,8 +437,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     overflow: 'hidden',
   },
-  toolbar: { flexDirection: 'row', gap: spacing.sm },
-  tool: { flex: 1, paddingHorizontal: spacing.xs },
+  toolbar: { alignSelf: 'center', flexDirection: 'row', gap: 2, padding: 4, borderRadius: 999, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  toolItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: 44, paddingHorizontal: 11, borderRadius: 20 },
+  toolItemMain: { backgroundColor: colors.primary },
+  toolText: { fontSize: 14, fontWeight: '700', color: colors.text },
+  toolTextMain: { color: colors.primaryText },
   modeBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -313,4 +458,4 @@ const styles = StyleSheet.create({
   selTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
   selButtons: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

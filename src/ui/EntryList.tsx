@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { activeEntries } from '../core/tally';
 import type { LogEntry } from '../core/types';
 import { showError } from './alerts';
@@ -8,7 +8,8 @@ import { Card } from './Card';
 import { fmtTime } from './format';
 import { EmptyState, Muted } from './Section';
 import { TextPromptSheet } from './Sheet';
-import { colors, font, spacing } from './theme';
+import { makeStyles } from './appearance';
+import { font, spacing } from './theme';
 
 /**
  * Active (non-voided) log entries with a Void button. Entries are never edited; a void is a new entry with a reason.
@@ -27,6 +28,7 @@ export function EntryList({
   onVoid: (e: LogEntry, reason: string) => Promise<void>;
   emptyText?: string;
 }) {
+  const styles = useStyles();
   const [target, setTarget] = useState<LogEntry | null>(null);
   const active = activeEntries(log).filter(filter).reverse();
   const voidedCount = log.filter((e) => e.type === 'void' && log.some((t) => t.id === e.targetId && filter(t))).length;
@@ -66,9 +68,9 @@ export function EntryList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   wrap: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   flex: { flex: 1 },
   text: { fontSize: font.body, fontWeight: '700', color: colors.text },
-});
+}));

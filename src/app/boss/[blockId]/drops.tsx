@@ -17,7 +17,7 @@ import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../ui/Specie
 export default function DropsScreen() {
   const { blockId, day: dayParam } = useLocalSearchParams<{ blockId: string; day?: string }>();
   const day = dayParam || today();
-  const { block, plan, log } = useDayData(blockId, day);
+  const { block, plan, planNote, log } = useDayData(blockId, day);
   const { add, voidIt } = useLogWriter(blockId, day);
   const [cacheId, setCacheId] = useState<ID | undefined>();
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
@@ -54,6 +54,7 @@ export default function DropsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: `Cache drops · ${fmtDay(day)}` }} />
+      {planNote ? <Muted>{planNote}</Muted> : null}
       <Section title="Cache">
         <ChipPicker
           options={plan.caches.map((c) => ({ value: c.id, label: c.name }))}
@@ -68,7 +69,7 @@ export default function DropsScreen() {
       <Section title="Trees dropped" right={cache && cache.trees.length ? <Button title="Same as planned" size="small" variant="secondary" onPress={() => setTrees(cache.trees.map((t) => ({ ...t })))} /> : undefined}>
         <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
       </Section>
-      <Button title={`Log drop (${fmtInt(totalCount(trees))})`} size="big" busy={busy} onPress={save} />
+      <Button title={`Log drop (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={totalCount(trees) === 0} onPress={save} />
       <Section title="Drops today">
         <EntryList log={log} filter={(e) => e.type === 'cache-drop'} describe={describe} onVoid={voidIt} emptyText="No drops logged yet." />
       </Section>

@@ -14,6 +14,18 @@ describe('log file', () => {
     expect(f.entries[0].id).toBe(bag.id);
   });
 
+  test('file exchange preserves planter identity and accepts older unattributed field entries', () => {
+    const attributed = { ...ctx, planterId: 'p1' };
+    const pin = makeEntry('pin', { kind: 'cache-low', position: [-122, 54] }, attributed);
+    const resolution = makeEntry('pin-resolved', { pinId: pin.id }, attributed);
+    const status = makeEntry('piece-status', { pieceId: 'west', status: 'complete' }, attributed);
+    const old = makeEntry('pin', { kind: 'note', position: [-122, 54] }, ctx);
+    expect([pin, resolution, status].map(entry => entry.planterId)).toEqual(['p1', 'p1', 'p1']);
+    expect(old).not.toHaveProperty('planterId');
+    const entries = [pin, resolution, status, old];
+    expect(parseLogFile(serializeLogFile(makeLogFile(ctx.blockId, ctx.deviceId, ctx.author, entries))).entries).toEqual(entries);
+  });
+
   test('rejects garbage, plans and damaged entries', () => {
     expect(() => parseLogFile('nope')).toThrow(LogFileError);
     expect(() => parseLogFile(JSON.stringify({ format: 'cachelog-plan' }))).toThrow(/isn't a Cachelog crew update file/);

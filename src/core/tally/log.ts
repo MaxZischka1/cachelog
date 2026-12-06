@@ -41,10 +41,12 @@ type EntryOf<T extends LogEntry['type']> = Extract<LogEntry, { type: T }>;
 export function makeEntry<T extends LogEntry['type']>(
   type: T,
   fields: Omit<EntryOf<T>, keyof LogBaseFields | 'type'>,
-  ctx: { blockId: ID; day: DayString; deviceId: string; author: string },
+  ctx: { blockId: ID; day: DayString; deviceId: string; author: string; planterId?: ID },
 ): EntryOf<T> {
   const entry = {
     ...(fields as object),
+    ...((type === 'pin' || type === 'pin-resolved' || type === 'piece-status') && ctx.planterId
+      ? { planterId: ctx.planterId } : {}),
     type,
     id: newId(),
     blockId: ctx.blockId,
@@ -74,6 +76,13 @@ export function voidEntry(target: LogEntry, reason: string, ctx: { deviceId: str
 /** Active entries for one block and day, in log order. */
 export function entriesForDay(log: LogEntry[], blockId: ID, day: DayString): LogEntry[] {
   return activeEntries(log).filter((e) => e.blockId === blockId && e.day === day);
+}
+
+/** Use entry identity to settle equal timestamps consistently across phones. */
+export function compareFieldEntries(a: LogEntry, b: LogEntry): number {
+  if (a.day !== b.day) return a.day < b.day ? -1 : 1;
+  if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+  return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }
 
 /** Stable sort by (day, createdAt), keeping log order for ties. */

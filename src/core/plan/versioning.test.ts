@@ -1,7 +1,7 @@
 import type { PlanContent } from '../types';
 import { assignmentFor, emptyPlan, loadList } from './content';
 import { dayString, newId, nowIso, today } from './ids';
-import { PublishConflictError, hasChanges, publish, quickPublish, revertTo, startDraft, updateDraft } from './versioning';
+import { PublishConflictError, hasChanges, publish, quickPublish, revertTo, startDraft, startWorkingDraft, updateDraft } from './versioning';
 import { ORIGIN, sampleVersion, samplePlan } from './testFixtures';
 
 const frozen = <T>(x: T): T => {
@@ -14,6 +14,13 @@ const frozen = <T>(x: T): T => {
   walk(x);
   return x;
 };
+
+it('keeps a future planting date when reopening its plan and rolls older plans to today', () => {
+  const version = sampleVersion();
+  expect(startWorkingDraft(version.blockId, version, '2026-05-11').content.day).toBe(version.content.day);
+  expect(startWorkingDraft(version.blockId, version, '2026-05-13').content.day).toBe('2026-05-13');
+  expect(startWorkingDraft(version.blockId, null, '2026-05-11').content.day).toBe('2026-05-11');
+});
 
 describe('ids & time', () => {
   it('newId is 16 URL-safe chars and unique', () => {
@@ -193,6 +200,12 @@ describe('revertTo', () => {
     expect(v3.content).not.toBe(v1.content);
     expect(v3.quick).toBeUndefined();
     expect(v2.content.caches).toEqual([]);
+  });
+  it('keeps the plan day of the version it replaces', () => {
+    const v1 = frozen(sampleVersion(1));
+    const v2 = frozen(quickPublish(v1, (c) => ({ ...c, day: '2099-01-02' }), 'Max'));
+    const v3 = revertTo(v1, v2, 'Max');
+    expect(v3.content.day).toBe('2099-01-02');
   });
   it('rejects other blocks and future versions', () => {
     const v2 = sampleVersion(2);

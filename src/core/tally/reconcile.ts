@@ -11,7 +11,8 @@ import type {
   TallyEntry,
 } from '../types';
 import { formatCount } from './format';
-import { activeEntries, chronological, entriesForDay } from './log';
+import { tallyPricesCents } from './pricing';
+import { activeEntries, compareFieldEntries, entriesForDay } from './log';
 import { addCounts, CountMap, polygonAreaHa, sumCounts, toCounts } from './util';
 
 /**
@@ -146,12 +147,33 @@ export function earningsFor(trees: SpeciesCount[], pricesCents: Block['pricesCen
 }
 
 /**
+ * Earnings in cents for tally entries, each valued at its own saved prices (block prices for older
+ * entries). Rounds once at the end, so entries without saved prices give the same cents as before.
+ */
+export function tallyEarnings(tallies: TallyEntry[], block: Block): { cents: number; unpriced: string[] } {
+  let cents = 0;
+  const unpriced: string[] = [];
+  for (const t of tallies) {
+    const prices = tallyPricesCents(t, block);
+    for (const c of t.trees) {
+      const p = prices[c.species];
+      if (typeof p !== 'number' || !Number.isFinite(p)) {
+        if (c.count !== 0 && !unpriced.includes(c.species)) unpriced.push(c.species);
+        continue;
+      }
+      cents += p * c.count;
+    }
+  }
+  return { cents: Math.round(cents), unpriced };
+}
+
+/**
  * One row per planter in the plan (plan order), plus any planter id that appears in the day's
  * log but not in the plan ("Unknown planter"). Only plan.day entries count.
  *
  * Flags:
  *  - "Tallied 200 more than bagged" / "Tallied 200 fewer than bagged" — only when the planter
- *    logged bag-ups that day (no bag-ups = crew isn't using bag-up logging, nothing to compare).
+ *    has both bag-ups and a tally that day (nothing to compare until the boss has tallied).
  *    Tolerance: see TALLY_TOLERANCE.
  *  - "Species mix differs from bag-ups (Pl +300)" — totals agree but species don't.
  *  - "Tallied on Piece 6, not assigned" / "Tallied on a piece not in the plan".
@@ -184,7 +206,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
     if (!planter) flags.push('Not in the plan');
 
     // tallied vs bagged
-    if (bagups.length > 0) {
+    if (bagups.length > 0 && tallies.length > 0) {
       const diff = totalTallied - totalBagged;
       if (!withinTolerance(diff, totalBagged)) {
         flags.push(`Tallied ${formatCount(Math.abs(diff))} ${diff > 0 ? 'more' : 'fewer'} than bagged`);
@@ -212,7 +234,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
     if (assigned.size > 0 && tallies.length === 0) flags.push('No tally yet');
 
     // pay
-    const { cents, unpriced } = earningsFor(tallied, block.pricesCents);
+    const { cents, unpriced } = tallyEarnings(tallies, block);
     for (const sp of unpriced) flags.push(`No price for ${sp}`);
 
     return {
@@ -237,7 +259,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
  */
 export function pieceStatuses(plan: PlanContent, log: LogEntry[]): Record<ID, PieceStatus> {
   const active = activeEntries(log).filter((e) => e.blockId === plan.blockId && e.day <= plan.day);
-  const statusEntries = chronological(active.filter((e): e is PieceStatusEntry => e.type === 'piece-status'));
+  const statusEntries = active.filter((e): e is PieceStatusEntry => e.type === 'piece-status').sort(compareFieldEntries);
   const latest = new Map<ID, PieceStatus>();
   for (const s of statusEntries) latest.set(s.pieceId, s.status);
   const tallied = new Set(active.filter((e): e is TallyEntry => e.type === 'tally').map((t) => t.pieceId));

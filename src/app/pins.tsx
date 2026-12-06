@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { isOwnEntry } from '../core/backup';
 import { bearingDeg, compass, distanceM, newId, today } from '../core/plan';
 import { pinToHazard, type PinState } from '../core/tally';
 import type { ID, LngLat, PinKind } from '../core/types';
@@ -13,11 +14,13 @@ import { useLogWriter } from '../ui/hooks/useLogWriter';
 import { usePlanDraft } from '../ui/hooks/usePlanDraft';
 import { useSendUpdates } from '../ui/hooks/useSendUpdates';
 import { Segmented } from '../ui/Pickers';
+import { pinNeedsWords } from '../ui/pinKinds';
 import { PinSheet, pinText, toMapPins, usePins } from '../ui/pins';
 import { Screen } from '../ui/Screen';
 import { EmptyState, Muted } from '../ui/Section';
 import { useSettings } from '../ui/store';
-import { colors, font, radius, spacing } from '../ui/theme';
+import { makeStyles } from '../ui/appearance';
+import { font, radius, spacing } from '../ui/theme';
 
 type Tab = 'map' | 'list';
 
@@ -27,7 +30,8 @@ type Tab = 'map' | 'list';
  * and can turn a pin into a hazard in the plan.
  */
 export default function PinsScreen() {
-  const { blockId } = useLocalSearchParams<{ blockId: string }>();
+  const styles = useStyles();
+  const { blockId, place } = useLocalSearchParams<{ blockId: string; place?: PinKind }>();
   const { settings } = useSettings();
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
@@ -36,7 +40,9 @@ export default function PinsScreen() {
   const updates = useSendUpdates(blockId);
 
   const [tab, setTab] = useState<Tab>('map');
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState(!!place);
+  /** Kind already chosen on the way here ("Flag this spot" without GPS). */
+  const [chosen, setChosen] = useState<PinKind | undefined>(place);
   const [pending, setPending] = useState<{ position: LngLat; where: string } | null>(null);
   const [selectedId, setSelectedId] = useState<ID | null>(null);
   const [showResolved, setShowResolved] = useState(false);
@@ -52,7 +58,8 @@ export default function PinsScreen() {
         kind: 'place-point',
         onPlace: (p) => {
           setPlacing(false);
-          setPending({ position: p, where: 'At the spot you tapped' });
+          if (chosen && !pinNeedsWords(chosen)) void saveAt(p, chosen, undefined);
+          else setPending({ position: p, where: 'At the spot you tapped' });
         },
       }
     : { kind: 'view' };
@@ -62,15 +69,19 @@ export default function PinsScreen() {
     setPending({ position: loc.position, where: `At your location${loc.accuracyM ? ` (±${Math.round(loc.accuracyM)} m)` : ''}` });
   };
 
-  const save = async (kind: PinKind, note: string | undefined) => {
-    if (!pending) return;
+  const saveAt = async (position: LngLat, kind: PinKind, note: string | undefined) => {
     try {
-      const e = await add('pin', { kind, position: pending.position, note });
+      const e = await add('pin', { kind, position, note });
+      setChosen(undefined);
       setPending(null);
       setSelectedId(e.id);
     } catch (err) {
       showError('Could not save the pin', err);
     }
+  };
+
+  const save = async (kind: PinKind, note: string | undefined) => {
+    if (pending) await saveAt(pending.position, kind, note);
   };
 
   const resolve = async (s: PinState, note?: string) => {
@@ -123,7 +134,7 @@ export default function PinsScreen() {
   const where = (p: LngLat) => (loc.position ? `${fmtDistance(distanceM(loc.position, p))} ${compass(bearingDeg(loc.position, p))} of you` : null);
 
   const pinCard = (s: PinState, expanded: boolean) => {
-    const mine = s.pin.deviceId === settings?.deviceId;
+    const mine = !!settings && isOwnEntry(s.pin, settings);
     return (
       <Card key={s.pin.id} tone={s.resolved ? 'normal' : s.pin.kind === 'hazard' ? 'warning' : 'ok'} onPress={expanded ? undefined : () => { setSelectedId(s.pin.id); setTab('map'); }}>
         <Text style={styles.pinTitle}>{pinText(s.pin)}</Text>
@@ -174,7 +185,7 @@ export default function PinsScreen() {
             ) : placing ? (
               <>
                 <Text style={styles.hint}>Tap the map where the pin goes.</Text>
-                <Button title="Cancel" variant="secondary" onPress={() => setPlacing(false)} />
+                <Button title="Cancel" variant="secondary" onPress={() => { setPlacing(false); setChosen(undefined); }} />
               </>
             ) : (
               <View style={styles.row}>
@@ -190,7 +201,7 @@ export default function PinsScreen() {
             isBoss ? (
               <Muted>Pins go out to the whole crew with the next plan you share.</Muted>
             ) : (
-              <Button title="Send my updates to crew boss" size="big" busy={updates.sending} onPress={updates.send} />
+              <Button title="Send my day" size="big" busy={updates.sending} onPress={updates.send} />
             )
           }
         >
@@ -204,12 +215,12 @@ export default function PinsScreen() {
         </Screen>
       )}
 
-      <PinSheet visible={!!pending} where={pending?.where ?? ''} onSave={save} onClose={() => setPending(null)} />
+      <PinSheet visible={!!pending} initialKind={chosen} where={pending?.where ?? ''} onSave={save} onClose={() => setPending(null)} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1 },
   tabs: { padding: spacing.sm, backgroundColor: colors.bg },
   panel: {
@@ -228,4 +239,4 @@ const styles = StyleSheet.create({
   actions: { gap: spacing.sm, marginTop: spacing.sm },
   pinTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
   hint: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));
