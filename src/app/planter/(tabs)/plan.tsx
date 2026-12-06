@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { planterChanges } from '../../../core/plan/planterChanges';
 import { useVersions } from '../../../ui/store';
@@ -43,6 +43,8 @@ export default function Plan() {
     ? planterChanges(previous.content, d.plan, d.planter.id) : [], [previous, d.plan, d.planter]);
   const updates = useSendUpdates(d.blockId);
   const [saving, setSaving] = useState(false);
+  // "bagup" when the planter came from the Bag-up tab's confirm prompt: confirming sends them back.
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const { add } = useLogWriter(d.blockId, today());
 
   if (d.loading) return <View style={styles.screen} />;
@@ -50,8 +52,8 @@ export default function Plan() {
     return (
       <View style={styles.screen}>
         <TopBar title="Plan" />
-        <EmptyState title="No plan yet" message="Import the plan file from your crew boss.">
-          <Button title="Import plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
+        <EmptyState title="No plan yet" message="Your crew boss sends the plan as a file, for example by AirDrop. Open it from there, or tap below.">
+          <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
         </EmptyState>
       </View>
     );
@@ -103,8 +105,8 @@ export default function Plan() {
             {readersFor(d.latest, pins.log).has(d.planter.id) ? (
               <>
                 <Text style={styles.rowTitle}>You confirmed v{d.latest.version}</Text>
-                <Text style={styles.muted}>Share your updates so the crew boss can see your confirmation.</Text>
-                <Button title="Share my updates" variant="secondary" busy={updates.sending} onPress={updates.send} />
+                <Text style={styles.muted}>Saved on this phone. Your crew boss sees it after they open the file from “Send my day”. Nothing else to do now.</Text>
+                <Button title="Send my day" variant="secondary" busy={updates.sending} onPress={updates.send} />
               </>
             ) : (
               <Button title={`I’ve read plan v${d.latest.version}`} busy={saving} onPress={async () => {
@@ -112,6 +114,10 @@ export default function Plan() {
                 setSaving(true);
                 try {
                   await add('plan-read', { planterId: d.planter.id, version: d.latest.version, publishedAt: d.latest.publishedAt });
+                  if (from === 'bagup') {
+                    router.setParams({ from: '' });
+                    router.navigate({ pathname: '/planter', params: { confirmed: `${d.latest.version}.${Date.now()}` } });
+                  }
                 } catch (error) {
                   showError('Could not save confirmation', error);
                 } finally {
@@ -121,19 +127,18 @@ export default function Plan() {
             )}
           </View>
         ) : null}
-        <View>
-          <Text style={styles.pieceName}>{piece?.name ?? d.cache?.name ?? 'No assignment yet'}</Text>
-          <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : d.cache ? `Start at this cache · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
-        </View>
-
         {previous && changes.length > 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Changes since v{previous.version}</Text>
             {changes.map((change, i) => <Text key={i} style={styles.note}>{change.text}</Text>)}
           </View>
         ) : null}
+        <View>
+          <Text style={styles.pieceName}>{piece?.name ?? d.cache?.name ?? 'No assignment yet'}</Text>
+          <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : d.cache ? `Start at this cache · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
+        </View>
 
-        {rx && (rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
+        {rx &&(rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
           <View style={styles.spec}>
             <Spec label="Density" value={rx.densityPerHa ? `${formatCount(rx.densityPerHa)}` : '—'} unit={rx.densityPerHa ? '/ha' : ''} />
             <View style={styles.specRule} />
@@ -175,8 +180,8 @@ export default function Plan() {
             onPress={() => openDirections(dest).catch((e) => showError('Could not open Maps', e))}
             style={({ pressed }) => [styles.card, styles.cacheRow, pressed && styles.pressed]}
           >
-            <View style={[styles.cacheIcon, styles.dirIcon]}>
-              <Ionicons name="navigate" size={22} color={colors.text} />
+            <View style={styles.cacheIcon}>
+              <Ionicons name="navigate" size={22} color={colors.primaryInk} />
             </View>
             <View style={styles.flex}>
               <Text style={styles.rowTitle}>Directions to the block</Text>
@@ -209,8 +214,8 @@ export default function Plan() {
             Plan v{d.latest.version} · published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}
           </Text>
           <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
-          <Button title="Import new plan" variant="secondary" busy={flow.busy} onPress={flow.pick} />
-          <Button title={d.planter ? `Not ${d.planter.name}? Change` : 'Which planter am I?'} variant="ghost" size="small" onPress={() => router.push('/planter/who')} />
+          <Button title="Open plan file" variant="secondary" busy={flow.busy} onPress={flow.pick} />
+          <Button title={d.planter ? `Not ${d.planter.name}? Change` : 'Pick your name'} variant="ghost" onPress={() => router.push('/planter/who')} />
         </View>
       </ScrollView>
     </View>
@@ -257,7 +262,6 @@ const useStyles = makeStyles((colors) => ({
 
   cacheRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   cacheIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primaryMuted, alignItems: 'center', justifyContent: 'center' },
-  dirIcon: { backgroundColor: '#0A84FF' },
   cacheName: { fontSize: font.title - 4, fontWeight: '800', color: colors.text },
   rowTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
 

@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { today } from '../../core/plan';
 import { activeEntries, formatCents, seasonTotal } from '../../core/tally';
@@ -57,7 +57,15 @@ export default function PlanterTotals() {
     };
   }, [data, planterId, day]);
 
-  if (!d.planter) return <Screen><EmptyState title="Pick which planter you are first" /></Screen>;
+  if (!d.planter) {
+    return (
+      <Screen>
+        <EmptyState title="Pick your name first" message="Totals are for one planter.">
+          <Button title="Pick your name" size="big" onPress={() => router.push('/planter/who')} />
+        </EmptyState>
+      </Screen>
+    );
+  }
   if (!t) return <Screen>{null}</Screen>;
 
   const avg = t.days > 0 ? Math.round(t.seasonBag.count / t.days) : 0;
@@ -82,8 +90,8 @@ export default function PlanterTotals() {
           {t.seasonTallied > 0 ? <InfoRow label="Tallied (paid)" value={`${fmtInt(t.seasonTallied)} · ${formatCents(t.seasonTally.cents)}`} /> : null}
         </Card>
       </Section>
-      <Button title="Send my updates to crew boss" size="big" busy={updates.sending} onPress={updates.send} />
-      <Muted>AirDrop the file to your crew boss at the end of the day. Sending it twice is fine.</Muted>
+      <Button title="Send my day" size="big" busy={updates.sending} onPress={updates.send} />
+      <Muted>At the end of the day, get the file to your crew boss, for example by AirDrop. Sending it twice is fine.</Muted>
       <Muted>Estimates use the tree prices in the plan file and your bag-ups. Pay is based on the crew boss’s tallies.</Muted>
     </Screen>
   );

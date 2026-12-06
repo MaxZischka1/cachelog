@@ -21,20 +21,20 @@ export function useSendUpdates(blockId: ID | undefined) {
     setSending(true);
     try {
       const [settings, block, log] = await Promise.all([store.getSettings(), store.getBlock(blockId), store.listLog(blockId)]);
-      if (!settings || !block) throw new Error('Import a plan first.');
+      if (!settings || !block) throw new Error('Open a plan file first.');
       const mine = log.filter((e) => e.deviceId === settings.deviceId);
       if (mine.length === 0) {
-        Alert.alert('Nothing to send yet', 'Log a bag-up or drop a pin first.');
+        Alert.alert('Nothing to send yet', 'Log a bag-up, confirm the plan or drop a pin first.');
         return;
       }
       const file = makeLogFile(blockId, settings.deviceId, settings.userName, mine);
       await shareTextFile(`${safeFileName(settings.userName)}-${safeFileName(block.name)}-${today()}${LOG_FILE_EXTENSION}`, serializeLogFile(file), {
         mimeType: 'application/json',
         UTI: 'com.cachelog.file',
-        dialogTitle: 'Send my updates to the crew boss',
+        dialogTitle: 'Send my day',
       });
     } catch (e) {
-      showError('Could not send updates', e);
+      showError('Could not send your day', e);
     } finally {
       setSending(false);
     }

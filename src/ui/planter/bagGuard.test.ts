@@ -31,4 +31,22 @@ describe('bag-up guard', () => {
     g.reset();
     expect(g.begin('c1:Sx:200', 200)).toBe('ok');
   });
+
+  test('a deliberate tap after the refusal goes through, a bounce does not', () => {
+    const g = createBagGuard(2500);
+    g.begin('c1:Sx:200', 0);
+    g.end(true, 50);
+    expect(g.begin('c1:Sx:200', 300)).toBe('repeat');
+    expect(g.begin('c1:Sx:200', 500)).toBe('repeat');
+    expect(g.begin('c1:Sx:200', 1000)).toBe('ok');
+    g.end(true, 1050);
+    expect(g.begin('c1:Sx:200', 1200)).toBe('repeat');
+  });
+
+  test('a phone clock that jumps backwards never blocks a bag-up', () => {
+    const g = createBagGuard(2500);
+    g.begin('c1:Sx:200', 10_000_000);
+    g.end(true, 10_000_100);
+    expect(g.begin('c1:Sx:200', 5_000_000)).toBe('ok');
+  });
 });
