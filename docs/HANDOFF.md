@@ -63,7 +63,7 @@ Data-model and format changes are listed in `docs/OPEN-ITEMS.md`.
   - Browser check after the `contentInsets` change: the planter Map tab fills the screen well. The boss plan editor (Cedar 07 demo) still shows the plan as a small block in the middle of a dark frame with empty space around it, which is the user's "tiny square" complaint. Fix this first: the first view in `PlanMapEditor` should zoom to the plan like the planter map does.
 - **PDF import on web:** "Open a map or file" with a PDF does nothing in the web build, because `expo-file-system` is unsupported there. Test maps were loaded through plan files.
 - **A UI article** the user asked about (a Medium post on SaaS UI examples) returned HTTP 403, so its advice was not used.
-- **UI makeover:** the user wants to plan one. A research agent was started at the end of the session and its report was not in when this file was written. Restart that research if nothing follows here: three directions, a phased plan, and questions for the user. Keep the pad fixed, the 56 pt targets and the honest status wording.
+- **UI makeover:** the plan is in `docs/UI-MAKEOVER.md` (recommended: direction A, native iPhone look with the glare rules kept). It is not started. Its five questions need the user's answers first.
 - **Expo Go:** opening the project in Expo Go on the user's phone failed with "There was a problem running the requested project". The cause was not looked into. A development build is needed anyway for MapLibre, Bluetooth and Day/Night.
 - **Lint:** `npx expo lint` tries to install ESLint, which changes `package.json`. Lint has not run.
 - **Unmerged agent worktrees** remain under `.claude/worktrees/` (untracked). Delete them only with the user's OK.
