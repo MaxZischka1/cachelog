@@ -265,6 +265,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         block={block}
         plan={content}
         mode={mode}
+        contentInsets={{ top: 70, bottom: 84 }}
         highlightIds={highlightIds ?? (selection ? [selection.id] : undefined)}
         onSelectSketch={(id) => { if (tool.kind === 'view') setSelection({ type: 'sketch', id }); }}
         showUserLocation

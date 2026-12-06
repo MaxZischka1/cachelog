@@ -52,7 +52,7 @@ export default function PlanterMap() {
     if (d.cache) lines.push(`${d.cache.name}: ${dir(loc.position, d.cache.position)}`);
   } else {
     if (d.cache) lines.push(`Cache: ${d.cache.name}`);
-    lines.push(loc.permission === 'denied' ? 'Location is off — allow it in Settings to see where you are.' : 'Waiting for GPS…');
+    lines.push(loc.permission === 'denied' ? 'Location is off. Allow it in Settings.' : 'Waiting for GPS…');
   }
 
   return (
@@ -68,6 +68,7 @@ export default function PlanterMap() {
         pins={pins.mapPins}
         showUserLocation
         userLocation={loc}
+        contentInsets={{ top: insets.top + 120 }}
         style={styles.flex}
       />
       <View style={[styles.card, { top: insets.top + spacing.sm }]} pointerEvents="none">

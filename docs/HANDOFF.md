@@ -48,6 +48,22 @@ Data-model and format changes are listed in `docs/OPEN-ITEMS.md`.
 2. Decide: pad button size, firmware merge, website direction.
 3. When boards arrive: follow `docs/TESTING.md`. Not built: mid-day plan changes over radio, boss collect view over radio, store-and-forward, power work.
 
-## Other work started in this session
+## Later work in this session (all merged into `mesh-sync`)
 
-See the bottom section "Agents in flight" if present (maps, UI polish, website). It is updated when they finish.
+- **UI polish, two rounds.** The "I am…" picker is a grouped list (`src/ui/planter/NameList.tsx`). Buttons, fields, chips and keys share a 14 pt radius. There is one orange (primary) action per screen. Role choice is a list with checks (`ChoiceList` in `src/ui/Pickers.tsx`), and appearance is a segmented control labelled Day / Night / Auto. Empty states take an icon. The Today card is tighter. The bag-up pad geometry is unchanged.
+- **Picture map** (`src/map/ImageMap.tsx`). It fills the view and the first view zooms to the plan. Markers scale with zoom, with a cap. Labels that would collide are dropped. The map takes an optional `contentInsets` prop, which `PlanMapEditor` and the planter Map tab now pass. Test maps are USGS US Topo GeoPDFs (public domain) in `docs/test-maps/`, with plan files in four shapes under `docs/test-maps/plans/` and the generator in `docs/test-maps/tools/`.
+- **Website** in `website/` (static HTML/CSS, Inter). The user chose "the product, plainly" (Linear/Things style). The first screen is a big real screenshot. The radio add-on is a headline feature labelled "Planned. Not finished." The one button is "Email me when it's out". `hello@example.invalid` is a placeholder on every page; replace it. There is no domain yet, and nothing is deployed. Preview instructions and contrast figures are in `website/README.md`.
+
+## Open after this session
+
+- **Picture map:**
+  - Zoomed views blur, because the PDF is rendered at 72 dpi and scaled by transform.
+  - The PDF reader keeps the whole page, including collar and legend, for some sheets and crops others. Decide which is wanted.
+  - The boss plan tab row (`src/app/boss/[blockId]/plan.tsx` around lines 62-72) and the "No radio set up" bar (`src/ui/RadioStatus.tsx`, about 44 pt) still take height from the map.
+  - The new `contentInsets` values were type-checked and tested but not yet looked at in a browser.
+- **PDF import on web:** "Open a map or file" with a PDF does nothing in the web build, because `expo-file-system` is unsupported there. Test maps were loaded through plan files.
+- **A UI article** the user asked about (a Medium post on SaaS UI examples) returned HTTP 403, so its advice was not used.
+- **UI makeover:** the user wants to plan one. A research agent was started at the end of the session and its report was not in when this file was written. Restart that research if nothing follows here: three directions, a phased plan, and questions for the user. Keep the pad fixed, the 56 pt targets and the honest status wording.
+- **Expo Go:** opening the project in Expo Go on the user's phone failed with "There was a problem running the requested project". The cause was not looked into. A development build is needed anyway for MapLibre, Bluetooth and Day/Night.
+- **Lint:** `npx expo lint` tries to install ESLint, which changes `package.json`. Lint has not run.
+- **Unmerged agent worktrees** remain under `.claude/worktrees/` (untracked). Delete them only with the user's OK.
