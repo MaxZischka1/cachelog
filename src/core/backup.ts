@@ -10,7 +10,7 @@
 import type { Store } from './store';
 import { parsePlanFile } from './plan/planFile';
 import { isValidLogEntry } from './tally/logFile';
-import type { Block, Draft, ID, LogEntry, PlanVersion, Role } from './types';
+import type { Block, DeviceSettings, Draft, ID, LogEntry, PlanVersion, Role } from './types';
 
 export const BACKUP_FILE_EXTENSION = '.backup.cachelog';
 
@@ -29,8 +29,12 @@ export interface BackupFile {
   format: 'cachelog-backup';
   formatVersion: 1;
   exportedAt: string;
-  /** Whose phone it was. Shown to the person restoring; never copied into this phone's settings. */
-  from: { deviceId: string; userName: string; role: Role };
+  /**
+   * Whose phone it was. Shown to the person restoring; never copied into this phone's settings
+   * (except that a planter may choose to count the old deviceId as their own, see `canAdoptFormerDevice`).
+   * `planterId` is absent in older backups.
+   */
+  from: { deviceId: string; userName: string; role: Role; planterId?: ID };
   activeBlockId?: ID;
   blocks: BackupBlock[];
 }
@@ -61,7 +65,7 @@ export async function makeBackup(store: Store): Promise<BackupFile> {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role },
+    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role, ...(settings.role === 'planter' && settings.planterId ? { planterId: settings.planterId } : {}) },
     ...(settings.activeBlockId ? { activeBlockId: settings.activeBlockId } : {}),
     blocks,
   };
@@ -156,7 +160,7 @@ export function parseBackup(text: string): ParsedBackup {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: raw.exportedAt,
-    from: { deviceId: from.deviceId, userName: from.userName, role: from.role === 'crew-boss' ? 'crew-boss' : 'planter' },
+    from: { deviceId: from.deviceId, userName: from.userName, role: from.role === 'crew-boss' ? 'crew-boss' : 'planter', ...(typeof from.planterId === 'string' && from.planterId ? { planterId: from.planterId } : {}) },
     ...(typeof raw.activeBlockId === 'string' ? { activeBlockId: raw.activeBlockId } : {}),
     blocks,
   };
@@ -188,12 +192,19 @@ export interface RestoreReport {
   entriesAdded: number;
   draftsAdded: number;
   mapsRestored: number;
+  /** This phone now counts the backup's phone as an earlier phone of the same planter. */
+  formerDeviceAdopted: boolean;
   /** Plain-language lines about things kept as they were or left out. */
   notes: string[];
 }
 
-export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps): Promise<RestoreReport> {
-  const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, notes: [] };
+export interface RestoreOptions {
+  /** The person confirmed these bag-ups were logged on another phone of theirs. Ignored unless `canAdoptFormerDevice` agrees. */
+  adoptFormerDevice?: boolean;
+}
+
+export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps, opts: RestoreOptions = {}): Promise<RestoreReport> {
+  const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: false, notes: [] };
   for (const item of file.blocks) {
     const local = await store.getBlock(item.blockId);
     const name = item.block?.name ?? local?.name ?? 'a block';
@@ -244,7 +255,15 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
     }
   }
 
-  const settings = await store.getSettings();
+  let settings = await store.getSettings();
+  if (settings && opts.adoptFormerDevice && canAdoptFormerDevice(file, settings)) {
+    // Checked again here, so a caller cannot adopt an ID the rules above would refuse.
+    const pair = { deviceId: file.from.deviceId, planterId: settings.planterId as ID };
+    const known = (settings.formerDevices ?? []).some((d) => d.deviceId === pair.deviceId && d.planterId === pair.planterId);
+    if (!known) settings = { ...settings, formerDevices: [...(settings.formerDevices ?? []), pair] };
+    await store.saveSettings(settings);
+    report.formerDeviceAdopted = true;
+  }
   if (settings) {
     const current = settings.activeBlockId ? await store.getBlock(settings.activeBlockId) : null;
     if (!current) {
@@ -254,6 +273,41 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
     }
   }
   return report;
+}
+
+/**
+ * Whether the backup's phone can be counted as this planter's own earlier phone. Only a planter phone
+ * restoring a planter backup of the SAME planter qualifies. A crew boss phone never does, so opening a
+ * planter's backup cannot turn that planter's entries into the boss's. Backups from before `from.planterId`
+ * existed are accepted only if the entries that phone logged name this planter and nobody else.
+ */
+export function canAdoptFormerDevice(file: BackupFile, settings: DeviceSettings): boolean {
+  const mine = settings.planterId;
+  if (settings.role !== 'planter' || !mine) return false;
+  if (file.from.role !== 'planter' || !file.from.deviceId || file.from.deviceId === settings.deviceId) return false;
+  if (file.from.planterId !== undefined && file.from.planterId !== mine) return false;
+  const named = new Set<string>();
+  for (const b of file.blocks) {
+    for (const e of b.log) {
+      if (e.deviceId === file.from.deviceId && 'planterId' in e && e.planterId) named.add(e.planterId);
+    }
+  }
+  if (named.size > 1 || (named.size === 1 && !named.has(mine))) return false;
+  return file.from.planterId === mine || named.has(mine);
+}
+
+/** Earlier phones that still count as this planter's own: only while this phone is a planter phone for that same planter. */
+export function formerDeviceIds(settings: Pick<DeviceSettings, 'role' | 'planterId' | 'formerDevices'> | null | undefined): string[] {
+  if (!settings || settings.role !== 'planter' || !settings.planterId) return [];
+  return (settings.formerDevices ?? []).filter((d) => d.planterId === settings.planterId).map((d) => d.deviceId);
+}
+
+/** Logged on this phone, or on an earlier phone of this same planter. Used by "Send my day" and the radio. */
+export function isOwnEntry(entry: LogEntry, settings: Pick<DeviceSettings, 'deviceId' | 'role' | 'planterId' | 'formerDevices'>): boolean {
+  if (entry.deviceId === settings.deviceId) return true;
+  if (!formerDeviceIds(settings).includes(entry.deviceId)) return false;
+  const named = 'planterId' in entry ? entry.planterId : undefined;
+  return named === undefined || named === settings.planterId;
 }
 
 export function restoreSummary(report: RestoreReport, damaged: string[], opts: { fromAnotherPhone: boolean; role: Role }): { title: string; message: string } {
@@ -269,8 +323,10 @@ export function restoreSummary(report: RestoreReport, damaged: string[], opts: {
   lines.push('Nothing on this phone was replaced or deleted.');
   if (report.notes.length) lines.push(report.notes.join('\n'));
   if (damaged.length) lines.push(`Left out because they can't be read:\n${damaged.join('\n')}`);
-  if (opts.fromAnotherPhone && opts.role === 'planter') {
-    lines.push("Bag-ups from the other phone keep that phone's name on them, so \"Send my day\" does not include them. If any were never sent, send this backup file to your crew boss too.");
+  if (report.formerDeviceAdopted) {
+    lines.push('Bag-ups from your other phone now count as yours. "Send my day" and the radio will include them.');
+  } else if (opts.fromAnotherPhone && opts.role === 'planter') {
+    lines.push("Entries from the other phone keep that phone's name on them, so \"Send my day\" and the radio do not include them.");
   }
   return { title: damaged.length ? 'Backup restored, with problems' : 'Backup restored', message: lines.join('\n\n') };
 }

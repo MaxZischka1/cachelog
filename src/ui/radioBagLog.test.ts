@@ -136,3 +136,22 @@ test('offers legacy unassigned entries and unsupported pin voids as file-only', 
   expect(radioBagOutbox([pin, pinVoid, otherPin], [], bag.blockId, bag.planterId, bag.deviceId))
     .toEqual({ pending: [], delivered: 0, fileOnly: 2 });
 });
+
+test('radio outbox includes restored bag-ups from a former phone of this planter only', () => {
+  const old = { ...bag, id: 'old-entry', deviceId: 'old-phone' };
+  const log = [bag, old];
+  expect(radioBagOutbox(log, [], bag.blockId, bag.planterId, bag.deviceId).pending).toHaveLength(1);
+  expect(radioBagOutbox(log, [], bag.blockId, bag.planterId, bag.deviceId, ['old-phone']).pending.map(f => f.entry.id).sort()).toEqual(['entry', 'old-entry']);
+  // An old-phone entry for a different planter never goes out as this planter's.
+  const other = { ...old, id: 'other-entry', planterId: 'someone-else' };
+  expect(radioBagOutbox([other], [], bag.blockId, bag.planterId, bag.deviceId, ['old-phone']).pending).toHaveLength(0);
+});
+
+test('acknowledgements for a former phone entry are recorded', async () => {
+  const store = new MemoryStore();
+  const old = { ...bag, id: 'old-entry', deviceId: 'old-phone' };
+  await store.appendLog([old]);
+  const ack = bagAckFor(bagFrameFor(old, bag.blockId, bag.planterId));
+  expect(await recordRadioBagAck(store, ack, bag.blockId, bag.planterId, bag.deviceId)).toBe(false);
+  expect(await recordRadioBagAck(store, ack, bag.blockId, bag.planterId, bag.deviceId, ['old-phone'])).toBe(true);
+});

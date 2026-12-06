@@ -33,7 +33,7 @@ export function BackupSection() {
       <Muted>A backup only protects you once the file is off this phone. Cachelog cannot tell whether you sent or saved it.</Muted>
       <Button title="Restore from a backup" variant="secondary" busy={flow.busy} onPress={flow.pick} />
       <Muted>
-        Restoring only adds what this phone is missing. Nothing is replaced or deleted, and this phone keeps its own name, role and ID. On a new phone, set up first, then restore.
+        Restoring only adds what this phone is missing. Nothing is replaced or deleted, and this phone keeps its own name, role and ID. On a new phone, set up first (planters: pick your own name in the plan), then restore. Your own bag-ups from the old phone then go out with "Send my day" and the radio.
       </Muted>
     </Section>
   );
