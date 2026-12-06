@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Under the hood: what is built, simulated and planned | Cachelog</title>
+<meta name="description" content="An honest status page for Cachelog: what is built, what is only simulated, and what is planned, including the unfinished radio add-on.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF6A2B'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23120A06' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="wordmark" href="index.html">Cachelog</a>
+  <nav class="nav" aria-label="Main">
+    <a href="how-it-works.html">How it works</a>
+    <a href="status.html" aria-current="page">Under the hood</a>
+  </nav>
+</header>
+<p class="statusline">Beta. iPhone only. Not in the App Store yet.</p>
+
+<main id="main">
+  <section class="section" style="padding-top:clamp(3rem,8vw,6rem)" aria-labelledby="h1">
+    <h1 id="h1">Under the hood</h1>
+    <p class="lede prose" style="margin-top:1.5rem">What is built, what is only simulated, and what is still a plan. Kept short and kept honest.</p>
+    <div class="prose" style="margin-top:2rem">
+      <p><strong>Read this first.</strong> The project's own open-items list still marks behaviour on a real iPhone, and everything on a real radio, as unverified. The screens on this site come from a web build of the app, not from an iPhone.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-built">
+    <div class="group-h"><h2 id="h-built">Built</h2><span class="state">In the app, covered by automated tests</span></div>
+    <ul class="ledger">
+      <li class="reveal"><b>Bag-up logging</b><span>Big keys, Same as last, Other amount, undo. Data stays on the phone.</span></li>
+      <li class="reveal"><b>Day and Night looks</b><span>Follow the phone's setting or choose by hand.</span></li>
+      <li class="reveal"><b>Plans with versions</b><span>Pieces, caches, assignments, hazards and notes. A plain-language change list before publishing.</span></li>
+      <li class="reveal"><b>Plans and updates as <code>.cachelog</code> files</b><span>Plan, crew update, suggestion and whole-phone backup. Re-importing the same file is safe.</span></li>
+      <li class="reveal"><b>Tallies, cache drops and pay</b><span>Tallies checked against drops and bag-ups, with a pay CSV.</span></li>
+      <li class="reveal"><b>Crew pins and piece status</b><span>Flag a spot on the map and share it with the boss.</span></li>
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="h-check">
+    <div class="group-h"><h2 id="h-check">Built, still to check on a phone</h2><span class="state">Unverified outside tests and a browser</span></div>
+    <ul class="ledger">
+      <li class="reveal"><b>Maps</b><span>The map view and map-label font are unverified on a device. Importing KML, GeoTIFF and GeoPDF maps needs a device check, and a placed image map should be compared to known landmarks.</span></li>
+      <li class="reveal"><b>Opening files from AirDrop</b><span>Wired up in the app, not confirmed on a device.</span></li>
+      <li class="reveal"><b>Location and large text</b><span>Not checked on a device across screen sizes and Dynamic Type.</span></li>
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="h-sim">
+    <div class="group-h"><h2 id="h-sim">Simulated</h2><span class="state">Radio, app side only</span></div>
+    <div class="prose reveal" style="margin-top:1.5rem">
+      <p>The app's radio code runs against a fake Bluetooth connection and in-memory test setups. <strong>It has never run against a real radio.</strong> That covers:</p>
+    </div>
+    <ul class="ledger">
+      <li class="reveal"><b>Pairing a planter's radio with the boss's</b><span>A short code both people compare, then the boss allows it.</span></li>
+      <li class="reveal"><b>Message formats</b><span>Compact, size-limited frames for assignment changes, bag-ups and receipts.</span></li>
+      <li class="reveal"><b>Plan-held reports</b><span>A phone telling the boss which plan version it holds.</span></li>
+      <li class="reveal"><b>The radio screens</b><span>Type-checked only. They have not been rendered or tapped.</span></li>
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="h-plan">
+    <div class="group-h"><h2 id="h-plan">Planned. Not finished.</h2><span class="state">Not built</span></div>
+    <ul class="ledger">
+      <li class="reveal"><b>The custom radio node</b><span>A small LoRa node (RAK4630). Not bench-tested; the boards had not arrived at the time of writing. Range and reliability in a cutblock are unknown.</span></li>
+      <li class="reveal"><b>Store-and-forward</b><span>If the boss's phone is off or out of range when a report is sent, the report is not held for later.</span></li>
+      <li class="reveal"><b>Mid-day plan changes over radio</b><span>For now, a changed plan goes out as a file.</span></li>
+      <li class="reveal"><b>A boss collect view over radio, background sync and battery work</b><span>Not started.</span></li>
+      <li class="reveal"><b>Anything beyond iPhone</b><span>No Android app, no web app, no App Store listing yet.</span></li>
+    </ul>
+  </section>
+
+  <section class="section" aria-labelledby="h-hear">
+    <div class="reveal">
+      <h2 id="h-hear">Hear when it's out.</h2>
+      <a class="btn" style="margin-top:2rem" href="mailto:hello@example.invalid?subject=Email%20me%20when%20Cachelog%20is%20out">Email me when it's out</a>
+      <p class="placeholder-note">Placeholder: <code>hello@example.invalid</code> is not a real address. It must be replaced before this page is published.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>Cachelog. Beta, iPhone only.</span>
+  <span><a href="index.html">Home</a> · <a href="how-it-works.html">How it works</a></span>
+</footer>
+</body>
+</html>

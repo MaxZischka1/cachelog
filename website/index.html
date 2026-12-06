@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cachelog: count trees in one tap, even with no signal</title>
+<meta name="description" content="Cachelog is an offline-first iPhone app for tree-planting crews. Log bag-ups in one or two taps, see your piece and the block map, and move plans as files. Beta, not in the App Store yet.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FF6A2B'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23120A06' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="wordmark" href="index.html">Cachelog</a>
+  <nav class="nav" aria-label="Main">
+    <a href="how-it-works.html">How it works</a>
+    <a href="status.html">Under the hood</a>
+  </nav>
+</header>
+<p class="statusline">Beta. iPhone only. Not in the App Store yet.</p>
+
+<main id="main">
+  <section class="hero" aria-labelledby="h1">
+    <h1 id="h1">Count trees in one tap. Even with no signal.</h1>
+    <p class="lede">Cachelog is a planting crew's shared plan and bag-up log. It lives on the phone, so the block, your piece and your count are there when the signal is not.</p>
+    <div class="cta">
+      <a class="btn" href="#signup">Email me when it's out</a>
+    </div>
+    <div class="phone-wrap">
+      <figure class="phone">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/app-dark-today.webp">
+          <img src="assets/app-light-today.webp" width="640" height="1385" alt="The planter's Today screen. A count of 800 trees today, the day's assignment, four large keys for +100, +200, +300 and +400, and a Same as last key.">
+        </picture>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section split" aria-labelledby="h-planter">
+    <div class="reveal">
+      <h2 id="h-planter">Big keys for dirty hands.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>At the cache, tap +100, +200, +300 or +400. Or tap <strong>Same as last</strong>. That is the whole bag-up. For anything else there is an <strong>Other amount</strong> key, and every entry can be undone.</p>
+        <p>Keys are at least 56 points tall, with solid edges, so they hold up to gloves and glare. Your piece, the block map and any hazards the boss marked are on the phone too, with no signal needed.</p>
+      </div>
+    </div>
+    <p class="small reveal" style="align-self:end">Screens on this site come from the app's web build running a demo plan ("Cedar 07"). The names and counts are not real crew data.</p>
+  </section>
+
+  <section class="section" aria-labelledby="h-daynight">
+    <div class="reveal">
+      <h2 id="h-daynight">Day for the glare. Night for the tent.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>Two looks, same layout. Day is high contrast for noon sun on a cutblock. Night is for 5 a.m. in the dark. The app can follow the phone's setting or be set by hand.</p>
+      </div>
+    </div>
+    <div class="pair reveal">
+      <figure>
+        <div class="phone"><img src="assets/app-light-today.webp" width="640" height="1385" loading="lazy" alt="The Today screen in the Day look: white ground, black text, orange Same as last key."></div>
+        <figcaption><strong>Day</strong></figcaption>
+      </figure>
+      <figure>
+        <div class="phone"><img src="assets/app-dark-today.webp" width="640" height="1385" loading="lazy" alt="The same Today screen in the Night look: near-black ground, light text, orange Same as last key."></div>
+        <figcaption><strong>Night</strong></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section split flip" aria-labelledby="h-boss">
+    <div class="reveal">
+      <h2 id="h-boss">The boss plans once. Everyone gets the same picture.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>The crew boss draws the block on a map: caches, pieces, assignments and hazards. Each plan is numbered, so you can see what changed. Publish it, and send it to the crew.</p>
+        <p>At lunch or at the end of the day, the boss opens the crew's files in one go, enters tallies, and gets the pay figures. <a href="how-it-works.html">See the steps</a>.</p>
+      </div>
+    </div>
+    <div class="shot-pair reveal">
+      <figure>
+        <div class="phone">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/app-dark-boss-plan.webp">
+            <img src="assets/app-light-boss-plan.webp" width="640" height="1385" loading="lazy" alt="The boss's plan map with two drawn pieces, two cache markers and tools to draw an area, add a cache or sketch.">
+          </picture>
+        </div>
+        <figcaption>Plan map</figcaption>
+      </figure>
+      <figure>
+        <div class="phone">
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="assets/app-dark-boss-block.webp">
+            <img src="assets/app-light-boss-block.webp" width="640" height="1385" loading="lazy" alt="The boss's block screen: plan version, Log drop and Open crew files.">
+          </picture>
+        </div>
+        <figcaption>Block screen</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-files">
+    <div class="reveal">
+      <h2 id="h-files">Plans move as files. No signal needed.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>A plan or a crew update is a small <code>.cachelog</code> file. Send it by AirDrop or put it in Files, and tapping it opens it in the app. Importing the same file twice is safe, and older plans are skipped.</p>
+        <p>The whole phone's data can be backed up to a file and restored, so a dropped phone is not a lost season.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="h-radio">
+    <div class="planned reveal">
+      <p class="tag">Planned. Not finished.</p>
+      <h2 id="h-radio">Updates from the block, over radio.</h2>
+      <div class="prose">
+        <p>The idea: each phone pairs with a small LoRa radio node (a custom RAK4630 board), so bag-ups and plan changes can travel across the block with no cell service at all.</p>
+        <p><strong>It does not work on radios yet.</strong> The app side is built, but only against a simulated radio. It has not been tested on real radios, and the custom boards have not been bench-tested.</p>
+      </div>
+      <ul class="facts">
+        <li><b>Built</b>Pairing screens and message formats in the app. Simulation only.</li>
+        <li><b>Not tested</b>Nothing has run over the air, so range and reliability are unknown.</li>
+        <li><b>Not built</b>Store-and-forward and mid-day plan changes over radio.</li>
+      </ul>
+      <p class="small" style="margin-top:2rem">Everything above works today with files alone. The radio would be an addition, not a requirement. <a href="status.html">Full status</a></p>
+    </div>
+  </section>
+
+  <section class="section split" aria-labelledby="h-status">
+    <div class="reveal">
+      <h2 id="h-status">Where it stands.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>Cachelog is in beta, on iPhone only, and not in the App Store yet. There are no customers to quote and no release date to promise.</p>
+        <p>The <a href="status.html">Under the hood</a> page lists what is built, what is only simulated, and what is still planned.</p>
+      </div>
+    </div>
+    <div class="reveal" id="signup">
+      <h2>Hear when it's out.</h2>
+      <div class="prose" style="margin-top:1.5rem">
+        <p>One email when there is something to install. Nothing else.</p>
+      </div>
+      <a class="btn" style="margin-top:2rem" href="mailto:hello@example.invalid?subject=Email%20me%20when%20Cachelog%20is%20out">Email me when it's out</a>
+      <p class="placeholder-note">Placeholder: <code>hello@example.invalid</code> is not a real address. It must be replaced before this page is published.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <span>Cachelog. Beta, iPhone only.</span>
+  <span><a href="how-it-works.html">How it works</a> · <a href="status.html">Under the hood</a></span>
+</footer>
+</body>
+</html>
