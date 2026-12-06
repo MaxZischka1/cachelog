@@ -98,7 +98,7 @@ export default function TalliesScreen() {
         ))}
       </Section>
 
-      <Section title="Caches" right={<Button title="Log drop" size="small" variant="secondary" onPress={() => router.push(`${base}/drops?day=${day}`)} />}>
+      <Section title="Caches" right={<Button title="Log drop" variant="secondary" onPress={() => router.push(`${base}/drops?day=${day}`)} />}>
         {summary.caches.map((c) => (
           <Card key={c.cacheId} title={c.name} tone={c.flags.length ? 'warning' : 'normal'}>
             <InfoRow label="Planned" value={fmtCountsInline(c.planned)} />
@@ -125,7 +125,7 @@ export default function TalliesScreen() {
         ))}
       </Section>
 
-      <Button title="Import crew updates" subtitle="Pick all the crew's files at once" size="big" variant="secondary" busy={flow.busy} onPress={flow.pickMany} />
+      <Button title="Open crew files" subtitle="Pick all the crew's files at once" size="big" variant="secondary" busy={flow.busy} onPress={flow.pickMany} />
       <Button title="Export CSV" size="big" variant="secondary" onPress={exportCsv} />
     </Screen>
   );

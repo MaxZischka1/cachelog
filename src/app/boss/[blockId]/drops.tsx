@@ -69,7 +69,7 @@ export default function DropsScreen() {
       <Section title="Trees dropped" right={cache && cache.trees.length ? <Button title="Same as planned" size="small" variant="secondary" onPress={() => setTrees(cache.trees.map((t) => ({ ...t })))} /> : undefined}>
         <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
       </Section>
-      <Button title={`Log drop (${fmtInt(totalCount(trees))})`} size="big" busy={busy} onPress={save} />
+      <Button title={`Log drop (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={totalCount(trees) === 0} onPress={save} />
       <Section title="Drops today">
         <EntryList log={log} filter={(e) => e.type === 'cache-drop'} describe={describe} onVoid={voidIt} emptyText="No drops logged yet." />
       </Section>
