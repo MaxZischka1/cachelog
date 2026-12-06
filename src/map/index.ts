@@ -1,6 +1,7 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
-import type { BlockMap as BlockMapImpl } from './BlockMap';
+import type { BlockMap as BlockMapImpl, BlockMapProps } from './BlockMap';
+import type { ImageMapLayout } from './ImageMap';
 import type { downloadOfflineRegion as DownloadImpl } from './offline';
 
 /** Expo Go has no MapLibre; load the native map modules only in real builds. */
@@ -12,7 +13,8 @@ export const mapAvailable = Constants.executionEnvironment !== ExecutionEnvironm
  */
 const nativeLibre = mapAvailable && Platform.OS !== 'web';
 
-export const BlockMap: typeof BlockMapImpl = nativeLibre ? require('./BlockMap').BlockMap : require('./ImageMap').ImageMap;
+/** Both maps take the same props; the picture map also accepts layout hints (`contentInsets`) that MapLibre ignores. */
+export const BlockMap: (props: BlockMapProps & ImageMapLayout) => ReturnType<typeof BlockMapImpl> = nativeLibre ? require('./BlockMap').BlockMap : require('./ImageMap').ImageMap;
 
 export const downloadOfflineRegion: typeof DownloadImpl = nativeLibre
   ? require('./offline').downloadOfflineRegion

@@ -46,3 +46,4 @@ src/pdf/pdfjsSource.generated.ts
 website/_review/
 .webtest/
 node_modules
+docs/test-maps/_nogit/
