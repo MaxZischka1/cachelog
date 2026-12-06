@@ -7,7 +7,11 @@ import { radioReadersFor, readersFor } from '../core/tally/receipts';
 import type { PlanVersion, RadioDispatch } from '../core/types';
 import { digestFor, type Assignment as MeshAssignment } from '../mesh/codec';
 import { parseRadioNodeId, parseRadioPublicKey } from '../mesh/pairing';
+import { joinScope, secureRandom, type JoinFrame } from '../mesh/join';
+import { BossJoinInbox, joinReplacement, type JoinRequest } from '../mesh/joinBoss';
+import { PlanterJoin } from '../mesh/joinPlanter';
 import { MeshSession } from '../mesh/session';
+import { bossRadioChanged, bossRadioFields, bossRadioOf, planterHolds, radioLabel, recordPlanReport } from './crewJoin';
 import { activeRadioAssignment, assignmentFrameFor, canAcceptAssignmentFrame } from './meshAssignment';
 import { bindCrewRadio, rosterRadios } from './crewRadioRoster';
 import { nextRadioBag, receiveRadioBag, recordRadioBagAck, radioBagOutbox, type BagAttempt } from './radioBagLog';
@@ -35,10 +39,39 @@ interface VerifiedRadio {
 
 type LinkState = 'idle' | 'scanning' | 'connecting' | 'ready' | 'confirmed' | 'error';
 
+/** Whether this phone's radio has been seen holding a peer's key. Only 'verified' is a claim of success. */
+export type ContactStatus = 'checking' | 'verified' | 'key-only' | 'missing';
+
+const JOIN_TICK_MS = 1000;
+const ALLOW_RESEND_MS = 6000;
+const PLAN_REPORT_RESEND_MS = 10 * 60_000;
+
+/** A request waiting for the boss, as the screen needs it. */
+export interface JoinOffer {
+  session: string;
+  planterId: string;
+  planterName: string;
+  radio: string;
+  code: string;
+  /** A different radio is already saved for this planter. Allowing replaces it. */
+  replaces?: string;
+  /** Other radios are asking to be this same planter right now. */
+  competing: number;
+  /** This radio or key already belongs to another planter. Allowing is refused. */
+  conflict?: string;
+}
+
 interface PreparedAssignment {
   dispatch: RadioDispatch;
   frame: MeshAssignment;
 }
+
+function isJoinFrame(frame: { kind: string }): frame is JoinFrame {
+  return frame.kind === 'join-req' || frame.kind === 'join-challenge' || frame.kind === 'join-reveal' ||
+    frame.kind === 'join-allow' || frame.kind === 'plan-held';
+}
+
+const hexOf = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
 
 function packetId() {
   return Math.floor(Math.random() * 0xfffffffe) + 1;
@@ -119,7 +152,20 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const [bindingBusy, setBindingBusy] = useState(false);
   const [bindingDraft, setBindingDraft] = useState<{ planterId: string; node: string; key: string }>();
   const [incoming, setIncoming] = useState<MeshAssignment | null>(null);
+  const [ownRadio, setOwnRadio] = useState<{ node: number; key?: Uint8Array }>();
+  const [contactStatus, setContactStatus] = useState<ReadonlyMap<number, ContactStatus>>(() => new Map());
+  const [joinTick, setJoinTick] = useState(0);
+  const [joinNote, setJoinNote] = useState('');
+  const [joinBusy, setJoinBusy] = useState(false);
+  const joinInbox = useRef<BossJoinInbox | undefined>(undefined);
+  const planterJoin = useRef<PlanterJoin | undefined>(undefined);
+  const planterPeer = useRef<{ node: number; key: Uint8Array } | undefined>(undefined);
+  const allowTimers = useRef(new Set<ReturnType<typeof setTimeout>>());
   if (activeScope !== pairScope) {
+    setOwnRadio(undefined);
+    setContactStatus(new Map());
+    setJoinNote('');
+    setJoinBusy(false);
     setActiveScope(pairScope);
     setPairDraft(undefined);
     setSelectedPlanterId('');
@@ -167,6 +213,15 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     key: savedBinding?.peerPublicKey ?? '',
   };
 
+  const live = useRef({ planterIds: new Set<string>(), bound: new Map<number, string>(), blockId, latest, bindings: crewBindings });
+  useEffect(() => {
+    live.current = {
+      planterIds: new Set(planters.map(item => item.id)),
+      bound: new Map(pinnedRoster.map(item => [item.node, item.planterId])),
+      blockId, latest, bindings: crewBindings,
+    };
+  });
+
   const cancelDiscovery = useCallback(() => {
     scanAttempt.current++;
     scanStop.current?.();
@@ -180,6 +235,11 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     session.current = undefined;
     activeBagPeer.current = null;
     bagAttempts.current.clear();
+    joinInbox.current = undefined;
+    for (const timer of allowTimers.current) clearTimeout(timer);
+    allowTimers.current.clear();
+    setOwnRadio(undefined);
+    setContactStatus(new Map());
     const old = connection.current;
     connection.current = undefined;
     setRadioConnected(false);
@@ -205,6 +265,10 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     session.current = undefined;
     activeBagPeer.current = null;
     bagAttempts.current.clear();
+    joinInbox.current = undefined;
+    planterJoin.current = undefined;
+    for (const timer of allowTimers.current) clearTimeout(timer);
+    allowTimers.current.clear();
     const old = connection.current;
     connection.current = undefined;
     assignmentContext.current = null;
@@ -250,8 +314,11 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setState(current => current === 'scanning' ? 'idle' : current);
   }, [cancelDiscovery]);
 
-  const startLink = async (retryTarget?: VerifiedRadio) => {
+  const startLink = async (
+    retryTarget?: VerifiedRadio, opts: { tapped?: boolean; approveBossChange?: boolean } = {},
+  ) => {
     if (bindingBusy || connectionOpening.current || session.current) return;
+    const tapped = opts.tapped ?? !retryTarget;
     const radio = retryTarget?.radio ?? chosenRadio;
     const radioFields = retryTarget ?? { localId, peerId, peerKey };
     autoLinkScope.current = pairScope;
@@ -259,18 +326,29 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       setReconnectTarget(null);
       setReconnectAttempt(0);
     }
-    const local = parseRadioNodeId(radioFields.localId);
-    const peer = parseRadioNodeId(radioFields.peerId);
-    const key = parseRadioPublicKey(radioFields.peerKey);
-    const peers = isBoss ? pinnedRoster : peer !== null && key ? [{ node: peer, key }] : [];
-    if (!radio || local === null || !peers.length || peers.some(item => item.node === local)) {
-      setMessage(isBoss
-        ? 'Choose the boss radio, enter its node ID, and save at least one different planter radio below.'
-        : 'Choose a radio, enter two different node IDs in hex, and enter the peer’s verified public key.');
+    if (tapped && !isBoss && planterPairMatches && savedPair && !parseRadioNodeId(radioFields.peerId) &&
+        bossRadioOf(block) && bossRadioChanged(savedPair, bossRadioOf(block)!) && !opts.approveBossChange) {
+      setMessage('The plan names a different crew boss radio than the one saved on this phone. Check it, then approve the change.');
       setState('error');
       return;
     }
-    const context = JSON.stringify([isBoss, local, peers, blockId, planterId]);
+    // The radio reports its own ID in the handshake. A typed or saved ID is only an expectation to check.
+    const local = radioFields.localId.trim() ? parseRadioNodeId(radioFields.localId) : undefined;
+    const manualPeer = parseRadioNodeId(radioFields.peerId);
+    const manualKey = parseRadioPublicKey(radioFields.peerKey);
+    const fileBoss = isBoss ? null : bossRadioOf(block);
+    const peer = manualPeer !== null && manualKey ? manualPeer : fileBoss?.node ?? null;
+    const key = manualPeer !== null && manualKey ? manualKey : fileBoss?.key ?? null;
+    const peers = isBoss ? pinnedRoster : peer !== null && key ? [{ node: peer, key }] : [];
+    if (!radio || local === null || (!isBoss && !peers.length) || peers.some(item => item.node === local)) {
+      setMessage(isBoss
+        ? 'Choose your radio from the list.'
+        : fileBoss || peers.length ? 'Choose your radio from the list.'
+        : 'This plan does not name the crew boss’s radio yet. Ask for a newer plan file, or use Advanced to enter the boss radio.');
+      setState('error');
+      return;
+    }
+    const context = JSON.stringify([isBoss, local ?? null, peers, blockId, planterId]);
     if (assignmentContext.current !== context) {
       assignmentContext.current = context;
       lastAnnouncedAssignment.current = null;
@@ -296,13 +374,61 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       }
       connection.current = link;
       const radioSession = new MeshSession(link.gatt, {
-        local,
+        local: local ?? undefined,
         peers,
         configId: packetId(),
         onBattery: (level) => {
           if (connectionAttempt.current === attempt) setBatteryLevel(level);
         },
+        onBroadcast: async (frame, from) => {
+          // Anyone in range can send this. The registries below validate, rate-limit and never allow by themselves.
+          if (connectionAttempt.current !== attempt || session.current !== radioSession) return;
+          try {
+            if (isBoss) {
+              const reply = joinInbox.current?.onFrame(frame, from);
+              if (reply?.frame.kind === 'join-challenge') await radioSession.broadcast(reply.frame, packetId());
+              else if (reply?.frame.kind === 'join-allow') await radioSession.send(reply.frame, packetId(), reply.to);
+              setJoinTick(tick => tick + 1);
+            } else if (frame.kind === 'join-challenge' && planterJoin.current) {
+              const reveal = planterJoin.current.onChallenge(frame, from);
+              if (reveal?.kind === 'join-reveal') await radioSession.broadcast(reveal, packetId());
+              setJoinTick(tick => tick + 1);
+            }
+          } catch {
+            if (session.current === radioSession) setMessage('A pairing message could not be sent. Cachelog will retry.');
+          }
+        },
         onFrame: async (frame, from) => {
+          if (isJoinFrame(frame)) {
+            if (connectionAttempt.current !== attempt || session.current !== radioSession) return;
+            if (frame.kind === 'join-allow') {
+              const joining = planterJoin.current;
+              if (isBoss || !joining || peer !== from || !joining.onAllow(frame, from)) return;
+              planterJoin.current = undefined;
+              const device = await store.getSettings();
+              if (device?.planterRadioPair && device.planterRadioPair.blockId === blockId) {
+                await update({ planterRadioPair: { ...device.planterRadioPair, awaitingBoss: false } });
+              }
+              setJoinNote('Your crew boss allowed this radio.');
+              setJoinTick(tick => tick + 1);
+              void reportPlanHeld();
+            } else if (frame.kind === 'plan-held' && isBoss && blockId) {
+              const pin = pinnedRoster.find(item => item.node === from);
+              const identity = radioSession.identity;
+              if (!pin || !identity?.key || frame.planterId !== pin.planterId ||
+                  frame.scope !== joinScope(blockId, identity.node, identity.key)) return;
+              const device = await store.getSettings();
+              if (device?.role !== 'crew-boss') return;
+              await update({
+                radioPlanReports: recordPlanReport(device.radioPlanReports, {
+                  blockId, planterId: pin.planterId, version: frame.version,
+                  publishedAt: frame.publishedAt, heardAt: new Date().toISOString(),
+                }),
+              });
+              joinInbox.current?.finish(from);
+            }
+            return;
+          }
           if ('entry' in frame || frame.kind === 'bag-ack') {
             if (Platform.OS !== 'ios' || !blockId || !appIsActive()) return;
             const isCurrent = () => session.current === radioSession && appIsActive();
@@ -383,28 +509,67 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       session.current = radioSession;
       await radioSession.start();
       if (connectionAttempt.current !== attempt) return;
+      const identity = radioSession.identity;
+      if (!identity) throw new Error('This radio did not report its ID.');
+      if (!identity.key) {
+        throw new Error('This radio has no security key yet. Set its LoRa region once with the Meshtastic app, then connect again.');
+      }
+      const localHex = identity.node.toString(16);
+      const peerHex = peer === null ? '' : peer.toString(16);
+      const peerKeyHex = key ? hexOf(key) : '';
+      const manual = manualPeer !== null && !!manualKey;
       activeBagPeer.current = isBoss ? null : peer;
+      planterPeer.current = !isBoss && peer !== null && key ? { node: peer, key } : undefined;
+      setOwnRadio(identity);
       setRadioConnected(true);
       setConnectedPeers(new Set(peers.map(item => item.node)));
       if (blockId && Platform.OS === 'ios') {
-        setReconnectTarget({ localId: radioFields.localId, peerId: radioFields.peerId, peerKey: radioFields.peerKey, radio });
+        setReconnectTarget({ localId: localHex, peerId: isBoss ? '' : peerHex, peerKey: isBoss ? '' : peerKeyHex, radio });
         setReconnectAttempt(0);
       }
-      if (!retryTarget && !isBoss && blockId && planterId &&
-          (!planterPairMatches || savedPair?.localId !== localId || savedPair?.peerId !== peerId || savedPair?.peerPublicKey !== peerKey || savedPair?.radioId !== radio.id)) {
-        try {
-          await update({ planterRadioPair: { blockId, planterId, localId, peerId, peerPublicKey: peerKey, radioId: radio.id, radioName: radio.name } });
-        } catch {
-          if (connectionAttempt.current !== attempt) return;
-          setMessage('Connected, but Cachelog could not remember the radio settings.');
-          setState('ready');
-          return;
+      let awaitingBoss = false;
+      if (!isBoss && blockId && planterId) {
+        const sameSaved = planterPairMatches && savedPair?.localId === localHex && savedPair.peerId === peerHex &&
+          savedPair.peerPublicKey === peerKeyHex && savedPair.radioId === radio.id;
+        awaitingBoss = sameSaved ? !!savedPair?.awaitingBoss : !manual;
+        if (!sameSaved) {
+          try {
+            await update({ planterRadioPair: {
+              blockId, planterId, localId: localHex, peerId: peerHex, peerPublicKey: peerKeyHex,
+              radioId: radio.id, radioName: radio.name, ...(awaitingBoss ? { awaitingBoss: true } : {}),
+            } });
+          } catch {
+            if (connectionAttempt.current !== attempt) return;
+            setMessage('Connected, but Cachelog could not remember the radio settings.');
+            setState('ready');
+            return;
+          }
+        }
+        if (awaitingBoss && key && peer !== null && (tapped || !planterJoin.current)) {
+          planterJoin.current = new PlanterJoin({
+            scope: joinScope(blockId, peer, key), planterId,
+            boss: { node: peer, key }, planter: { node: identity.node, key: identity.key },
+          }, { now: Date.now, random: secureRandom });
+          setJoinNote('');
+        }
+      }
+      if (isBoss && blockId) {
+        joinInbox.current = new BossJoinInbox(
+          { node: identity.node, key: identity.key, scope: joinScope(blockId, identity.node, identity.key) },
+          { now: Date.now, random: secureRandom, planterIds: () => live.current.planterIds, boundNodes: () => live.current.bound },
+        );
+        // Planters pair by tapping their own radio, so the plan file must say which radio is the boss's.
+        const saved = await store.getBlock(blockId);
+        const fields = bossRadioFields(identity.node, identity.key);
+        if (saved && (saved.bossRadio?.node !== fields.node || saved.bossRadio.publicKey !== fields.publicKey)) {
+          await store.saveBlock({ ...saved, bossRadio: fields });
+          refreshStore();
         }
       }
       if (isBoss && blockId && Platform.OS === 'ios' &&
-          (!bossPair || bossPair.radioId !== radio.id || bossPair.localId !== radioFields.localId)) {
+          (!bossPair || bossPair.radioId !== radio.id || bossPair.localId !== localHex)) {
         try {
-          await update({ bossRadioPair: { blockId, localId: radioFields.localId, radioId: radio.id, radioName: radio.name } });
+          await update({ bossRadioPair: { blockId, localId: localHex, radioId: radio.id, radioName: radio.name } });
         } catch {
           if (connectionAttempt.current !== attempt) return;
           setState('ready');
@@ -414,13 +579,197 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       }
       if (connectionAttempt.current !== attempt) return;
       setState('ready');
-      setMessage(isBoss ? 'Boss radio connected.' : 'Radio handshake complete.');
+      setMessage(isBoss ? 'Boss radio connected.' : awaitingBoss ? 'Radio connected. Waiting for your crew boss to allow it.' : 'Radio handshake complete.');
+      void syncContacts(radioSession, isBoss
+        ? pinnedRoster.map(item => ({ node: item.node, key: item.key, name: planters.find(p => p.id === item.planterId)?.name ?? 'Planter' }))
+        : peer !== null && key ? [{ node: peer, key, name: 'Crew boss' }] : []);
+      if (!isBoss && !awaitingBoss) void reportPlanHeld();
     } catch (error) {
       failLink(error instanceof Error ? error : new Error(String(error)));
     } finally {
       connectionOpening.current = false;
       setConnectionBusy(false);
     }
+  };
+
+  const setContact = (node: number, status: ContactStatus) =>
+    setContactStatus(current => new Map(current).set(node, status));
+
+  /**
+   * Ask our own radio to hold a peer's key, then read its node list back. Only the read-back
+   * proves the radio saved it, so 'verified' and 'key-only' are the only success results.
+   */
+  const ensureContact = async (
+    radioSession: MeshSession, target: { node: number; key: Uint8Array; name: string },
+  ): Promise<ContactStatus> => {
+    const have = radioSession.contact(target.node);
+    if (have?.verified && have.key?.length === 32 && have.key.every((b, i) => b === target.key[i])) {
+      setContact(target.node, 'verified');
+      return 'verified';
+    }
+    setContact(target.node, 'checking');
+    let status: ContactStatus = 'missing';
+    try {
+      await radioSession.pushContact({ node: target.node, key: target.key, longName: target.name, shortName: radioLabel(target.node) }, packetId());
+      status = await radioSession.readBackContact(target.node, target.key);
+    } catch {
+      status = 'missing';
+    }
+    if (session.current === radioSession) setContact(target.node, status);
+    return status;
+  };
+
+  const syncContacts = async (radioSession: MeshSession, targets: { node: number; key: Uint8Array; name: string }[]) => {
+    for (const target of targets) {
+      if (session.current !== radioSession) return;
+      await ensureContact(radioSession, target);
+    }
+  };
+
+  /** Tell the boss which plan this phone holds. A report, not a person confirming anything. */
+  const reportPlanHeld = async () => {
+    const radioSession = session.current;
+    const boss = planterPeer.current;
+    const current = live.current;
+    if (isBoss || !radioSession || !boss || !planterId || !current.blockId || !current.latest || planterJoin.current) return;
+    try {
+      await radioSession.send({
+        kind: 'plan-held', scope: joinScope(current.blockId, boss.node, boss.key), planterId,
+        version: current.latest.version, publishedAt: current.latest.publishedAt,
+      }, packetId(), boss.node);
+    } catch {
+      // The next report goes out on the schedule below.
+    }
+  };
+
+  const joinOffers: JoinOffer[] = [];
+  const inbox = joinInbox.current;
+  if (isBoss && inbox && joinTick >= 0) {
+    for (const request of inbox.ready()) {
+      const replacement = joinReplacement(pinnedRoster, request);
+      joinOffers.push({
+        session: request.session,
+        planterId: request.planterId,
+        planterName: planters.find(item => item.id === request.planterId)?.name ?? 'Planter',
+        radio: radioLabel(request.node),
+        code: request.code ?? '',
+        competing: inbox.siblings(request).length,
+        replaces: replacement.kind === 'replace' && replacement.existing ? radioLabel(replacement.existing.node) : undefined,
+        conflict: replacement.kind === 'conflict' ? 'This radio already belongs to another planter on this block.' : undefined,
+      });
+    }
+  }
+
+  const declineJoin = (sessionId: string) => {
+    joinInbox.current?.decline(sessionId);
+    setJoinNote('Request declined.');
+    setJoinTick(tick => tick + 1);
+  };
+
+  /** The boss's explicit tap. A radio already saved for that planter is replaced only on a second, explicit call. */
+  const allowJoin = async (sessionId: string, confirmReplace = false): Promise<'allowed' | 'needs-confirm' | 'failed'> => {
+    const radioSession = session.current;
+    const pending = joinInbox.current;
+    if (!radioSession || !pending || !blockId || !isBoss || joinBusy || !ownRadio) return 'failed';
+    const request = pending.ready().find(item => item.session === sessionId);
+    if (!request) {
+      setJoinNote('That request expired. Ask the planter to tap their radio again.');
+      return 'failed';
+    }
+    const replacement = joinReplacement(pinnedRoster, request);
+    if (replacement.kind === 'conflict') {
+      pending.decline(sessionId);
+      setJoinNote('That radio already belongs to another planter on this block. Request refused.');
+      setJoinTick(tick => tick + 1);
+      return 'failed';
+    }
+    if (replacement.kind === 'replace' && !confirmReplace) return 'needs-confirm';
+    setJoinBusy(true);
+    try {
+      const name = planters.find(item => item.id === request.planterId)?.name ?? 'Planter';
+      const device = await store.getSettings();
+      if (device?.role !== 'crew-boss' || session.current !== radioSession) return 'failed';
+      const crewRadioPeers = bindCrewRadio(device.crewRadioPeers ?? [], {
+        blockId, planterId: request.planterId, peerId: request.node.toString(16), peerPublicKey: hexOf(request.key),
+      }, ownRadio.node.toString(16));
+      const allowed = pending.allow(sessionId);
+      if (!allowed) {
+        setJoinNote('That request expired. Ask the planter to tap their radio again.');
+        return 'failed';
+      }
+      await update({ crewRadioPeers });
+      if (replacement.kind === 'replace' && replacement.existing) radioSession.removePeer(replacement.existing.node);
+      try { radioSession.addPeer({ node: request.node, key: request.key }); } catch { /* already pinned */ }
+      setConnectedPeers(current => new Set(current).add(request.node));
+      const status = await ensureContact(radioSession, { node: request.node, key: request.key, name });
+      if (status === 'missing') {
+        setJoinNote(`Saved ${name}’s radio, but your radio did not confirm holding its key. Reconnect your radio and try again.`);
+        return 'failed';
+      }
+      const reply = pending.allowReply(allowed);
+      await radioSession.send(reply.frame, packetId(), reply.to);
+      for (const wait of [ALLOW_RESEND_MS, ALLOW_RESEND_MS * 2, ALLOW_RESEND_MS * 3]) {
+        const timer = setTimeout(() => {
+          allowTimers.current.delete(timer);
+          if (session.current === radioSession && pending.isAllowed(request.node)) {
+            void radioSession.send(reply.frame, packetId(), reply.to).catch(() => undefined);
+          }
+        }, wait);
+        allowTimers.current.add(timer);
+      }
+      setJoinNote(`${name}’s radio is allowed. Waiting for their phone to answer.`);
+      return 'allowed';
+    } catch (error) {
+      setJoinNote(error instanceof Error ? error.message : 'Could not allow this radio.');
+      return 'failed';
+    } finally {
+      setJoinBusy(false);
+      setJoinTick(tick => tick + 1);
+    }
+  };
+
+  const joinActive = (isBoss && !!inbox && (inbox.ready().length > 0 || inbox.waiting() > 0)) ||
+    (!isBoss && !!planterJoin.current);
+  useEffect(() => {
+    if (!radioConnected || !joinActive) return;
+    const timer = setInterval(() => {
+      const radioSession = session.current;
+      const joining = planterJoin.current;
+      if (radioSession && joining) {
+        const frame = joining.due();
+        if (frame?.kind === 'join-req' || frame?.kind === 'join-reveal') {
+          void radioSession.broadcast(frame, packetId()).catch(() => undefined);
+        }
+      }
+      setJoinTick(tick => tick + 1);
+    }, JOIN_TICK_MS);
+    return () => clearInterval(timer);
+  }, [radioConnected, joinActive]);
+
+  const planterReady = !isBoss && radioConnected && planterPairMatches && !savedPair?.awaitingBoss;
+  useEffect(() => {
+    if (!planterReady) return;
+    void reportPlanHeld();
+    const timers = [15_000, 60_000].map(wait => setTimeout(() => { void reportPlanHeld(); }, wait));
+    const repeat = setInterval(() => { void reportPlanHeld(); }, PLAN_REPORT_RESEND_MS);
+    return () => { timers.forEach(clearTimeout); clearInterval(repeat); };
+  }, [planterReady, latest?.version, latest?.publishedAt]);
+
+  /** Planter: tap your radio once. It reads its own ID and key, saves the boss from the plan file, and asks to join. */
+  const joinWithRadio = async (radioChoice: ScannedRadio, approveBossChange = false) => {
+    setSelected(radioChoice);
+    setReconnectTarget(null);
+    setReconnectAttempt(0);
+    await startLink({ localId: '', peerId: '', peerKey: '', radio: radioChoice }, { tapped: true, approveBossChange });
+  };
+
+  /** Boss: tap your own radio once. Nothing to type. */
+  const connectBossRadio = async (radioChoice: ScannedRadio) => {
+    setSelected(radioChoice);
+    setReconnectTarget(null);
+    setReconnectAttempt(0);
+    const expected = bossPair?.radioId === radioChoice.id ? bossPair.localId : '';
+    await startLink({ localId: expected, peerId: '', peerKey: '', radio: radioChoice }, { tapped: true });
   };
 
   const retryLink = useEffectEvent((target: VerifiedRadio) => {
@@ -441,7 +790,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
 
   const resumeSavedLink = useEffectEvent(() => {
     if (autoLinkScope.current === pairScope || !foreground || !rememberedPair?.radioId ||
-        state !== 'idle' || connectionBusy || (isBoss && !pinnedRoster.length)) return;
+        state !== 'idle' || connectionBusy) return;
     void startLink({
       localId: rememberedPair.localId,
       peerId: isBoss ? '' : savedPair?.peerId ?? '',
@@ -566,7 +915,9 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       else if (!pin) reason = 'Save the verified radio for this planter.';
       else if (radioConnected && !connectedPeers.has(pin.node)) reason = 'Reconnect the boss radio to load this pairing.';
       else if (!baseline) reason = 'Publish a revision of the shared plan first.';
-      else if (!baselineReaders.has(planter.id)) reason = `Import their confirmation of plan v${baseline.version} first.`;
+      else if (!baselineReaders.has(planter.id) && !planterHolds(settings?.radioPlanReports, baseline, planter.id)) {
+        reason = `Waiting for ${planter.name}’s phone to report plan v${baseline.version} over radio, or import their confirmation file.`;
+      }
       else {
         try {
           const frame = assignmentFrameFor(latest, baseline, planter.id);
@@ -626,6 +977,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     try {
       autoLinkScope.current = pairScope;
       setReconnectTarget(null);
+      planterJoin.current = undefined;
       await update(isBoss ? { bossRadioPair: undefined } : { planterRadioPair: undefined });
       setPairDraft(undefined);
       setSelected(null);
@@ -634,7 +986,18 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     }
   };
 
+  const bossFromFile = isBoss ? null : bossRadioOf(block);
+  const awaitingBoss = !isBoss && planterPairMatches && !!savedPair?.awaitingBoss;
+  const joining = planterJoin.current;
+  const planterJoinView = awaitingBoss ? {
+    state: radioConnected ? joining?.state ?? 'requesting' : 'offline' as const,
+    code: joining?.code,
+  } : undefined;
+  const bossChanged = !isBoss && planterPairMatches && !!savedPair && !!bossFromFile && bossRadioChanged(savedPair, bossFromFile);
+
   return {
+    ownRadio, contactStatus, joinOffers, joinNote, joinBusy, allowJoin, declineJoin, joinWithRadio, connectBossRadio,
+    bossFromFile, awaitingBoss, planterJoinView, bossChanged,
     block, latest, isBoss, pairMatches, localId, peerId, peerKey, devices, selected,
     setSelected, rememberedRadio, chosenRadio, radioConnected, batteryLevel, state,
     message, confirming, incoming, targetPlanterId, setSelectedPlanterId,

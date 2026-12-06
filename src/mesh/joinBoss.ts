@@ -1,4 +1,3 @@
-import { bytesToHex } from '@noble/hashes/utils';
 import { isNodeNumber, joinCode, joinCommitMatches, type JoinContext, type JoinFrame } from './join';
 
 export const JOIN_LIMITS = {
@@ -178,9 +177,10 @@ export class BossJoinInbox {
     for (const r of this.sessions.values()) if (r.node === node && r.state === 'allowed') this.sessions.delete(r.session);
   }
 
-  debugKeyHex(session: string) {
-    const r = this.sessions.get(session);
-    return r ? bytesToHex(r.key) : undefined;
+  /** True while an allow for this radio is still waiting for the planter's answer. */
+  isAllowed(node: number) {
+    this.sweep();
+    return [...this.sessions.values()].some(r => r.node === node && r.state === 'allowed');
   }
 }
 
