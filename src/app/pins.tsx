@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
+import { isOwnEntry } from '../core/backup';
 import { bearingDeg, compass, distanceM, newId, today } from '../core/plan';
 import { pinToHazard, type PinState } from '../core/tally';
 import type { ID, LngLat, PinKind } from '../core/types';
@@ -133,7 +134,7 @@ export default function PinsScreen() {
   const where = (p: LngLat) => (loc.position ? `${fmtDistance(distanceM(loc.position, p))} ${compass(bearingDeg(loc.position, p))} of you` : null);
 
   const pinCard = (s: PinState, expanded: boolean) => {
-    const mine = s.pin.deviceId === settings?.deviceId;
+    const mine = !!settings && isOwnEntry(s.pin, settings);
     return (
       <Card key={s.pin.id} tone={s.resolved ? 'normal' : s.pin.kind === 'hazard' ? 'warning' : 'ok'} onPress={expanded ? undefined : () => { setSelectedId(s.pin.id); setTab('map'); }}>
         <Text style={styles.pinTitle}>{pinText(s.pin)}</Text>
