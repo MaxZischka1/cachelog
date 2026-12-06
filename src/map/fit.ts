@@ -78,14 +78,25 @@ export function declutterLabels(labels: LabelBox[]): Set<string> {
 }
 
 /**
- * Keep the picture on screen: a picture smaller than the view is centred, a bigger one never
- * leaves a gap at its edges.
+ * Keep the picture on screen. A picture that fits the free part of the view (the view minus
+ * `insets`) is centred there; one that is bigger never leaves a gap at the edges of the view.
  */
-export function clampCamera(cam: Camera, content: { w: number; h: number }, view: { w: number; h: number }): Camera {
-  const axis = (t: number, size: number, avail: number) => {
+export function clampCamera(
+  cam: Camera,
+  content: { w: number; h: number },
+  view: { w: number; h: number },
+  insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 },
+): Camera {
+  const axis = (t: number, size: number, full: number, start: number, end: number) => {
     const total = size * cam.scale;
-    if (total <= avail) return (avail - total) / 2;
-    return Math.min(0, Math.max(avail - total, t));
+    const free = full - start - end;
+    if (total <= free) return start + (free - total) / 2;
+    if (total <= full) return Math.min(full - total, Math.max(0, t));
+    return Math.min(0, Math.max(full - total, t));
   };
-  return { scale: cam.scale, tx: axis(cam.tx, content.w, view.w), ty: axis(cam.ty, content.h, view.h) };
+  return {
+    scale: cam.scale,
+    tx: axis(cam.tx, content.w, view.w, insets.left, insets.right),
+    ty: axis(cam.ty, content.h, view.h, insets.top, insets.bottom),
+  };
 }

@@ -11,7 +11,7 @@ import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValu
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { bearingDeg, compass, distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
-import { useColors } from '../ui/appearance';
+import { makeStyles, useColors } from '../ui/appearance';
 import { font, palettes, radii, spacing } from '../ui/theme';
 
 /** The map is dark in both appearances, so everything drawn over it keeps the night colours. */
@@ -122,6 +122,7 @@ function clipTo(r: Rect, box: Rect): Rect {
 export function ImageMap(props: ImageMapProps): JSX.Element {
   const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, onSelectSketch, pins, style } = props;
   const day = useColors();
+  const ctl = useCtl();
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
   const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
   const loc = props.userLocation ?? ownLocation;
@@ -197,13 +198,13 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const applyCamera = useCallback(
     (cam: { scale: number; tx: number; ty: number }, animate: boolean) => {
       if (!view) return;
-      const c = clampCamera(cam, { w: cw, h: ch }, view);
+      const c = clampCamera(cam, { w: cw, h: ch }, view, insets);
       const set = (sv: SharedValue<number>, v: number) => (sv.value = animate ? withTiming(v, { duration: 260 }) : v);
       set(scale, c.scale);
       set(tx, c.tx);
       set(ty, c.ty);
     },
-    [view, cw, ch, scale, tx, ty],
+    [view, cw, ch, insets, scale, tx, ty],
   );
 
   /** Show a rectangle of the picture (picture points) as large as the view allows. */
@@ -656,8 +657,8 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
       </GestureDetector>
 
       {mode.kind !== 'view' ? (
-        <View style={[styles.banner, (drawing || freehand) && styles.bannerAboveBar, { marginBottom: insets.bottom }]} pointerEvents="none">
-          <Text style={styles.bannerText}>
+        <View style={[ctl.banner, (drawing || freehand) && ctl.bannerAboveBar, { marginBottom: insets.bottom }]} pointerEvents="none">
+          <Text style={ctl.bannerText}>
             {mode.kind === 'draw-freehand'
               ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag a finger around the area. Two fingers move the map.')
               : mode.kind === 'place-point'
@@ -670,28 +671,28 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
           </Text>
         </View>
       ) : offMap && me && mapCentre ? (
-        <View style={[styles.banner, { marginBottom: insets.bottom }]} pointerEvents="none">
-          <Text style={styles.bannerText}>
+        <View style={[ctl.banner, { marginBottom: insets.bottom }]} pointerEvents="none">
+          <Text style={ctl.bannerText}>
             You're off this map · {formatKm(distanceM(me, mapCentre))} {compass(bearingDeg(me, mapCentre))} to the block
           </Text>
         </View>
       ) : null}
 
-      <View style={[styles.side, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+      <View style={[ctl.side, { marginBottom: insets.bottom }]} pointerEvents="box-none">
         {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
-        {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="locate-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
+        {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
         <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
         {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || !!offMap} onPress={centerOnMe} /> : null}
       </View>
 
       {mode.kind === 'draw-freehand' ? (
-        <View style={[styles.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+        <View style={[ctl.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
           <BarButton label="Cancel" onPress={() => { lassoRef.current = []; setLasso([]); mode.onCancel(); }} />
         </View>
       ) : null}
 
       {drawing ? (
-        <View style={[styles.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+        <View style={[ctl.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
           <BarButton label="Cancel" onPress={() => { setDraft([]); mode.onCancel(); }} />
           <BarButton label="Undo" disabled={draft.length === 0} onPress={() => setDraft((d) => d.slice(0, -1))} />
           <BarButton
@@ -736,20 +737,39 @@ function Marker({ at, scale, tx, ty, fit, children, minK, h, dy }: { at: Pt; sca
 }
 
 function RoundButton({ icon, label, onPress, disabled }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; disabled?: boolean }) {
+  const ctl = useCtl();
+  const day = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => [styles.round, disabled && styles.disabled, pressed && styles.pressed]}>
-      <Ionicons name={icon} size={24} color={colors.text} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
+      <Ionicons name={icon} size={24} color={day.text} />
     </Pressable>
   );
 }
 
 function BarButton({ label, onPress, disabled, primary }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
+  const ctl = useCtl();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.bar, primary && styles.barPrimary, disabled && styles.disabled, pressed && styles.pressed]}>
-      <Text style={[styles.barText, primary && styles.barTextPrimary]}>{label}</Text>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled} style={({ pressed }) => [ctl.bar, primary && ctl.barPrimary, disabled && ctl.disabled, pressed && ctl.pressed]}>
+      <Text style={[ctl.barText, primary && ctl.barTextPrimary]}>{label}</Text>
     </Pressable>
   );
 }
+
+/** Controls laid over the map follow day/night; the map picture and its markers stay as they are. */
+const useCtl = makeStyles((c) => ({
+  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 84, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  bannerAboveBar: { bottom: spacing.xl + 68 },
+  bannerText: { color: c.text, fontSize: font.body, fontWeight: '700' },
+  side: { position: 'absolute', right: spacing.md, bottom: spacing.xl, gap: spacing.sm },
+  round: { width: 56, height: 56, borderRadius: 28, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
+  drawBar: { position: 'absolute', left: spacing.lg, right: 84, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
+  bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
+  barPrimary: { backgroundColor: c.primary, borderColor: c.primary },
+  barText: { color: c.text, fontSize: font.body, fontWeight: '700' },
+  barTextPrimary: { color: c.primaryText },
+  disabled: { opacity: 0.4 },
+  pressed: { opacity: 0.75 },
+}));
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#1d1f1c' },
@@ -772,16 +792,4 @@ const styles = StyleSheet.create({
   vertexFirst: { width: 24, height: 24, borderRadius: 12 },
   meHalo: { width: ME_HALO_PX, height: ME_HALO_PX, borderRadius: ME_HALO_PX / 2, backgroundColor: 'rgba(10,132,255,0.25)', alignItems: 'center', justifyContent: 'center' },
   me: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0A84FF', borderWidth: 3, borderColor: '#fff' },
-  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 84, backgroundColor: 'rgba(23,23,26,0.94)', borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  bannerAboveBar: { bottom: spacing.xl + 68 },
-  bannerText: { color: colors.text, fontSize: font.body, fontWeight: '700' },
-  side: { position: 'absolute', right: spacing.md, bottom: spacing.xl, gap: spacing.sm },
-  round: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(23,23,26,0.94)', alignItems: 'center', justifyContent: 'center' },
-  drawBar: { position: 'absolute', left: spacing.lg, right: 84, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
-  bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: 'rgba(23,23,26,0.94)', alignItems: 'center', justifyContent: 'center' },
-  barPrimary: { backgroundColor: colors.primary },
-  barText: { color: colors.text, fontSize: font.body, fontWeight: '700' },
-  barTextPrimary: { color: colors.primaryText },
-  disabled: { opacity: 0.4 },
-  pressed: { opacity: 0.75 },
 });

@@ -102,3 +102,17 @@ describe('clampCamera', () => {
     expect(c).toEqual({ scale: 4, tx: -300, ty: -50 });
   });
 });
+
+describe('clampCamera with insets', () => {
+  const content = { w: 390, h: 200 };
+  const insets = { top: 150, right: 0, bottom: 0, left: 0 };
+  it('centres a small picture in the part the screen leaves free', () => {
+    // free band is 150..700 (550 tall), the picture is 200 tall: top at 150 + 175
+    const c = clampCamera({ scale: 1, tx: 0, ty: 0 }, content, view, insets);
+    expect(c.ty).toBeCloseTo(325, 5);
+  });
+  it('still keeps a big picture covering the whole view', () => {
+    const c = clampCamera({ scale: 4, tx: 0, ty: 500 }, content, view, insets);
+    expect(c.ty).toBe(0);
+  });
+});
