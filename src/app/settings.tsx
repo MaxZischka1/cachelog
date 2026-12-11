@@ -3,6 +3,7 @@ import React, { useCallback, useMemo } from 'react';
 import type { DeviceSettings } from '../core/types';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
+import { List, ListRow } from '../ui/List';
 import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
 import { Muted, Section } from '../ui/Section';
@@ -52,6 +53,16 @@ export default function SettingsScreen() {
             }}
           />
         </Section>
+      ) : null}
+      {settings ? (
+        <List>
+          <ListRow
+            icon="radio"
+            title="Crew radio"
+            subtitle="Pair a LoRa radio with this phone"
+            onPress={() => router.push(settings.activeBlockId ? { pathname: '/mesh', params: { blockId: settings.activeBlockId } } : '/mesh')}
+          />
+        </List>
       ) : null}
       {settings ? <BackupSection /> : null}
       {settings ? <Muted>Device ID: {settings.deviceId}</Muted> : null}

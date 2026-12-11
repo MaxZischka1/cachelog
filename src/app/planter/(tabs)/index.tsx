@@ -32,7 +32,7 @@ import { EmptyState } from '../../../ui/Section';
 import type { Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, tabular, touch } from '../../../ui/theme';
+import { font, radii, spacing, tabular, touch, typo } from '../../../ui/theme';
 
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
@@ -375,7 +375,7 @@ const useStyles = makeStyles((colors) => ({
   assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   assignmentCompact: { minHeight: touch.min, paddingVertical: 6 },
   assignmentStale: { backgroundColor: colors.warningBg },
-  assignmentTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  assignmentTitle: { ...typo.headline, color: colors.text },
   assignmentMeta: { fontSize: font.small, color: colors.textMuted },
   staleText: { color: colors.warning, fontWeight: '700' },
 

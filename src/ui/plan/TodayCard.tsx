@@ -6,7 +6,7 @@ import type { DayString } from '../../core/types';
 import { makeStyles, useColors } from '../appearance';
 import { fmtDateTime, fmtDay, fmtInt, fmtTime } from '../format';
 import { pinText } from '../pins';
-import { font, radii, spacing, tabular, touch } from '../theme';
+import { font, radii, spacing, tabular, touch, typo } from '../theme';
 
 const n = (count: number, word: string) => `${fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
 
@@ -83,7 +83,7 @@ const useStyles = makeStyles((colors) => ({
   block: { paddingVertical: spacing.md, gap: spacing.xs },
   divided: { borderTopWidth: 1, borderTopColor: colors.borderLight },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, paddingVertical: spacing.sm },
-  heading: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  heading: { ...typo.headline, color: colors.text },
   heroRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   hero: { ...tabular, fontSize: font.huge, fontWeight: '800', color: colors.text },
   label: { fontSize: font.large, fontWeight: '700', color: colors.text },

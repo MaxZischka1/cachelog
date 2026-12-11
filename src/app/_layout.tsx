@@ -10,7 +10,7 @@ import { TaskBanner } from '../ui/Progress';
 import { RadioStatus } from '../ui/RadioStatus';
 import { StoreProvider } from '../ui/store';
 import { useColors } from '../ui/appearance';
-import { font } from '../ui/theme';
+import { typo } from '../ui/theme';
 
 export default function RootLayout() {
   const colors = useColors();
@@ -27,7 +27,7 @@ export default function RootLayout() {
                 headerStyle: { backgroundColor: colors.bg },
                 headerShadowVisible: false,
                 headerTintColor: colors.primaryInk,
-                headerTitleStyle: { fontSize: font.body, fontWeight: '700', color: colors.text },
+                headerTitleStyle: { ...typo.label, color: colors.text },
                 headerBackButtonDisplayMode: 'minimal',
                 contentStyle: { backgroundColor: colors.bg },
               }}

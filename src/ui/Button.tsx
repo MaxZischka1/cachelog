@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useColors } from './appearance';
-import { font, radii, spacing, touch, type Colors } from './theme';
+import { font, radii, spacing, touch, typo, type Colors } from './theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -21,8 +21,10 @@ export interface ButtonProps {
 
 export function Button({ title, onPress, variant = 'primary', size = 'normal', disabled, busy, subtitle, style, accessibilityLabel }: ButtonProps) {
   const colors = useColors();
-  const v = variantsFor(colors)[variant];
   const off = disabled || busy;
+  // Disabled goes flat grey rather than a faded colour (a faded orange reads as a different, salmon
+  // button). Busy keeps its colour: the job is running, the button has not changed meaning.
+  const v = disabled && !busy && variant !== 'ghost' ? disabledFor(colors) : variantsFor(colors)[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -36,7 +38,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
         !!subtitle && styles.withSubtitle,
         { backgroundColor: v.bg, borderColor: v.border },
         pressed && !off && styles.pressed,
-        off && styles.disabled,
+        disabled && !busy && variant === 'ghost' && styles.ghostDisabled,
         style,
       ]}
     >
@@ -58,6 +60,8 @@ const variantsFor = (colors: Colors): Record<ButtonVariant, { bg: string; text: 
   ghost: { bg: 'transparent', text: colors.primaryInk, border: 'transparent' },
 });
 
+const disabledFor = (colors: Colors) => ({ bg: colors.disabledBg, text: colors.disabledText, border: colors.disabledBorder });
+
 const styles = StyleSheet.create({
   base: {
     minHeight: touch.min,
@@ -72,10 +76,10 @@ const styles = StyleSheet.create({
   small: { minHeight: 48, paddingHorizontal: spacing.md },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   texts: { alignItems: 'center', flexShrink: 1 },
-  title: { fontSize: font.body, fontWeight: '700', textAlign: 'center' },
+  title: { ...typo.label, textAlign: 'center' },
   titleBig: { fontSize: font.large },
-  titleSmall: { fontSize: font.body, fontWeight: '600' },
-  subtitle: { fontSize: font.small, marginTop: 2, opacity: 0.85, textAlign: 'center' },
+  titleSmall: { fontWeight: '600' },
+  subtitle: { ...typo.subhead, marginTop: 2, opacity: 0.85, textAlign: 'center' },
   pressed: { opacity: 0.75, transform: [{ scale: 0.98 }] },
-  disabled: { opacity: 0.4 },
+  ghostDisabled: { opacity: 0.45 },
 });

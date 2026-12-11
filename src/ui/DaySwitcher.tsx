@@ -5,7 +5,7 @@ import type { DayString } from '../core/types';
 import { Button } from './Button';
 import { fmtDay, shiftDay } from './format';
 import { makeStyles } from './appearance';
-import { font, spacing } from './theme';
+import { font, spacing, typo } from './theme';
 
 export function DaySwitcher({ day, onChange }: { day: DayString; onChange: (d: DayString) => void }) {
   const styles = useStyles();
@@ -26,7 +26,7 @@ const useStyles = makeStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   btn: { width: 64 },
   mid: { flex: 1, alignItems: 'center' },
-  day: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  day: { ...typo.headline, color: colors.text },
   sub: { fontSize: font.small, color: colors.textMuted },
   link: { fontSize: font.body, color: colors.primaryInk, fontWeight: '700', paddingVertical: 4 },
 }));

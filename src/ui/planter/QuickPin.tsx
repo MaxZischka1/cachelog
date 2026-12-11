@@ -16,7 +16,7 @@ import { pinNeedsWords } from '../pinKinds';
 import { Sheet } from '../Sheet';
 import type { Undoable } from '../UndoToast';
 import { makeStyles, useColors } from '../appearance';
-import { font, radii, spacing } from '../theme';
+import { font, radii, spacing, typo } from '../theme';
 
 const ICONS: Record<PinKind, React.ComponentProps<typeof Ionicons>['name']> = {
   hazard: 'warning',
@@ -150,6 +150,6 @@ const useStyles = makeStyles((colors) => ({
   kindText: { fontSize: font.large, fontWeight: '700', color: colors.text },
   pressed: { opacity: 0.6 },
   waiting: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  status: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  status: { ...typo.headline, color: colors.text },
   help: { fontSize: font.body, color: colors.textMuted },
 }));
