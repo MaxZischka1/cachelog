@@ -20,7 +20,7 @@ import { Screen } from '../ui/Screen';
 import { EmptyState, Muted } from '../ui/Section';
 import { useSettings } from '../ui/store';
 import { makeStyles } from '../ui/appearance';
-import { font, radius, spacing } from '../ui/theme';
+import { font, radius, spacing, typo } from '../ui/theme';
 
 type Tab = 'map' | 'list';
 
@@ -237,6 +237,6 @@ const useStyles = makeStyles((colors) => ({
   },
   row: { flexDirection: 'row', gap: spacing.md },
   actions: { gap: spacing.sm, marginTop: spacing.sm },
-  pinTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  pinTitle: { ...typo.headline, color: colors.text },
   hint: { fontSize: font.large, fontWeight: '700', color: colors.text },
 }));

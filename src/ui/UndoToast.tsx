@@ -17,9 +17,10 @@ export interface Undoable {
 
 /**
  * "Done, undo?". Mistakes are undone, never confirmed up front. Floats at the bottom of a screen,
- * or with `inline` fills the space its parent gives it, so it covers nothing.
+ * or with `inline` fills the space its parent gives it, so it covers nothing. `line` is a slim
+ * one-row version that sits under the day count, so the count you just changed stays full size.
  */
-export function UndoToast({ item, held = null, inline, onDone }: { item: Undoable | null; held?: Held | null; inline?: boolean; onDone: () => void }) {
+export function UndoToast({ item, held = null, inline, line, onDone }: { item: Undoable | null; held?: Held | null; inline?: boolean; line?: boolean; onDone: () => void }) {
   const colors = useColors();
   const styles = useStyles();
   const done = useRef(onDone);
@@ -35,6 +36,31 @@ export function UndoToast({ item, held = null, inline, onDone }: { item: Undoabl
 
   const notice = noticeFor(item ? { id: item.id, text: item.text, canUndo: !!item.undo } : null, held);
   if (!notice) return null;
+  if (line) {
+    return (
+      <View style={[styles.line, notice.held && styles.lineHeld]} accessibilityLiveRegion={notice.held ? 'assertive' : 'polite'}>
+        {/* Shape as well as colour: a check for done, a hand for a held tap. */}
+        <Ionicons name={notice.held ? 'hand-left' : 'checkmark-circle'} size={20} color={notice.held ? colors.warning : colors.ok} />
+        <Text style={styles.lineText} numberOfLines={2} maxFontSizeMultiplier={1.2}>
+          {notice.text}
+        </Text>
+        {notice.canUndo ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              item?.undo?.();
+              done.current();
+            }}
+            // 40 pt drawn, 56 pt to the finger.
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={({ pressed }) => [styles.lineBtn, pressed && styles.linePressed]}
+          >
+            <Text style={styles.undo} maxFontSizeMultiplier={1.2}>Undo</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
   return (
     <View style={[styles.toast, inline ? styles.inline : styles.floating, notice.held && styles.held]} accessibilityLiveRegion={notice.held ? 'assertive' : 'polite'}>
       {inline ? null : <Ionicons name={notice.held ? 'hand-left' : 'checkmark-circle'} size={22} color={notice.held ? colors.warning : colors.ok} />}
@@ -85,4 +111,9 @@ const useStyles = makeStyles((colors) => ({
   btn: { height: touch.min, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   btnInline: { height: undefined, alignSelf: 'stretch', minWidth: 64, alignItems: 'center', paddingHorizontal: spacing.md },
   undo: { fontSize: font.body, fontWeight: '800', color: colors.primaryInk },
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  lineHeld: { backgroundColor: colors.warningBg, borderRadius: radii.control, paddingLeft: spacing.sm },
+  lineText: { flex: 1, fontSize: font.small, lineHeight: 19, fontWeight: '600', color: colors.text },
+  lineBtn: { height: 40, minWidth: 72, paddingHorizontal: spacing.md, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  linePressed: { backgroundColor: colors.primaryMuted },
 }));

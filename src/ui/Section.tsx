@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { makeStyles, useColors } from './appearance';
-import { font, spacing } from './theme';
+import { radii, spacing, typo } from './theme';
 
 export function Section({ title, children, right, style }: { title: string; children?: React.ReactNode; right?: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const styles = useStyles();
@@ -72,21 +72,21 @@ export function Flag({ text, tone = 'warning' }: { text: string; tone?: 'warning
 const useStyles = makeStyles((colors) => ({
   section: { gap: spacing.md, marginBottom: spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  title: { ...typo.headline, color: colors.text },
   empty: { alignItems: 'center', padding: spacing.xl, gap: spacing.md },
   emptyIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryMuted },
-  emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
-  emptyMessage: { fontSize: font.body, color: colors.textMuted, textAlign: 'center' },
+  emptyTitle: { ...typo.headline, color: colors.text, textAlign: 'center' },
+  emptyMessage: { ...typo.body, color: colors.textMuted, textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: spacing.md, paddingVertical: spacing.xs },
-  rowLabel: { fontSize: font.body, color: colors.textMuted, flexShrink: 0 },
-  rowValue: { fontSize: font.body, fontWeight: '700', color: colors.text, flexShrink: 1, textAlign: 'right' },
-  rowValueBig: { fontSize: font.title },
-  muted: { fontSize: font.small, color: colors.textMuted },
-  body: { fontSize: font.body, color: colors.text },
+  rowLabel: { ...typo.body, color: colors.textMuted, flexShrink: 0 },
+  rowValue: { ...typo.label, color: colors.text, flexShrink: 1, textAlign: 'right' },
+  rowValueBig: { ...typo.display },
+  muted: { ...typo.subhead, color: colors.textMuted },
+  body: { ...typo.body, color: colors.text },
   bold: { fontWeight: '700' },
-  flag: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: spacing.sm, paddingVertical: 4, borderWidth: 1 },
+  flag: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radii.pill, paddingHorizontal: spacing.md, paddingVertical: 4, borderWidth: 1 },
   flagWarn: { backgroundColor: colors.warningBg, borderColor: colors.warning },
   flagOk: { backgroundColor: colors.okBg, borderColor: colors.ok },
   flagInfo: { backgroundColor: colors.secondary, borderColor: colors.borderLight },
-  flagText: { fontSize: font.small, fontWeight: '600', color: colors.text },
+  flagText: { ...typo.subhead, fontWeight: '700', color: colors.text },
 }));
