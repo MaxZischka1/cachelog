@@ -78,9 +78,13 @@
       "expo-font",
       "expo-sharing",
       "expo-status-bar",
-      ["react-native-ble-plx", {
-        "bluetoothAlwaysPermission": "Cachelog uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
-      }]
+      [
+        "react-native-ble-plx",
+        {
+          "bluetoothAlwaysPermission": "Cachelog uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
+        }
+      ],
+      "expo-secure-store"
     ],
     "web": {
       "favicon": "./assets/favicon.png"

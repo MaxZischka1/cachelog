@@ -1,0 +1,53 @@
+# Enable company accounts
+
+The bundled public configuration targets the Cachelog pilot in Canada Central. The migration is already applied there. For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. Plans, maps, notes and tree counts stay on the device. Signing in on a second device restores membership only.
+
+## Configure Supabase
+
+1. Run [the migration](migrations/20261215000100_organizations.sql) once as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the six RPCs in the migration need client access.
+2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use a code in each email body, for example `<p>Your Cachelog sign-in code is {{ .Token }}</p>`. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
+3. Set these values in the Expo project's local `.env.local` or corresponding build environment, then restart Expo or rebuild. Use the project URL without a path.
+
+```dotenv
+EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+```
+
+These values are embedded in the app. Never paste a secret key, service role key, database password or SMTP credentials into any Expo variable.
+
+## Provision a company
+
+Have the intended administrator sign in once by email. Verify their authority with the company and check the email and user UUID in Authentication. Being a crew boss on a device does not grant administrative rights. A trusted operator can then run this block in the SQL editor, replacing all three placeholders. It creates a new company and its first administrator together. Existing company names fail rather than granting permissions to an existing organization by mistake.
+
+```sql
+do $$
+declare
+  admin_id uuid := 'REPLACE_WITH_VERIFIED_USER_UUID';
+  admin_email text := 'admin@example.org';
+  new_company uuid;
+begin
+  if not exists (select from auth.users where id = admin_id
+                 and email = admin_email and email_confirmed_at is not null) then
+    raise exception 'Check the administrator identity first.';
+  end if;
+  insert into cachelog_private.companies (name)
+    values ('Replace with planting company name') returning id into new_company;
+  insert into cachelog_private.admins (company_id, user_id)
+    values (new_company, admin_id);
+end;
+$$;
+```
+
+Refresh the administrator's directory and create a crew. On a second device, sign in with a different email and request the company. Check that the administrator sees the verified email, approves the request and assigns the crew in separate steps. Refresh after each step on the applicant's device. A rejected applicant can apply again. Pending and approved applicants cannot join another company.
+
+To revoke admin rights, delete only the matching row from `cachelog_private.admins` using both IDs in the SQL editor. This takes effect for subsequent server actions. Membership is separate. Revocation cannot withdraw files already shared to a phone.
+
+## Local regression test
+
+Run from the repository root with Node and npm. PGlite runs PostgreSQL in memory. The test creates isolated roles and stand-ins for Supabase's auth users and JWT identity. It never contacts a live project. Email delivery, token issuance and HTTP routing still need the staging test above.
+
+```sh
+test_dir=$(mktemp -d)
+npm install --prefix "$test_dir" --no-save @electric-sql/pglite@0.6.3
+NODE_PATH="$test_dir/node_modules" node supabase/tests/organizations.cjs
+```

@@ -10,7 +10,7 @@ import { font, radii, spacing, typo } from '../theme';
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
  * always be one tap away: Emergency and Settings. Keep titles short: they share the row.
  */
-export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?: string; blockId?: string }) {
+export function TopBar({ title, subtitle, blockId, back }: { back?: boolean; title: string; subtitle?: string; blockId?: string }) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -18,6 +18,10 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
   return (
     <View style={[styles.wrap, short && styles.wrapShort, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.row}>
+        {back ? <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.icon}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/planter')}>
+          <Ionicons name="chevron-back" color={colors.text} size={24} />
+        </Pressable> : null}
         <Text style={styles.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
           {title}
         </Text>

@@ -2,9 +2,19 @@
 
 Crew planning for tree planting: the crew boss plans caches, pieces and assignments, reviews a plain-language list of changes, publishes a numbered plan, and AirDrops it to planters. Planters get a morning brief and an offline map, and log bag-ups. At the end of the day, tallies are checked against cache drops and bag-ups, and payroll is exported as CSV.
 
-Expo SDK 58 · React Native · TypeScript · MapLibre · SQLite. Everything works offline.
+Expo SDK 58 · React Native · TypeScript · MapLibre · SQLite. Field work runs offline. Email sign-in, approval and crew changes need a connection.
 
 See `SPEC.md` for the feature checklist and `CONTRACTS.md` for how the modules fit together.
+
+## Accounts and field work
+
+Choose **Continue offline** for the existing device workspace, including plans stored before this update. To join a company, use email sign-in on the welcome screen or open the menu on Plans. If the email contains a link, copy the unopened link and choose **Got a link instead?** on the verification screen. Request your company and tap **Refresh status** after approval and crew assignment.
+
+An administrator opens **Organization** from the menu, selects a company, reviews the request and assigns a crew. Crew bosses can reach the menu through **Settings → Account and organization**. The local role selector changes field tools only. Follow the [company setup guide](supabase/README.md) to provision the first verified admin and configure email delivery.
+
+Choose **Planter**, open a crew plan and tap **Start planting → Add trees**. Enter a positive whole count and save. Use **Undo** for mistakes and **Finish** for a session summary. Restarting the app resets the session summary. Saved entries remain in Days and Stats. Stats follow the planter ID on the selected roster.
+
+The Plans screen keeps previous versions on this device. Opening an earlier version leaves the active assignment unchanged. A different device needs an imported plan or backup. Signed-in data and the offline workspace use separate SQLite files. Anyone with access to this unlocked device can open the offline workspace.
 
 ## Sketch tomorrow’s block
 

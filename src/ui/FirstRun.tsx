@@ -2,6 +2,8 @@ import React from 'react';
 import { Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { makeStyles } from './appearance';
+import { useAccount } from './accountContext';
+import { Button } from './Button';
 import { Ridgeline } from './Ridgeline';
 import { Screen } from './Screen';
 import { SetupForm } from './SetupForm';
@@ -11,6 +13,7 @@ type FirstRunProps = Pick<React.ComponentProps<typeof SetupForm>, 'save' | 'onSa
 
 /** Keep the incoming file on the open route while first-time users choose their identity. */
 export function FirstRun({ save, onSaved, openingFile }: FirstRunProps) {
+  const { email, signOut } = useAccount();
   const short = useWindowDimensions().height < 740;
   const styles = useStyles();
   return (
@@ -21,6 +24,7 @@ export function FirstRun({ save, onSaved, openingFile }: FirstRunProps) {
           <Text accessibilityRole="header" style={styles.title}>Cachelog</Text>
           <Text style={styles.body}>{openingFile ? 'Set up your name and role to open the file.' : 'Plan the block and track your trees offline.'}</Text>
           <SetupForm current={null} save={save} onSaved={onSaved} />
+          <Button variant="ghost" title={email ? 'Sign out' : 'Sign in with email'} onPress={() => void signOut()} />
         </View>
       </Screen>
     </SafeAreaView>

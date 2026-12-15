@@ -1,6 +1,7 @@
 import { router, Stack } from 'expo-router';
 import React, { useCallback } from 'react';
 import type { DeviceSettings } from '../core/types';
+import { useSidebar } from '../ui/Sidebar';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
 import { List, ListRow } from '../ui/List';
@@ -17,6 +18,7 @@ const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
+  const openMenu = useSidebar();
   const { settings, update } = useSettings();
   const store = useStore();
   const bump = useBump();
@@ -37,6 +39,7 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
+      <List><ListRow icon="person-outline" title="Account and organization" onPress={openMenu} /></List>
       <SetupForm key={identityKey} current={settings ?? null} save={saveIdentity} onSaved={(s) => router.replace(s.role === 'crew-boss' ? '/boss' : '/planter')} />
       {settings ? (
         <Section title="Appearance">

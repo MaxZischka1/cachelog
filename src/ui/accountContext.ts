@@ -1,0 +1,15 @@
+import { createContext, useContext } from 'react';
+import type { Directory } from '../core/account';
+type Account = {
+  email: string | null;
+  directory: Directory | null;
+  refresh: () => Promise<void>;
+  rpc: <T>(name: string, args: Record<string, unknown>) => Promise<T>;
+  signOut: () => Promise<void>;
+};
+export const Context = createContext<Account | null>(null);
+export function useAccount() {
+  const account = useContext(Context);
+  if (!account) throw new Error('Missing account provider');
+  return account;
+}

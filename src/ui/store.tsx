@@ -21,7 +21,7 @@ export const LOG_RELOAD_MS = 400;
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+export function StoreProvider({ children, dbName }: { children: React.ReactNode; dbName?: string }) {
   const colors = useColors();
   const styles = useStyles();
   const [store, setStore] = useState<Store | null>(null);
@@ -33,7 +33,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    openSqliteStore()
+    openSqliteStore(dbName)
       .then((s) => {
         if (!cancelled) setStore(s);
       })
@@ -43,7 +43,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [dbName]);
 
   const bump = useCallback((what?: 'log' | 'log-now') => {
     if (!what) return setRevision((r) => r + 1);

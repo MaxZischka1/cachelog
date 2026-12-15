@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { newId } from '../core/plan';
 import type { DeviceSettings, Role } from '../core/types';
+import { useAccount } from './accountContext';
 import { attempt } from './alerts';
 import { Button } from './Button';
 import { TextField } from './NumberField';
@@ -18,7 +19,8 @@ const ROLES: { value: Role; label: string; sublabel: string }[] = [
 export function SetupForm({ current, onSaved, save }: { current: DeviceSettings | null; onSaved: (s: DeviceSettings) => void; save: (s: DeviceSettings) => Promise<void> }) {
   const colors = useColors();
   const styles = useStyles();
-  const [name, setName] = useState(current?.userName ?? '');
+  const { directory } = useAccount();
+  const [name, setName] = useState(current?.userName ?? directory?.membership?.name ?? '');
   const [role, setRole] = useState<Role | undefined>(current?.role);
   const [busy, setBusy] = useState(false);
 

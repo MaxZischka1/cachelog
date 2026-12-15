@@ -5,7 +5,7 @@ import { formatCount } from '../../core/tally';
 import { makeStyles, useColors } from '../appearance';
 import { font, radii, spacing, tabular, touch } from '../theme';
 
-/** Presets select the load. Only the large button records it. */
+/** Presets select the load. The keyboard opens direct entry. */
 export const AMOUNTS = [100, 200, 300, 400];
 /** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
 const CHIP_SLOP = { top: 4, bottom: 4 };
@@ -22,6 +22,7 @@ export interface LogPadProps {
   onPickCache: () => void;
   onOther: () => void;
   onFlag: () => void;
+  onFinish: () => void;
   onSend: () => void;
   sending: boolean;
 }
@@ -35,9 +36,8 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
   const colors = useColors();
   const styles = useStyles();
   const { compact, species, amount } = p;
-  const ready = !!amount && !!species && !!p.cacheName;
-  const custom = !!amount && !AMOUNTS.includes(amount);
-  const prompt = !p.cacheName ? 'No cache in plan' : !species ? 'No species in plan' : 'Choose a load above';
+  const ready = !!species && !!p.cacheName;
+  const prompt = !p.cacheName ? 'No cache in plan' : 'No species in plan';
   return (
     <View style={styles.pad}>
       <View style={styles.chips}>
@@ -75,34 +75,39 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
             <Text style={[styles.amountText, amount === n && styles.chipTextOn]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{n}</Text>
           </Pressable>
         ))}
-        <Pressable accessibilityRole="button" accessibilityLabel="Other amount" accessibilityState={{ selected: custom }}
-          onPress={p.onOther} style={({ pressed }) => [styles.amount, custom && styles.selected, pressed && styles.pressed]}>
-          <Ionicons name="ellipsis-horizontal" color={custom ? colors.bg : colors.text} size={24} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Type tree count" disabled={!ready} accessibilityState={{ disabled: !ready }}
+          onPress={p.onOther} style={({ pressed }) => [styles.amount, pressed && styles.pressed]}>
+          <Ionicons name="keypad-outline" color={colors.text} size={24} />
         </Pressable>
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={ready ? `Log bag-up, ${amount} ${species}` : prompt}
+        accessibilityLabel={ready ? amount ? `Add ${amount} trees, ${species}` : 'Add trees' : prompt}
         accessibilityState={{ disabled: !ready }}
         disabled={!ready}
-        onPress={() => ready && p.onLog(amount)}
+        onPress={amount ? () => p.onLog(amount) : p.onOther}
         style={({ pressed }) => [styles.log, { minHeight: compact ? 74 : 94 }, !ready && styles.inactive, pressed && styles.pressed]}
       >
         <Text style={[styles.logTitle, !ready && styles.inactiveText]} maxFontSizeMultiplier={1.3}>
-          {ready ? `Log bag-up   +${formatCount(amount)}` : prompt}
+          {ready ? amount ? `Add ${formatCount(amount)} trees` : 'Add trees' : prompt}
         </Text>
         {ready && <Text style={styles.load} numberOfLines={1}>{species} · {p.cacheName ?? 'Pick cache'}</Text>}
       </Pressable>
       <View style={styles.secondRow}>
-        <Pressable accessibilityRole="button" onPress={p.onFlag} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Flag this spot" onPress={p.onFlag} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           <Ionicons name="flag-outline" size={20} color={colors.text} />
-          <Text style={styles.actionText}>Flag this spot</Text>
+          <Text style={styles.actionText}>Flag</Text>
         </Pressable>
         <View style={styles.divider} />
         <Pressable accessibilityRole="button" accessibilityLabel="Send my day" accessibilityHint="Share your entries with your crew boss"
           disabled={p.sending} accessibilityState={{ busy: p.sending }} onPress={p.onSend} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           {p.sending ? <ActivityIndicator color={colors.text} /> : <Ionicons name="share-outline" size={21} color={colors.text} />}
-          <Text style={styles.actionText}>Send my day</Text>
+          <Text style={styles.actionText}>Send</Text>
+        </Pressable>
+        <View style={styles.divider} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Finish planting" onPress={p.onFinish} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          <Ionicons name="stop-circle-outline" size={21} color={colors.text} />
+          <Text style={styles.actionText}>Finish</Text>
         </Pressable>
       </View>
     </View>

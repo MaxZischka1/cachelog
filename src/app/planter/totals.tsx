@@ -34,6 +34,10 @@ function totalsFor(entries: LogEntry[], planterId: ID, type: 'bagup' | 'tally', 
 
 /** My day and season: bagged (from this phone's bag-ups) and tallied (if the crew boss's tallies are on this phone). */
 export default function PlanterTotals() {
+  return <><Stack.Screen options={{ title: 'My totals' }} /><StatsBody /></>;
+}
+
+export function StatsBody() {
   const styles = useStyles();
   const d = usePlanterData();
   const planterId = d.planter?.id;
@@ -82,6 +86,15 @@ export default function PlanterTotals() {
     </Screen>
   );
   if (d.loading || !data) return <Screen><ActivityIndicator accessibilityLabel="Loading totals" /></Screen>;
+  if (!d.plan) {
+    return (
+      <Screen>
+        <EmptyState icon="stats-chart-outline" title="Your season starts here" message="Open your plan and log trees to track daily counts and estimated earnings.">
+          <Button title="Go to Plans" onPress={() => router.navigate('/planter')} />
+        </EmptyState>
+      </Screen>
+    );
+  }
   if (!d.planter) {
     return (
       <Screen>
@@ -96,8 +109,7 @@ export default function PlanterTotals() {
   const avg = t.days > 0 ? Math.round(t.seasonBag.count / t.days) : 0;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: 'My totals' }} />
+    <Screen style={{ maxWidth: 700, width: '100%', alignSelf: 'center' }}>
       <Section title="Season" right={<Text style={styles.scope}>On this phone</Text>}>
         <Card>
           <Text style={styles.total}>{fmtInt(t.seasonBag.count)} <Text style={styles.unit}>trees bagged</Text></Text>

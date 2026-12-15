@@ -1,30 +1,30 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { planterChanges } from '../../../core/plan/planterChanges';
-import { useVersions } from '../../../ui/store';
-import { readersFor } from '../../../core/tally/receipts';
-import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
+import { planterChanges } from '../../core/plan/planterChanges';
+import { useVersions } from '../../ui/store';
+import { readersFor } from '../../core/tally/receipts';
+import { useSendUpdates } from '../../ui/hooks/useSendUpdates';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { polygonAreaHa, today } from '../../../core/plan';
-import { formatCount, pieceStatuses } from '../../../core/tally';
-import type { PieceStatus } from '../../../core/types';
-import { showError } from '../../../ui/alerts';
-import { Button } from '../../../ui/Button';
-import { fmtDateTime, fmtDay, fmtHa } from '../../../ui/format';
-import { useImportFlow } from '../../../ui/hooks/useImportFlow';
-import { useLogWriter } from '../../../ui/hooks/useLogWriter';
-import { usePlanterData } from '../../../ui/hooks/usePlanter';
-import { Segmented } from '../../../ui/Pickers';
-import { blockDestination, openDirections } from '../../../ui/directions';
-import { usePins } from '../../../ui/pins';
-import { hazardLines } from '../../../ui/safety';
-import { TabContent } from '../../../ui/planter/TabContent';
-import { TopBar } from '../../../ui/planter/TopBar';
-import { EmptyState } from '../../../ui/Section';
-import { makeStyles, useColors } from '../../../ui/appearance';
-import { List, ListRow } from '../../../ui/List';
-import { font, radii, spacing, tabular, typo } from '../../../ui/theme';
+import { polygonAreaHa, today } from '../../core/plan';
+import { formatCount, pieceStatuses } from '../../core/tally';
+import type { PieceStatus } from '../../core/types';
+import { showError } from '../../ui/alerts';
+import { Button } from '../../ui/Button';
+import { fmtDateTime, fmtDay, fmtHa } from '../../ui/format';
+import { useImportFlow } from '../../ui/hooks/useImportFlow';
+import { useLogWriter } from '../../ui/hooks/useLogWriter';
+import { usePlanterData } from '../../ui/hooks/usePlanter';
+import { Segmented } from '../../ui/Pickers';
+import { blockDestination, openDirections } from '../../ui/directions';
+import { usePins } from '../../ui/pins';
+import { hazardLines } from '../../ui/safety';
+import { TabContent } from '../../ui/planter/TabContent';
+import { TopBar } from '../../ui/planter/TopBar';
+import { EmptyState } from '../../ui/Section';
+import { makeStyles, useColors } from '../../ui/appearance';
+import { List, ListRow } from '../../ui/List';
+import { font, radii, spacing, tabular, typo } from '../../ui/theme';
 
 const STATUS: { label: string; value: PieceStatus }[] = [
   { label: 'Not started', value: 'not-started' },
@@ -57,7 +57,7 @@ function PlanContent() {
   if (!d.block || !d.latest || !d.plan) {
     return (
       <View style={styles.screen}>
-        <TopBar title="Plan" />
+        <TopBar back title="Plan" />
         <EmptyState title="No plan yet" message="Your crew boss sends the plan as a file, for example by AirDrop. Open it from there, or tap below.">
           <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
         </EmptyState>
@@ -85,7 +85,7 @@ function PlanContent() {
 
   return (
     <View style={styles.screen}>
-      <TopBar title="Plan" subtitle={`${fmtDay(plan.day)} · ${d.block.name} · v${d.latest.version}`} blockId={d.blockId} />
+      <TopBar back title="Plan" subtitle={`${fmtDay(plan.day)} · ${d.block.name} · v${d.latest.version}`} blockId={d.blockId} />
       <ScrollView contentContainerStyle={styles.content}>
         {plan.day !== localDay ? (
           <View style={styles.warn}>
@@ -165,7 +165,7 @@ function PlanContent() {
                   await add('plan-read', { planterId: d.planter.id, version: d.latest.version, publishedAt: d.latest.publishedAt });
                   if (from === 'bagup') {
                     router.setParams({ from: '' });
-                    router.navigate({ pathname: '/planter', params: { confirmed: `${d.latest.version}.${Date.now()}` } });
+                    router.navigate({ pathname: '/planter/log', params: { confirmed: `${d.latest.version}.${Date.now()}` } });
                   }
                 } catch (error) {
                   showError('Could not save confirmation', error);

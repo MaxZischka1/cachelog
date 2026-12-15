@@ -1,3 +1,4 @@
+import { matchPlanter } from '../planterMatch';
 import { Alert } from '../Dialog';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -6,7 +7,7 @@ import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, re
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
-import { crewArrivals } from '../arrivals';
+import { arrivalsFor } from '../arrivals';
 import { phoneMaps } from '../backupIO';
 import { batchSummary, importUpdateBatch } from '../batchImport';
 import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
@@ -87,7 +88,7 @@ export function useImportFlow() {
         await store.addVersion(file.version);
         if (settings) {
           const stillListed = !!settings.planterId && file.version.content.planters.some((p) => p.id === settings.planterId);
-          await store.saveSettings({ ...settings, activeBlockId: file.block.id, planterId: isBoss || stillListed ? settings.planterId : undefined });
+          await store.saveSettings({ ...settings, activeBlockId: file.block.id, planterId: isBoss || stillListed ? settings.planterId : matchPlanter(settings.userName, file.version.content.planters)?.id });
         }
         bump();
         const what = local ? `Updated ${file.block.name} from v${local.version} to v${file.version.version}.` : `Imported ${file.block.name} v${file.version.version}.`;
@@ -346,7 +347,7 @@ export function useImportFlow() {
       }
       if (sniffFile(text) === 'updates') {
         try {
-          await crewArrivals.receive(store, name, text);
+          await arrivalsFor(store).receive(store, name, text);
         } finally {
           bump();
         }

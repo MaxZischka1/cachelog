@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Text } from 'react-native';
-import { crewArrivals, summarizeArrivals, type Arrival } from '../ui/arrivals';
+import { arrivalsFor, summarizeArrivals, type Arrival } from '../ui/arrivals';
 import { batchSummary } from '../ui/batchImport';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
@@ -10,7 +10,7 @@ import { fmtTime } from '../ui/format';
 import { useImportFlow } from '../ui/hooks/useImportFlow';
 import { Screen } from '../ui/Screen';
 import { Body, Flag, Muted } from '../ui/Section';
-import { useSettings } from '../ui/store';
+import { useSettings, useStore } from '../ui/store';
 import { makeStyles, useColors } from '../ui/appearance';
 import { font } from '../ui/theme';
 
@@ -37,6 +37,7 @@ export default function OpenFile() {
   const flow = useImportFlow();
   const handled = useRef<string | null>(null);
   const [showing, setShowing] = useState(false);
+  const crewArrivals = arrivalsFor(useStore());
   const arrivals = useSyncExternalStore(crewArrivals.subscribe, crewArrivals.snapshot, crewArrivals.snapshot);
 
   const home = settings?.role === 'crew-boss' ? '/boss' : '/planter';

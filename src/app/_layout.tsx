@@ -1,3 +1,5 @@
+import { AccountGate } from '../ui/Account';
+import { Sidebar } from '../ui/Sidebar';
 import { Stack } from 'expo-router';
 import React from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -18,7 +20,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
-        <StoreProvider>
+        <AccountGate>{db => <StoreProvider dbName={db}><Sidebar>
           <PlanterRadioProvider>
             <PdfRendererHost />
             <MapPlacementHost />
@@ -34,6 +36,7 @@ export default function RootLayout() {
               }}
             >
               <Stack.Screen name="index" options={{ title: 'Cachelog', headerShown: false }} />
+              <Stack.Screen name="planter/plan" options={{ headerShown: false }} />
               <Stack.Screen name="planter/(tabs)" options={{ headerShown: false, title: 'Today' }} />
               <Stack.Screen name="emergency" options={{ title: 'Emergency', presentation: 'modal', headerTintColor: colors.danger }} />
             </Stack>
@@ -41,7 +44,7 @@ export default function RootLayout() {
             <TaskBanner />
             <DialogHost />
           </PlanterRadioProvider>
-        </StoreProvider>
+        </Sidebar></StoreProvider>}</AccountGate>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
