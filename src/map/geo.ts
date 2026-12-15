@@ -49,6 +49,7 @@ export function collectBlockPoints(block: Block, plan: PlanContent | null): LngL
   if (plan) {
     for (const p of plan.pieces ?? []) for (const c of p.polygon ?? []) if (isValidLngLat(c)) pts.push(c);
     for (const c of plan.caches ?? []) if (isValidLngLat(c.position)) pts.push(c.position);
+    for (const mark of plan.sketch ?? []) for (const c of mark.path) if (isValidLngLat(c)) pts.push(c);
     for (const h of plan.hazards ?? []) for (const c of h.geometry ?? []) if (isValidLngLat(c)) pts.push(c);
   }
   return pts;

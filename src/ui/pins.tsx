@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { PIN_KINDS, pinLabel, pinStates, type PinState } from '../core/tally';
 import type { ID, LogEntry, PinEntry, PinKind } from '../core/types';
 import type { MapPin } from '../map';
@@ -8,7 +8,8 @@ import { TextField } from './NumberField';
 import { ChipPicker } from './Pickers';
 import { Sheet } from './Sheet';
 import { useLog } from './store';
-import { colors, font } from './theme';
+import { makeStyles } from './appearance';
+import { font } from './theme';
 
 const TONE: Record<PinKind, MapPin['tone']> = {
   hazard: 'danger',
@@ -58,6 +59,7 @@ export function PinSheet({
   onSave: (kind: PinKind, note: string | undefined) => void;
   onClose: () => void;
 }) {
+  const styles = useStyles();
   const [kind, setKind] = useState<PinKind>(initialKind);
   const [note, setNote] = useState('');
   useEffect(() => {
@@ -77,7 +79,7 @@ export function PinSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   where: { fontSize: font.body, fontWeight: '700', color: colors.text },
   hint: { fontSize: font.body, color: colors.textMuted },
-});
+}));

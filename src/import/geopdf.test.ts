@@ -2,6 +2,7 @@ import { PDFDocument, PDFName, PDFString, degrees } from 'pdf-lib';
 import proj4 from 'proj4';
 import type { LngLat } from '../core/types';
 import { readGeoPdfGeoreference } from './index';
+import { readGeoPdfFrames, selectGeoPdfFrame } from './geopdf';
 
 const UTM10 = '+proj=utm +zone=10 +ellps=GRS80 +units=m +no_defs';
 const inv = (e: number, n: number) => proj4(UTM10, 'WGS84', [e, n]) as LngLat;
@@ -25,7 +26,7 @@ const E0 = 500000, N0 = 5800000, M = 10, X1 = 36, Y1 = 36, X2 = 576, Y2 = 756;
 const pageToUtm = (x: number, y: number): LngLat => inv(E0 + (x - X1) * M, N0 + (y - Y1) * M);
 const EXPECTED: LngLat[] = [pageToUtm(0, 792), pageToUtm(612, 792), pageToUtm(612, 0), pageToUtm(0, 0)];
 
-async function avenzaStylePdf(opts: { rotate?: number } = {}): Promise<ArrayBuffer> {
+async function avenzaStylePdf(opts: { rotate?: number; multiPage?: boolean } = {}): Promise<ArrayBuffer> {
   const doc = await PDFDocument.create();
   const page = doc.addPage([612, 792]);
   if (opts.rotate) page.setRotation(degrees(opts.rotate));
@@ -43,7 +44,12 @@ async function avenzaStylePdf(opts: { rotate?: number } = {}): Promise<ArrayBuff
   const mapVp = ctx.obj({ Type: 'Viewport', BBox: [X1, Y1, X2, Y2], Measure: measure });
   // A decoy viewport (legend) without georeferencing.
   const legend = ctx.obj({ Type: 'Viewport', BBox: [0, 0, 30, 30] });
-  page.node.set(PDFName.of('VP'), ctx.obj([legend, ctx.register(mapVp)]));
+  const vp = ctx.obj([legend, ctx.register(mapVp)]);
+  page.node.set(PDFName.of('VP'), vp);
+  if (opts.multiPage) {
+    doc.addPage([612, 792]);
+    doc.addPage([612, 792]).node.set(PDFName.of('VP'), vp);
+  }
   const bytes = await doc.save();
   return bytes.slice().buffer as ArrayBuffer;
 }
@@ -92,5 +98,29 @@ describe('readGeoPdfGeoreference', () => {
 
   test('not a PDF -> readable error', async () => {
     await expect(readGeoPdfGeoreference(new TextEncoder().encode('hello').buffer as ArrayBuffer)).rejects.toThrow(/Could not read PDF/);
+  });
+});
+
+describe('choosing a map in a PDF booklet', () => {
+  test('shows only georeferenced pages and returns the chosen frame', async () => {
+    const { doc, frames } = await readGeoPdfFrames(await avenzaStylePdf({ multiPage: true }));
+    const pick = jest.fn(async () => 3);
+    const frame = await selectGeoPdfFrame(frames, doc.getPageCount(), pick);
+    expect(pick).toHaveBeenCalledWith([1, 3], 3);
+    expect(frame?.pageIndex).toBe(2);
+    expect(metres(frame!.toLngLat([X1, Y1]), pageToUtm(X1, Y1))).toBeLessThan(1);
+  });
+
+  test('cancel or a page without coordinates produces no frame', async () => {
+    const { doc, frames } = await readGeoPdfFrames(await avenzaStylePdf({ multiPage: true }));
+    expect(await selectGeoPdfFrame(frames, doc.getPageCount(), async () => undefined)).toBeUndefined();
+    expect(await selectGeoPdfFrame(frames, doc.getPageCount(), async () => 2)).toBeUndefined();
+  });
+
+  test('a single georeferenced page needs no prompt', async () => {
+    const { doc, frames } = await readGeoPdfFrames(await avenzaStylePdf());
+    const pick = jest.fn();
+    expect((await selectGeoPdfFrame(frames, doc.getPageCount(), pick))?.pageIndex).toBe(0);
+    expect(pick).not.toHaveBeenCalled();
   });
 });

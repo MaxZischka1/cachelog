@@ -65,6 +65,19 @@ export interface Block {
   emergency: EmergencyInfo;
   layers: MapLayer[];
   createdAt: Timestamp;
+  /**
+   * The crew boss's radio, so planters can pair by tapping their own radio instead of typing IDs.
+   * Optional and additive: older plan files omit it and older apps ignore it. Never trusted
+   * beyond what the plan file itself is trusted for.
+   */
+  bossRadio?: BossRadioIdentity;
+}
+
+export interface BossRadioIdentity {
+  /** Meshtastic node number as lowercase hex, no prefix. */
+  node: string;
+  /** 32-byte X25519 public key, lowercase hex. */
+  publicKey: string;
 }
 
 // ---------- Plan content ----------
@@ -100,7 +113,7 @@ export interface Piece {
 
 export interface Assignment {
   planterId: ID;
-  pieceId: ID;
+  pieceId?: ID;
   cacheId?: ID;
 }
 
@@ -112,6 +125,13 @@ export interface Hazard {
   note: string;
 }
 
+export interface SketchMark {
+  id: ID;
+  kind: 'treeline' | 'arrow' | 'freehand' | 'label';
+  path: LngLat[];
+  label: string;
+}
+
 export interface PlanContent {
   blockId: ID;
   /** The planting day this plan is for. */
@@ -121,6 +141,7 @@ export interface PlanContent {
   pieces: Piece[];
   assignments: Assignment[];
   hazards: Hazard[];
+  sketch?: SketchMark[];
   notes?: string;
 }
 
@@ -151,6 +172,7 @@ export type PlanChangeKind =
   | 'planter-added' | 'planter-removed' | 'planter-renamed'
   | 'assignment-changed' | 'assignment-added' | 'assignment-removed'
   | 'hazard-added' | 'hazard-removed' | 'hazard-changed'
+  | 'sketch-added' | 'sketch-removed' | 'sketch-changed'
   | 'day-changed' | 'notes-changed';
 
 export interface PlanChange {
@@ -227,11 +249,19 @@ export interface TallyEntry extends LogBase {
   planterId: ID;
   pieceId: ID;
   trees: SpeciesCount[];
+  /**
+   * Tree prices (cents, by species) in effect when this tally was saved, so a later change to the
+   * block's prices does not change pay already tallied. Absent on older entries: those use the
+   * block's prices (see tallyPricesCents).
+   */
+  pricesCents?: Record<Species, number>;
 }
 
 export type PieceStatus = 'not-started' | 'in-progress' | 'complete';
 
 export interface PieceStatusEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'piece-status';
   pieceId: ID;
   status: PieceStatus;
@@ -251,6 +281,8 @@ export interface VoidEntry extends LogBase {
 export type PinKind = 'hazard' | 'cache-low' | 'need-trees' | 'unplantable' | 'access' | 'done' | 'question' | 'note';
 
 export interface PinEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'pin';
   kind: PinKind;
   position: LngLat;
@@ -262,12 +294,21 @@ export interface PinEntry extends LogBase {
 
 /** Marks a pin as dealt with. The pin stays in the log; it just stops showing as open. */
 export interface PinResolvedEntry extends LogBase {
+  /** Present when a planter created this update on their own phone. */
+  planterId?: ID;
   type: 'pin-resolved';
   pinId: ID;
   note?: string;
 }
 
-export type LogEntry = CacheDropEntry | BagUpEntry | TallyEntry | PieceStatusEntry | VoidEntry | PinEntry | PinResolvedEntry;
+export interface PlanReadEntry extends LogBase {
+  type: 'plan-read';
+  planterId: ID;
+  version: number;
+  publishedAt: Timestamp;
+}
+
+export type LogEntry = PlanReadEntry | CacheDropEntry | BagUpEntry | TallyEntry | PieceStatusEntry | VoidEntry | PinEntry | PinResolvedEntry;
 
 // ---------- Minimal GeoJSON ----------
 
@@ -290,6 +331,81 @@ export interface GeoJSONFeatureCollection {
 
 export type Role = 'crew-boss' | 'planter';
 
+export interface ConfirmedRadioAssignment extends Assignment {
+  pieceId: ID;
+  blockId: ID;
+  cacheId: ID;
+  baselinePublishedAt: Timestamp;
+  version: number;
+  digest: string;
+}
+
+export interface PlanterRadioPair {
+  blockId: ID;
+  planterId: ID;
+  localId: string;
+  peerId: string;
+  peerPublicKey: string;
+  radioId?: string;
+  radioName?: string;
+  /** Set while a join request is out and the crew boss has not allowed this radio yet. */
+  awaitingBoss?: boolean;
+}
+
+export interface BossRadioPair {
+  blockId: ID;
+  localId: string;
+  radioId: string;
+  radioName: string;
+}
+
+export interface RadioBagReceipt {
+  blockId: ID;
+  planterId: ID;
+  entryId: ID;
+  digest: string;
+}
+
+export interface CrewRadioPeer {
+  blockId: ID;
+  planterId: ID;
+  peerId: string;
+  peerPublicKey: string;
+}
+
+export interface RadioAssignmentReceipt {
+  blockId: ID;
+  planterId: ID;
+  version: number;
+  publishedAt: Timestamp;
+}
+
+/** What a planter's phone reported holding, over an authenticated radio message. Not a person confirming. */
+export interface RadioPlanReport {
+  blockId: ID;
+  planterId: ID;
+  version: number;
+  publishedAt: Timestamp;
+  /** When the boss phone heard the report. */
+  heardAt: Timestamp;
+}
+
+export type RadioDeliveryStatus = 'pending' | 'delivered' | 'confirmed';
+
+export interface RadioDispatch extends RadioAssignmentReceipt {
+  node: number;
+  peerKeyHex: string;
+  scope: string;
+  digest: string;
+  status: RadioDeliveryStatus;
+}
+
+/** Another phone of this same planter whose bag-ups were restored here. Only counts while planterId matches. */
+export interface FormerDevice {
+  deviceId: string;
+  planterId: ID;
+}
+
 export interface DeviceSettings {
   deviceId: string;
   userName: string;
@@ -297,4 +413,14 @@ export interface DeviceSettings {
   /** When role is planter: which planter in the plan this phone belongs to. */
   planterId?: ID;
   activeBlockId?: ID;
+  /** Planter phones only: older phones of this planter, so restored bag-ups still go out as this planter's own. */
+  formerDevices?: FormerDevice[];
+  confirmedRadioAssignment?: ConfirmedRadioAssignment;
+  planterRadioPair?: PlanterRadioPair;
+  bossRadioPair?: BossRadioPair;
+  crewRadioPeers?: CrewRadioPeer[];
+  radioAssignmentReceipts?: RadioAssignmentReceipt[];
+  radioPlanReports?: RadioPlanReport[];
+  /** Day or night colours on this phone; unset follows the phone. */
+  appearance?: 'day' | 'night' | 'system';
 }

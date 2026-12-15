@@ -1,18 +1,18 @@
 import { router, Stack } from 'expo-router';
 import React from 'react';
 import { showError } from '../../ui/alerts';
-import { Button } from '../../ui/Button';
 import { usePlanterData } from '../../ui/hooks/usePlanter';
+import { NameList } from '../../ui/planter/NameList';
 import { Screen } from '../../ui/Screen';
 import { Body, EmptyState } from '../../ui/Section';
 
-/** "Which planter am I?" — pick from the plan's crew list. */
+/** Pick yourself from the plan's crew list. */
 export default function WhoAmI() {
   const d = usePlanterData();
   if (!d.plan) {
     return (
       <Screen>
-        <EmptyState title="Import a plan first" />
+        <EmptyState title="Open a plan file first" />
       </Screen>
     );
   }
@@ -27,11 +27,9 @@ export default function WhoAmI() {
   };
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Which planter are you?' }} />
+      <Stack.Screen options={{ title: 'I am…' }} />
       <Body>Tap your name. This phone will show your piece, your cache and your totals.</Body>
-      {d.plan.planters.map((p) => (
-        <Button key={p.id} title={p.name} size="big" variant={p.id === d.settings?.planterId ? 'primary' : 'secondary'} onPress={() => pick(p.id)} />
-      ))}
+      <NameList planters={d.plan.planters} selectedId={d.settings?.planterId} onPick={pick} />
     </Screen>
   );
 }

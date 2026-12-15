@@ -1,4 +1,4 @@
-import type { Assignment, Cache, Draft, Hazard, ID, Piece, PlanContent, PlanVersion, Planter } from '../types';
+import type { Assignment, Cache, Draft, Hazard, ID, Piece, PlanContent, PlanVersion, Planter, SketchMark } from '../types';
 import { deepCopy, deepEqual } from './content';
 import { nowIso } from './ids';
 
@@ -77,12 +77,14 @@ const named = (kind: string) => (x: Named) => x.name ?? (x.note ? `${kind} “${
 
 export function mergePlans(base: PlanContent | null, mine: PlanContent, theirs: PlanContent): MergeResult {
   const conflicts: string[] = [];
-  const b: PlanContent = base ?? { ...theirs, planters: [], caches: [], pieces: [], assignments: [], hazards: [], notes: undefined };
+  const b: PlanContent = base ?? { ...theirs, planters: [], caches: [], pieces: [], assignments: [], hazards: [], sketch: undefined, notes: undefined };
 
   const planters = mergeList<Planter>(b.planters, mine.planters, theirs.planters, (x) => x.id, named('Planter'), conflicts);
   const caches = mergeList<Cache>(b.caches, mine.caches, theirs.caches, (x) => x.id, named('Cache'), conflicts);
   const pieces = mergeList<Piece>(b.pieces, mine.pieces, theirs.pieces, (x) => x.id, named('Piece'), conflicts);
   const hazards = mergeList<Hazard>(b.hazards, mine.hazards, theirs.hazards, (x) => x.id, named('Hazard'), conflicts);
+
+  const sketch = mergeList<SketchMark>(b.sketch ?? [], mine.sketch ?? [], theirs.sketch ?? [], (x) => x.id, (x) => x.label, conflicts);
 
   const nameOf = (id: ID) =>
     [...mine.planters, ...theirs.planters, ...b.planters].find((p) => p.id === id)?.name ?? 'A planter';
@@ -101,11 +103,12 @@ export function mergePlans(base: PlanContent | null, mine: PlanContent, theirs: 
   const cacheIds = new Set(caches.map((c) => c.id));
   assignments = assignments
     .filter((a) => {
-      const ok = planterIds.has(a.planterId) && pieceIds.has(a.pieceId);
+      const ok = planterIds.has(a.planterId) && (!a.pieceId || pieceIds.has(a.pieceId));
       if (!ok && planterIds.has(a.planterId)) conflicts.push(`${nameOf(a.planterId)} was assigned to a piece that no longer exists; now unassigned`);
       return ok;
     })
-    .map((a) => (a.cacheId && !cacheIds.has(a.cacheId) ? { planterId: a.planterId, pieceId: a.pieceId } : a));
+    .map((a) => (a.cacheId && !cacheIds.has(a.cacheId) ? { planterId: a.planterId, pieceId: a.pieceId } : a))
+    .filter((a) => a.pieceId || a.cacheId);
 
   const pick = <K extends 'day' | 'notes'>(k: K): PlanContent[K] => {
     const mineChanged = !deepEqual(mine[k] ?? null, b[k] ?? null);
@@ -123,6 +126,7 @@ export function mergePlans(base: PlanContent | null, mine: PlanContent, theirs: 
     pieces,
     assignments,
     hazards,
+    sketch: sketch.length ? sketch : undefined,
     notes: base ? pick('notes') : mine.notes ?? theirs.notes,
   });
   return { content, conflicts };

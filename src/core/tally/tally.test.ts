@@ -257,6 +257,10 @@ describe('flags', () => {
     expect(days[0].flags).toEqual([]);
   });
 
+  test('bag-ups without a tally are not a shortfall yet', () => {
+    expect(planterDays(makePlan(), block, [bag('p1', 'c1', sx(500))])[0].flags).toEqual(['No tally yet']);
+  });
+
   test('tally on an unassigned piece', () => {
     const log = [tally('p1', 'pc4', sx(500)), tally('p1', 'pc6', sx(300)), tally('p1', 'pc6', sx(10)), tally('p1', 'zzz', sx(5))];
     expect(planterDays(makePlan(), block, log)[0].flags).toEqual(['Tallied on Piece 6, not assigned', 'Tallied on a piece not in the plan']);

@@ -75,6 +75,19 @@ describe('buildPlanFeatures', () => {
   });
 });
 
+describe('crew on a cache label', () => {
+  const crewed = (ids: string[]) => buildPlanFeatures({
+    ...plan,
+    planters: ids.map((id) => ({ id, name: id.toUpperCase() })),
+    assignments: ids.map((planterId) => ({ planterId, pieceId: 'p1', cacheId: 'c1' })),
+  }).caches.features[0].properties.label;
+
+  it('names up to two planters and counts a bigger group', () => {
+    expect(crewed(['sam', 'noor'])).toBe('Cache 1\nSAM, NOOR');
+    expect(crewed(['sam', 'noor', 'kai', 'ben'])).toBe('Cache 1\n4 planters');
+  });
+});
+
 describe('cacheLabelText', () => {
   it('ignores blank extras', () => {
     expect(cacheLabelText('C', '  ')).toBe('C');

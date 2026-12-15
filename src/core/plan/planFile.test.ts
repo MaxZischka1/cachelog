@@ -42,6 +42,15 @@ describe('plan files', () => {
     expect(f.version.content).not.toBe(v.content);
     expect(Date.parse(f.exportedAt)).not.toBeNaN();
   });
+  it('round-trips a labeled sketch and cache-only assignment', () => {
+    const version = sampleVersion(2);
+    const { planterId, cacheId } = version.content.assignments[0];
+    version.content.assignments[0] = { planterId, cacheId };
+    version.content.sketch = [
+      { id: 'mark-1', kind: 'treeline', label: 'Stay below timber', path: [[-122.1, 54.2], [-122.11, 54.21]] },
+    ];
+    expect(parsePlanFile(serializePlanFile(makePlanFile(sampleBlock(), version))).version).toEqual(version);
+  });
   it('makePlanFile rejects a version from another block', () => {
     expect(() => makePlanFile({ ...sampleBlock(), id: 'other' }, sampleVersion(1))).toThrow();
   });
@@ -117,7 +126,10 @@ describe('parsePlanFile: malformed input', () => {
     ['bad density', (r) => (r.version.content.pieces[0].prescription.densityPerHa = 'lots'), /Piece 1 density/],
     ['duplicate cache ids', (r) => (r.version.content.caches[1].id = r.version.content.caches[0].id), /same id/],
     ['planter without name', (r) => delete r.version.content.planters[0].name, /planter 1 name/],
-    ['assignment without piece', (r) => delete r.version.content.assignments[0].pieceId, /assignment 1 piece/],
+    ['assignment without a destination', (r) => {
+      delete r.version.content.assignments[0].pieceId;
+      delete r.version.content.assignments[0].cacheId;
+    }, /assignment 1 needs a piece or cache/],
     ['unknown hazard kind', (r) => (r.version.content.hazards[0].kind = 'zone'), /hazard 1 is of an unknown type/],
     ['hazard without location', (r) => (r.version.content.hazards[0].geometry = []), /hazard 1 has no location/],
     ['bad plan day', (r) => (r.version.content.day = 'tomorrow'), /plan day/],

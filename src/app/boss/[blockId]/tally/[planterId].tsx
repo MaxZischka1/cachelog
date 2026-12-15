@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { assignmentFor, today } from '../../../../core/plan';
-import { formatCents } from '../../../../core/tally';
+import { formatCents, pricesToSave } from '../../../../core/tally';
 import type { ID, LogEntry, SpeciesCount } from '../../../../core/types';
 import { showError } from '../../../../ui/alerts';
 import { Button } from '../../../../ui/Button';
@@ -12,14 +12,14 @@ import { fmtCountsInline, fmtDay, fmtInt, speciesFromBlock } from '../../../../u
 import { useDayData, useLogWriter } from '../../../../ui/hooks/useLogWriter';
 import { ChipPicker } from '../../../../ui/Pickers';
 import { Screen } from '../../../../ui/Screen';
-import { EmptyState, Flag, InfoRow, Section } from '../../../../ui/Section';
+import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../../ui/Section';
 import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../../ui/SpeciesCountsEditor';
 
 /** Tally entry for one planter: piece + trees by species. Corrections = void + new entry. */
 export default function PlanterTally() {
   const { blockId, planterId, day: dayParam } = useLocalSearchParams<{ blockId: string; planterId: string; day?: string }>();
   const day = dayParam || today();
-  const { block, plan, summary, log } = useDayData(blockId, day);
+  const { block, plan, planNote, summary, log } = useDayData(blockId, day);
   const { add, voidIt } = useLogWriter(blockId, day);
   const [pieceId, setPieceId] = useState<ID | undefined>();
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
@@ -47,7 +47,7 @@ export default function PlanterTally() {
     if (clean.length === 0) return showError('No trees entered', 'Enter a count for at least one species.');
     setBusy(true);
     try {
-      await add('tally', { planterId, pieceId, trees: clean });
+      await add('tally', { planterId, pieceId, trees: clean, pricesCents: pricesToSave(block) });
       setTrees(clean.map((t) => ({ species: t.species, count: 0 })));
       Alert.alert('Tally saved', `${planter.name}: ${fmtCountsInline(clean)}`);
     } catch (e) {
@@ -66,12 +66,13 @@ export default function PlanterTally() {
   return (
     <Screen>
       <Stack.Screen options={{ title: `${planter.name} · ${fmtDay(day)}` }} />
+      {planNote ? <Muted>{planNote}</Muted> : null}
       {pd ? (
-        <Card tone={pd.flags.length ? 'warning' : 'ok'}>
-          <InfoRow label="Tallied today" value={fmtInt(pd.totalTallied)} big />
-          <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} />
+        <Card tone={!pd.tallied.length ? 'normal' : pd.flags.length ? 'warning' : 'ok'}>
+          <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not entered'} big />
+          {pd.tallied.length ? <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} /> : null}
           {pd.bagged.length ? <InfoRow label="Bagged" value={fmtCountsInline(pd.bagged)} /> : null}
-          {pd.flags.map((f, i) => <Flag key={i} text={f} />)}
+          {pd.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
         </Card>
       ) : null}
 
@@ -79,9 +80,17 @@ export default function PlanterTally() {
         <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
       </Section>
       <Section title="Trees planted">
+        {pd?.bagged.length && !pd.tallied.length ? (
+          <Button
+            title={`Use bagged count (${fmtInt(totalCount(pd.bagged))})`}
+            subtitle="Fills the boxes. Check, then save."
+            variant="secondary"
+            onPress={() => setTrees(pd.bagged.map((t) => ({ ...t })))}
+          />
+        ) : null}
         <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
       </Section>
-      <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} onPress={save} />
+      <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={totalCount(trees) === 0} onPress={save} />
 
       <Section title="Entries today">
         <EntryList

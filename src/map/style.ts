@@ -2,6 +2,7 @@
  * Map styling constants and status -> colour mapping. Pure (no RN imports).
  */
 import type { PieceStatus } from '../core/types';
+import type { TileSource } from './tiles';
 
 /**
  * Basemap style. OpenFreeMap needs no API key. Change here to switch basemap;
@@ -85,3 +86,18 @@ export const CACHE_RADIUS = 11;
 export const CACHE_RADIUS_HIGHLIGHT = 16;
 export const HAZARD_RADIUS = 9;
 export const HAZARD_RADIUS_HIGHLIGHT = 14;
+
+/**
+ * Raster basemap for the picture map (Expo Go, web). USGS The National Map "US Topo" tiles: public
+ * domain, no key, Web Mercator. Credit "U.S. Geological Survey" (see
+ * https://www.usgs.gov/faqs/are-usgs-topographic-maps-copyrighted). Covers the US in full; in
+ * Canada the server has nothing past zoom 12, and the map then shows that coarser level.
+ * Change here to switch source (any `{z}/{x}/{y}` Web Mercator raster; check its terms first).
+ */
+export const BASEMAP_TILES: TileSource = {
+  id: 'usgs-topo',
+  url: 'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+  minZoom: 2,
+  maxZoom: 16,
+  attribution: 'USGS The National Map',
+};

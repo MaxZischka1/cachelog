@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { diffPlans, quickPublish } from '../../../core/plan';
 import type { PlanContent } from '../../../core/types';
 import { showError } from '../../../ui/alerts';
@@ -12,15 +12,19 @@ import { PlanMapEditor } from '../../../ui/plan/PlanMapEditor';
 import { Screen } from '../../../ui/Screen';
 import { Sheet } from '../../../ui/Sheet';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../../../ui/store';
-import { colors, font, spacing } from '../../../ui/theme';
+import { withProgress } from '../../../ui/taskProgress';
+import { makeStyles, useColors } from '../../../ui/appearance';
+import { font, spacing } from '../../../ui/theme';
 
 type Tab = 'map' | 'crew';
 
 /**
- * Mid-day change: edit the published plan directly (no draft), then quick-publish.
+ * Mid-day change while another day is drafted: edit the published plan directly, then publish.
  * The working copy lives only in this screen until published.
  */
 export default function QuickChange() {
+  const colors = useColors();
+  const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
   const bump = useBump();
@@ -46,29 +50,19 @@ export default function QuickChange() {
     if (!latest || !working) return;
     setBusy(true);
     try {
-      const current = await store.getLatestVersion(blockId);
-      if (!current || current.version !== latest.version) {
-        throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
-      }
-      const v = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
-      await store.addVersion(v);
+      const v = await withProgress('Publishing the change…', async () => {
+        const current = await store.getLatestVersion(blockId);
+        if (!current || current.version !== latest.version) {
+          throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
+        }
+        const made = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
+        await store.addVersion(made);
+        return made;
+      });
       bump();
       setConfirmOpen(false);
-      const home = `/boss/${blockId}`;
-      Alert.alert(
-        `Published v${v.version}`,
-        draft ? 'Note: your open draft was started from an older version. Discard it before publishing a full plan.' : 'Send it to the crew now?',
-        [
-          { text: 'Later', style: 'cancel', onPress: () => router.dismissTo(home) },
-          {
-            text: 'Share plan',
-            onPress: () => {
-              router.dismissTo(home);
-              router.push(`${home}/share`);
-            },
-          },
-        ],
-      );
+      router.dismissTo(`/boss/${blockId}`);
+      router.push({ pathname: '/boss/[blockId]/share', params: { blockId, send: String(v.version) } });
     } catch (e) {
       showError('Could not publish', e);
     } finally {
@@ -77,7 +71,7 @@ export default function QuickChange() {
   };
 
   if (!block || !latest || !working) {
-    return <ActivityIndicator style={styles.flex} size="large" color={colors.primary} />;
+    return <ActivityIndicator style={styles.flex} size="large" color={colors.primaryInk} />;
   }
 
   const footer = (
@@ -102,10 +96,10 @@ export default function QuickChange() {
         />
       </View>
       {tab === 'map' ? (
-        <PlanMapEditor block={block} content={working} onEdit={edit} footer={footer} banner={draft ? 'You also have an open draft; it will need to be discarded after this.' : undefined} />
+        <PlanMapEditor block={block} content={working} onEdit={edit} footer={footer} banner={draft ? 'This changes the published plan. Your draft is kept and moves onto the new version.' : undefined} />
       ) : (
         <Screen footer={footer}>
-          <PlantersPanel content={working} onEdit={edit} />
+          <PlantersPanel blockId={blockId} content={working} onEdit={edit} />
         </Screen>
       )}
 
@@ -113,7 +107,7 @@ export default function QuickChange() {
         visible={confirmOpen}
         title={`Publish v${latest.version + 1}?`}
         onClose={() => setConfirmOpen(false)}
-        actions={<Button title="Publish now" size="big" busy={busy} onPress={doPublish} />}
+        actions={<Button title="Publish and send" size="big" busy={busy} onPress={doPublish} />}
       >
         {changes.map((c, i) => (
           <Text key={i} style={styles.change}>
@@ -126,8 +120,8 @@ export default function QuickChange() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
-});
+}));

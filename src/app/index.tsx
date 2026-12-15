@@ -1,19 +1,22 @@
 import { Redirect, router } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native';
 import { Screen } from '../ui/Screen';
 import { SetupForm } from '../ui/SetupForm';
 import { useSettings } from '../ui/store';
-import { colors, font } from '../ui/theme';
+import { makeStyles, useColors } from '../ui/appearance';
+import { font } from '../ui/theme';
 
 /** First run: name + role. Afterwards: straight to the right home screen. */
 export default function Index() {
+  const colors = useColors();
+  const styles = useStyles();
   const { settings, loading, save } = useSettings();
 
   if (loading) {
     return (
       <Screen>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primaryInk} />
       </Screen>
     );
   }
@@ -29,7 +32,7 @@ export default function Index() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   title: { fontSize: font.title, fontWeight: '800', color: colors.text },
   body: { fontSize: font.body, color: colors.text },
-});
+}));

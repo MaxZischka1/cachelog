@@ -10,6 +10,12 @@ export class PublishConflictError extends Error {
   }
 }
 
+/** Editing the next shift should keep its date, even if it was published the night before. */
+export function startWorkingDraft(blockId: ID, latest: PlanVersion | null, localDay = today()): Draft {
+  const publishedDay = latest?.content.day;
+  return startDraft(blockId, latest, publishedDay && publishedDay > localDay ? publishedDay : localDay);
+}
+
 /** Start a local draft from the latest published version (or an empty plan). */
 export function startDraft(blockId: ID, latest: PlanVersion | null, day?: DayString): Draft {
   let content: PlanContent;
@@ -105,5 +111,7 @@ export function revertTo(target: PlanVersion, latest: PlanVersion, author: strin
   if (target.version > latest.version) {
     throw new Error(`Cannot revert to version ${target.version}: latest is ${latest.version}`);
   }
-  return makeVersion(latest.blockId, latest, target.content, author, `Reverted to version ${target.version}`, false);
+  // The revert keeps the plan day of the version it replaces, or an older day would lose to the plan it undid.
+  const content = { ...deepCopy(target.content), day: latest.content.day };
+  return makeVersion(latest.blockId, latest, content, author, `Reverted to version ${target.version}`, false);
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { polygonAreaHa } from '../../core/plan';
 import type { Cache, Hazard, Piece, SpeciesCount } from '../../core/types';
 import { Button } from '../Button';
@@ -8,7 +8,8 @@ import { NumberField, TextField } from '../NumberField';
 import { Chip } from '../Pickers';
 import { Sheet } from '../Sheet';
 import { cleanCounts, SpeciesCountsEditor } from '../SpeciesCountsEditor';
-import { colors, font, spacing } from '../theme';
+import { makeStyles } from '../appearance';
+import { font, spacing } from '../theme';
 
 interface SheetBase<T> {
   value: T | null;
@@ -19,6 +20,7 @@ interface SheetBase<T> {
 }
 
 export function CacheSheet({ value, isNew, onSave, onDelete, onClose, speciesOptions }: SheetBase<Cache> & { speciesOptions: string[] }) {
+  const styles = useStyles();
   const [name, setName] = useState('');
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
   const [notes, setNotes] = useState('');
@@ -56,6 +58,7 @@ export function CacheSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
 }
 
 export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOptions }: SheetBase<Piece> & { speciesOptions: string[] }) {
+  const styles = useStyles();
   const [name, setName] = useState('');
   const [density, setDensity] = useState<number | undefined>();
   const [spacingM, setSpacingM] = useState<number | undefined>();
@@ -122,8 +125,10 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
 }
 
 const HAZARD_PRESETS = ['Wasp nest', 'Cliff', 'Bear sign', 'Washout', 'Steep slope', 'Deep slash'];
+const HAZARD_AREA_PRESETS = ['No plant', 'Wet ground', 'Riparian buffer', 'Steep slope', 'Wasps', 'Heavy slash', 'Cliff band', 'Washout'];
 
 export function HazardSheet({ value, isNew, onSave, onDelete, onClose }: SheetBase<Hazard>) {
+  const styles = useStyles();
   const [note, setNote] = useState('');
   useEffect(() => {
     if (value) setNote(value.note);
@@ -131,7 +136,7 @@ export function HazardSheet({ value, isNew, onSave, onDelete, onClose }: SheetBa
   return (
     <Sheet
       visible={!!value}
-      title={isNew ? (value?.kind === 'area' ? 'New hazard area' : 'New hazard') : 'Edit hazard'}
+      title={isNew ? (value?.kind === 'area' ? 'Label this hazard zone' : 'New hazard') : 'Edit hazard'}
       onClose={onClose}
       actions={
         <>
@@ -141,7 +146,7 @@ export function HazardSheet({ value, isNew, onSave, onDelete, onClose }: SheetBa
       }
     >
       <View style={styles.chips}>
-        {HAZARD_PRESETS.map((p) => (
+        {(value?.kind === 'area' ? HAZARD_AREA_PRESETS : HAZARD_PRESETS).map((p) => (
           <Chip key={p} label={p} selected={note === p} onPress={() => setNote(p)} />
         ))}
       </View>
@@ -156,10 +161,10 @@ function stripUndefined<T extends object>(o: T): T {
   return out;
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   label: { fontSize: font.body, fontWeight: '700', color: colors.text },
   area: { fontSize: font.large, fontWeight: '800', color: colors.text },
   row: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+}));

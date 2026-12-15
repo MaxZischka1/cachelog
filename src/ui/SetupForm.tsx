@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Text } from 'react-native';
 import { newId } from '../core/plan';
 import type { DeviceSettings, Role } from '../core/types';
 import { attempt } from './alerts';
 import { Button } from './Button';
 import { TextField } from './NumberField';
-import { ChipPicker } from './Pickers';
+import { ChoiceList } from './Pickers';
 import { Section } from './Section';
-import { colors, font } from './theme';
+import { makeStyles } from './appearance';
+import { font } from './theme';
 
 const ROLES: { value: Role; label: string; sublabel: string }[] = [
   { value: 'crew-boss', label: 'Crew boss', sublabel: 'Plan, publish, tallies' },
@@ -16,6 +17,7 @@ const ROLES: { value: Role; label: string; sublabel: string }[] = [
 
 /** Name + role. Keeps the existing deviceId when editing. */
 export function SetupForm({ current, onSaved, save }: { current: DeviceSettings | null; onSaved: (s: DeviceSettings) => void; save: (s: DeviceSettings) => Promise<void> }) {
+  const styles = useStyles();
   const [name, setName] = useState(current?.userName ?? '');
   const [role, setRole] = useState<Role | undefined>(current?.role);
   const [busy, setBusy] = useState(false);
@@ -50,13 +52,13 @@ export function SetupForm({ current, onSaved, save }: { current: DeviceSettings 
         <Text style={styles.help}>Shown as the author on published plans and log entries.</Text>
       </Section>
       <Section title="On this phone I am a…">
-        <ChipPicker options={ROLES} value={role} onChange={setRole} />
+        <ChoiceList options={ROLES} value={role} onChange={setRole} />
       </Section>
-      <Button title={current ? 'Save' : 'Start'} size="big" disabled={!role || !name.trim()} busy={busy} onPress={submit} />
+      <Button title={current ? 'Save' : 'Start'} size={current ? 'normal' : 'big'} disabled={!role || !name.trim()} busy={busy} onPress={submit} />
     </>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   help: { fontSize: font.small, color: colors.textMuted },
-});
+}));

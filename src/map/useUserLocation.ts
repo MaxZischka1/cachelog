@@ -7,6 +7,8 @@ export type LocationPermission = 'granted' | 'denied' | 'undetermined';
 export interface UserLocationState {
   position: LngLat | null;
   accuracyM: number | null;
+  /** When the fix was taken, ms since epoch. */
+  timestamp: number | null;
   heading: number | null;
   permission: LocationPermission;
 }
@@ -32,6 +34,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
   const [position, setPosition] = useState<LngLat | null>(null);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
+  const [timestamp, setTimestamp] = useState<number | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -58,6 +61,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
             if (cancelled) return;
             setPosition([loc.coords.longitude, loc.coords.latitude]);
             setAccuracyM(loc.coords.accuracy ?? null);
+            setTimestamp(loc.timestamp);
           }),
         );
 
@@ -89,7 +93,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
     };
   }, [enabled]);
 
-  return { position, accuracyM, heading, permission };
+  return { position, accuracyM, timestamp, heading, permission };
 }
 
 /** Own GPS position, accuracy and compass heading. Requests when-in-use permission only. */
