@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
-import type { ColorValue } from 'react-native';
+import { NativeTabs } from 'expo-router/native-tabs';
+import { Platform, type ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlanterRadio } from '../../../ui/crewRadio';
 import { useRadioBarShown } from '../../../ui/RadioStatus';
@@ -21,6 +22,26 @@ export default function PlanterTabs() {
   const insets = useSafeAreaInsets();
   // The radio bar sits under the tabs and takes the home-indicator inset whenever it is drawn.
   const barBelow = useRadioBarShown();
+  // iOS 26 supplies Liquid Glass here. Leave the controls over the map opaque.
+  if (Platform.OS === 'ios') {
+    return (
+      <NativeTabs tintColor={colors.primaryInk} backgroundColor={colors.bg} disableTransparentOnScrollEdge>
+        <NativeTabs.Trigger name="index" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf={{ default: 'plus.circle', selected: 'plus.circle.fill' }} />
+          <NativeTabs.Trigger.Label>Bag-up</NativeTabs.Trigger.Label>
+          {radio?.canReviewIncoming ? <NativeTabs.Trigger.Badge>!</NativeTabs.Trigger.Badge> : null}
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="map" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} />
+          <NativeTabs.Trigger.Label>Map</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="plan" disableAutomaticContentInsets>
+          <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
+          <NativeTabs.Trigger.Label>Plan</NativeTabs.Trigger.Label>
+        </NativeTabs.Trigger>
+      </NativeTabs>
+    );
+  }
   return (
     <Tabs
       safeAreaInsets={barBelow ? { bottom: 0 } : undefined}

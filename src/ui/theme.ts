@@ -51,9 +51,9 @@ const day: Colors = {
   surface: '#F2F2EF',
   surfaceRaised: '#E8E8E4',
   text: '#111113',
-  textMuted: '#3F3F45',
-  textFaint: '#55555C',
-  border: '#6E6E75',
+  textMuted: '#303036',
+  textFaint: '#45454B',
+  border: '#56565D',
   borderLight: '#CFCFCA',
   primary: '#FF6A2B',
   primaryText: '#120A06',
@@ -71,7 +71,7 @@ const day: Colors = {
   okBg: '#DDF3E1',
   separator: '#D9D9D4',
   disabledBg: '#EDEDEA',
-  disabledText: '#6A6A71',
+  disabledText: '#56565D',
   disabledBorder: '#C4C4BF',
 };
 

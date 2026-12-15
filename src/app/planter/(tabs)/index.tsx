@@ -27,6 +27,7 @@ import { BagRow } from '../../../ui/planter/BagRow';
 import { LogPad } from '../../../ui/planter/LogPad';
 import { QuickPinSheet } from '../../../ui/planter/QuickPin';
 import { hazardLines } from '../../../ui/safety';
+import { TabContent } from '../../../ui/planter/TabContent';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import type { Undoable } from '../../../ui/UndoToast';
@@ -38,10 +39,14 @@ const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
 /**
  * Today: the planter's numbers and the bag-up log. The logging pad is fixed above the tab bar, so
- * a button is always in the same place whatever appears above it. Picking a species then tapping an
- * amount logs straight away; "same as last" is one tap. Mistakes are undone, never confirmed.
+ * a button is always in the same place whatever appears above it. Select the load once, then log each
+ * bag-up with one tap. Mistakes are undone, never confirmed.
  */
 export default function Today() {
+  return <TabContent><TodayContent /></TabContent>;
+}
+
+function TodayContent() {
   const colors = useColors();
   const styles = useStyles();
   const d = usePlanterData();
@@ -71,7 +76,7 @@ export default function Today() {
   }, [d.cache, d.piece, d.block, d.plan]);
 
   const publication = JSON.stringify([d.blockId, d.planter?.id, d.latest?.version, d.latest?.publishedAt, d.radioAssignment?.digest]);
-  const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string }>();
+  const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string; amount?: number }>();
   const current = selection?.publication === publication ? selection : undefined;
   const cacheId = current?.cacheId ?? d.cache?.id ?? d.plan?.caches[0]?.id;
   const [undo, setUndo] = useState<Undoable | null>(null);
@@ -99,13 +104,14 @@ export default function Today() {
 
   // The pad and the rows take handlers that never change, so a tap does not redraw them. The refs
   // are pointed at this render's closures once they exist, below.
-  const act = useRef<{ publication: string; log: (count: number, sp?: string) => void; pickCache: () => void; voidRow: (e: BagUpEntry) => void }>({ publication: '', log: () => {}, pickCache: () => {}, voidRow: () => {} });
-  act.current.publication = publication;
-  const onSpecies = useCallback((sp: string) => setSelection((prev) => {
-    const pub = act.current.publication;
-    return { ...(prev?.publication === pub ? prev : undefined), publication: pub, species: sp };
-  }), []);
-  const onLog = useCallback((count: number, sp?: string) => act.current.log(count, sp), []);
+  const act = useRef<{ log: (count: number) => void; pickCache: () => void; voidRow: (e: BagUpEntry) => void }>({ log: () => {}, pickCache: () => {}, voidRow: () => {} });
+  const onSpecies = useCallback((species: string) => setSelection((prev) => ({
+    ...(prev?.publication === publication ? prev : undefined), publication, species,
+  })), [publication]);
+  const onAmount = useCallback((amount: number) => setSelection((prev) => ({
+    ...(prev?.publication === publication ? prev : undefined), publication, amount,
+  })), [publication]);
+  const onLog = useCallback((count: number) => act.current.log(count), []);
   const onPickCache = useCallback(() => act.current.pickCache(), []);
   const onOther = useCallback(() => { setCustomCount(undefined); setCustom(true); }, []);
   const onFlag = useCallback(() => setFlagging(true), []);
@@ -294,7 +300,7 @@ export default function Today() {
           </View>
           <View style={styles.log}>
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
-              <Text style={styles.muted}>Nothing yet today. Tap an amount to log a bag-up; it is saved on this phone. At the end of the day, tap “Send my day” and get the file to your crew boss, for example by AirDrop.</Text>
+              <Text style={styles.muted}>Nothing yet today. Choose a load, then tap Log bag-up. Each tap saves one bag-up on this phone. At the end of the day, tap “Send my day” and get the file to your crew boss, for example by AirDrop.</Text>
             ) : null}
             {rows.map(({ e, voided }) => (
               <BagRow key={e.id} entry={e} voided={voided} cacheName={voided ? '' : cacheNames.get(e.cacheId) ?? ''} onVoid={onVoidRow} />
@@ -310,8 +316,8 @@ export default function Today() {
         species={species}
         cacheName={cache?.name}
         compact={compact}
-        lastCount={lastTrees?.count}
-        lastSpecies={lastTrees?.species}
+        amount={current?.amount ?? lastTrees?.count}
+        onAmount={onAmount}
         onSpecies={onSpecies}
         onLog={onLog}
         onPickCache={onPickCache}
@@ -327,12 +333,12 @@ export default function Today() {
         onClose={() => setCustom(false)}
         actions={
           <Button
-            title={customCount ? `Log +${formatCount(customCount)}` : 'Log'}
+            title={customCount ? `Use ${formatCount(customCount)} trees` : 'Use amount'}
             size="big"
             disabled={!customCount}
             onPress={() => {
               setCustom(false);
-              if (customCount) log(customCount);
+              if (customCount) onAmount(customCount);
             }}
           />
         }

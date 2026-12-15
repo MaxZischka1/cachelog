@@ -19,6 +19,7 @@ import { Segmented } from '../../../ui/Pickers';
 import { blockDestination, openDirections } from '../../../ui/directions';
 import { usePins } from '../../../ui/pins';
 import { hazardLines } from '../../../ui/safety';
+import { TabContent } from '../../../ui/planter/TabContent';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import { makeStyles, useColors } from '../../../ui/appearance';
@@ -32,6 +33,10 @@ const STATUS: { label: string; value: PieceStatus }[] = [
 
 /** The crew boss's plan for today: my piece and its spec, the boss's notes, my cache, hazards. */
 export default function Plan() {
+  return <TabContent><PlanContent /></TabContent>;
+}
+
+function PlanContent() {
   const colors = useColors();
   const styles = useStyles();
   const d = usePlanterData();

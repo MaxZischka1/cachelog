@@ -215,10 +215,12 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const fitToRect = useCallback(
     (rect: Rect, animate = true) => {
       if (!view) return;
-      const f = fitRect(rect, view, insets, FIT_PAD);
+      // Keep the assigned cache and its label clear of the destination row on short screens.
+      const fitInsets = cacheTarget ? { ...insets, bottom: insets.bottom + 104 } : insets;
+      const f = fitRect(rect, view, fitInsets, FIT_PAD);
       applyCamera({ ...f, scale: Math.min(limits.max, Math.max(limits.min, f.scale)) }, animate);
     },
-    [view, insets, limits, applyCamera],
+    [view, insets, limits, applyCamera, cacheTarget],
   );
 
   /** Centre on one point at a working zoom. */
@@ -731,13 +733,15 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
         </View>
       ) : null}
 
-      {/* Small round buttons on the left, zoom on the right, scale bar bottom-left. */}
-      <View style={[ctl.left, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
-        {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
-        {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
-        <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
-        {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
-      </View>
+      {/* Keep the map clear above one row of destinations. Drawing owns the bottom edge. */}
+      {!drawing && mode.kind !== 'draw-freehand' && (
+        <View style={[ctl.destinations, { marginBottom: insets.bottom + 34 }]}>
+          {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
+          {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
+          <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
+          {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
+        </View>
+      )}
       <View style={[ctl.zoom, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
         <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" hitSlop={4} onPress={() => zoomBy(1.8)} style={({ pressed }) => [ctl.zoomBtn, pressed && ctl.pressed]}>
           <Ionicons name="add" size={24} color={day.text} />
@@ -808,7 +812,7 @@ function RoundButton({ icon, label, onPress, disabled }: { icon: React.Component
   const ctl = useCtl();
   const day = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
       <Ionicons name={icon} size={22} color={day.text} />
     </Pressable>
   );
@@ -829,13 +833,13 @@ const useCtl = makeStyles((c) => ({
   bannerAboveBar: { bottom: spacing.xl + 68 },
   bannerText: { color: c.text, fontSize: font.body, fontWeight: '700' },
   chip: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { color: c.textMuted, fontSize: 13, fontWeight: '600' },
-  left: { position: 'absolute', left: spacing.md, bottom: spacing.sm, gap: spacing.sm },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
-  zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, width: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, overflow: 'hidden' },
-  zoomBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  zoomDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.borderLight, marginHorizontal: 8 },
-  scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  chipText: { color: c.text, fontSize: 15, fontWeight: '700' },
+  destinations: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
+  round: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
+  zoomBtn: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  zoomDivider: { height: 1, backgroundColor: c.border, marginHorizontal: 8 },
+  scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6, backgroundColor: '#fff', padding: 3, borderRadius: 4 },
   scaleLine: { height: 7, borderWidth: 2, borderTopWidth: 0, borderColor: '#222', backgroundColor: 'transparent' },
   scaleText: { fontSize: 11, fontWeight: '700', color: '#222', textShadowColor: 'rgba(255,255,255,0.9)', textShadowRadius: 3 },
   credit: { position: 'absolute', right: spacing.md, bottom: spacing.sm, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 4, paddingHorizontal: 4 },

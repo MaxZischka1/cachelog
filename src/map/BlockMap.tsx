@@ -516,8 +516,8 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
         </View>
       ) : null}
 
-      {/* Floating map buttons (right side) */}
-      {mode.kind !== 'draw-freehand' ? <View style={styles.sideButtons} pointerEvents="box-none">
+      {/* Keep destinations together along the bottom edge */}
+      {mode.kind !== 'draw-freehand' ? <View style={[styles.sideButtons, drawing && { bottom: 108 }]} pointerEvents="box-none">
         {cacheTarget ? <RoundButton label="Cache" onPress={showCache} accessibilityLabel="Center on my assigned cache" /> : null}
         {bounds ? <RoundButton label="Fit" onPress={fitBlock} accessibilityLabel="Show whole block" /> : null}
         {showUserLocation ? (
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   bannerText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  sideButtons: { position: 'absolute', right: 14, bottom: 120, gap: 14 },
+  sideButtons: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', bottom: 32, gap: 8 },
   round: {
     width: 64,
     height: 64,

@@ -6,7 +6,7 @@ import { makeStyles, useColors } from '../appearance';
 import { Button } from '../Button';
 import { font, radii, spacing, tabular, touch } from '../theme';
 
-/** Bundle-of-trees amounts offered as one-tap buttons. */
+/** Presets select the load. Only the large button records it. */
 export const AMOUNTS = [100, 200, 300, 400];
 /** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
 const CHIP_SLOP = { top: 4, bottom: 4 };
@@ -16,11 +16,10 @@ export interface LogPadProps {
   species: string | undefined;
   cacheName: string | undefined;
   compact: boolean;
-  /** The bag-up "Same as last" would repeat. Primitives, so a tap that changes only the count of the day does not redraw the pad. */
-  lastCount: number | undefined;
-  lastSpecies: string | undefined;
+  amount?: number;
+  onAmount: (amount: number) => void;
   onSpecies: (species: string) => void;
-  onLog: (count: number, species?: string) => void;
+  onLog: (count: number) => void;
   onPickCache: () => void;
   onOther: () => void;
   onFlag: () => void;
@@ -34,9 +33,8 @@ export interface LogPadProps {
 export const LogPad = memo(function LogPad(p: LogPadProps) {
   const colors = useColors();
   const styles = useStyles();
-  const { compact, species, lastCount, lastSpecies } = p;
-  const keyHeight = { height: compact ? 56 : 76 };
-  const hasLast = lastCount !== undefined && lastSpecies !== undefined;
+  const { compact, species, amount } = p;
+  const ready = !!amount && !!species;
   return (
     <View style={styles.pad}>
       <View style={styles.chips}>
@@ -61,33 +59,32 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
           <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
         </Pressable>
       </View>
-      {[AMOUNTS.slice(0, 2), AMOUNTS.slice(2)].map((pair) => (
-        <View key={pair[0]} style={styles.amounts}>
-          {pair.map((n) => (
-            <Pressable
-              key={n}
-              accessibilityRole="button"
-              accessibilityLabel={`Log ${n} ${species ?? ''}`}
-              onPress={() => p.onLog(n)}
-              style={({ pressed }) => [styles.amount, keyHeight, pressed && styles.amountPressed]}
-            >
-              <Text style={styles.amountText} maxFontSizeMultiplier={1.4}>+{n}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ))}
-      {/* The slot is always here, so nothing below or above it moves after the first bag-up. */}
+      <View style={styles.amounts}>
+        {AMOUNTS.map((n) => (
+          <Pressable
+            key={n}
+            accessibilityRole="button"
+            accessibilityLabel={`Select ${n} trees per bag-up`}
+            accessibilityState={{ selected: amount === n }}
+            onPress={() => p.onAmount(n)}
+            style={({ pressed }) => [styles.amount, amount === n && styles.selected, pressed && styles.pressed]}
+          >
+            <Text style={[styles.amountText, amount === n && styles.chipTextOn]} maxFontSizeMultiplier={1.3}>{n}</Text>
+          </Pressable>
+        ))}
+      </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={hasLast ? `Log ${lastCount} ${lastSpecies} again` : 'Same as last, available after your first bag-up'}
-        accessibilityState={{ disabled: !hasLast }}
-        disabled={!hasLast}
-        onPress={() => hasLast && p.onLog(lastCount, lastSpecies)}
-        style={({ pressed }) => [styles.repeat, { height: compact ? 56 : 64 }, !hasLast && styles.repeatEmpty, pressed && styles.pressed]}
+        accessibilityLabel={ready ? `Log bag-up, ${amount} ${species}` : 'Choose a species and amount to log a bag-up'}
+        accessibilityState={{ disabled: !ready }}
+        disabled={!ready}
+        onPress={() => ready && p.onLog(amount)}
+        style={({ pressed }) => [styles.log, { minHeight: compact ? 80 : 100 }, !ready && styles.inactive, pressed && styles.pressed]}
       >
-        <Text style={[styles.repeatValue, !hasLast && styles.repeatValueEmpty]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
-          {hasLast ? `Same as last  +${formatCount(lastCount)} ${lastSpecies}` : 'Same as last'}
+        <Text style={[styles.logTitle, !ready && styles.inactiveText]} maxFontSizeMultiplier={1.3}>
+          {ready ? `Log bag-up  +${formatCount(amount)}` : amount ? 'Choose species' : 'Choose amount'}
         </Text>
+        {ready && <Text style={styles.load} numberOfLines={1}>{species} · {p.cacheName ?? 'Pick cache'}</Text>}
       </Pressable>
       <View style={styles.secondRow}>
         <Button style={styles.flex} title={compact ? 'Other' : 'Other amount'} accessibilityLabel="Other amount" variant="secondary" onPress={p.onOther} />
@@ -102,11 +99,11 @@ const useStyles = makeStyles((colors) => ({
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   pad: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
   secondRow: { flexDirection: 'row', gap: spacing.sm },
-  repeat: { borderRadius: radii.control, backgroundColor: colors.primary, borderWidth: 1.5, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
-  repeatEmpty: { backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.border },
-  repeatValue: { fontSize: font.large + 2, fontWeight: '800', color: colors.primaryText, ...tabular },
-  repeatValueEmpty: { color: colors.textMuted, fontWeight: '600' },
-
+  log: { borderRadius: radii.card, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  inactive: { backgroundColor: colors.disabledBg, borderColor: colors.disabledBorder },
+  logTitle: { fontSize: font.title, fontWeight: '800', color: colors.primaryText, textAlign: 'center', ...tabular },
+  inactiveText: { color: colors.textMuted, fontSize: font.large },
+  load: { fontSize: font.body, fontWeight: '700', color: colors.primaryText },
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chipScroll: { flex: 1 },
   chipRow: { gap: spacing.sm, alignItems: 'center' },
@@ -118,7 +115,7 @@ const useStyles = makeStyles((colors) => ({
   cacheLink: { flexShrink: 0, maxWidth: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
   cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
   amounts: { flexDirection: 'row', gap: spacing.sm },
-  amount: { flex: 1, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  amountPressed: { backgroundColor: colors.primaryMuted },
-  amountText: { fontSize: font.title, fontWeight: '800', color: colors.text, ...tabular },
+  amount: { flex: 1, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  selected: { backgroundColor: colors.text, borderColor: colors.text },
+  amountText: { fontSize: font.large, fontWeight: '800', color: colors.text, ...tabular },
 }));
