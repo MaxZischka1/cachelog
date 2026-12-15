@@ -8,7 +8,7 @@ import { Screen } from '../../ui/Screen';
 import { EmptyState, Muted } from '../../ui/Section';
 import { useBlocks, useSettings } from '../../ui/store';
 import { makeStyles } from '../../ui/appearance';
-import { font, spacing, touch } from '../../ui/theme';
+import { spacing, touch, typo } from '../../ui/theme';
 
 /** Crew boss home: blocks list. */
 export default function BossHome() {
@@ -63,7 +63,7 @@ export default function BossHome() {
 
 const useStyles = makeStyles((colors) => ({
   headerButton: { minHeight: touch.min },
-  name: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  name: { ...typo.headline, color: colors.text },
   meta: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
-  prices: { fontSize: font.body, color: colors.textMuted },
+  prices: { ...typo.body, color: colors.textMuted },
 }));

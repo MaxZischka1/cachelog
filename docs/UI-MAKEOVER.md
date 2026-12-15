@@ -1,6 +1,6 @@
 # UI makeover plan (proposal, not started)
 
-Written 2026-12-06 from a research pass. Nothing here is built. **The direction and the five questions at the end need the user's answers before work starts.** The screenshots behind this are browser renders, so the type is not SF. Apple's HIG pages did not load for the researcher, so the Apple guidance comes from WWDC25 session transcripts.
+Written 2026-12-06 from a research pass. **Update 2026-12-11:** a first slice of phase 1 (type roles, edge rules, flat disabled state, grouped lists, radio bar only when needed, full-size day count during undo) is on branch `ui-field-polish`, with no new native dependencies; see `docs/FIELD-STYLE.md`. Native tabs, glass, SF Symbols and the five questions below are still open. **The direction and the five questions at the end need the user's answers before work starts.** The screenshots behind this are browser renders, so the type is not SF. Apple's HIG pages did not load for the researcher, so the Apple guidance comes from WWDC25 session transcripts.
 
 ## Five weakest things now
 

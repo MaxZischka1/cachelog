@@ -3,7 +3,8 @@ import { Tabs } from 'expo-router';
 import React from 'react';
 import type { ColorValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBossRadio, usePlanterRadio } from '../../../ui/crewRadio';
+import { usePlanterRadio } from '../../../ui/crewRadio';
+import { useRadioBarShown } from '../../../ui/RadioStatus';
 import { useColors } from '../../../ui/appearance';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -17,10 +18,9 @@ const icon = (on: IconName, off: IconName) =>
 export default function PlanterTabs() {
   const colors = useColors();
   const radio = usePlanterRadio();
-  const boss = useBossRadio();
   const insets = useSafeAreaInsets();
   // The radio bar sits under the tabs and takes the home-indicator inset whenever it is drawn.
-  const barBelow = !!(radio ?? boss);
+  const barBelow = useRadioBarShown();
   return (
     <Tabs
       safeAreaInsets={barBelow ? { bottom: 0 } : undefined}
@@ -29,7 +29,7 @@ export default function PlanterTabs() {
         tabBarActiveTintColor: colors.primaryInk,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.borderLight, height: 62 + (barBelow ? 0 : insets.bottom), paddingTop: 6 },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '700' },
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >

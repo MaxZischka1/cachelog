@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from './Button';
 import { TextField } from './NumberField';
 import { makeStyles } from './appearance';
-import { font, spacing } from './theme';
+import { spacing, typo } from './theme';
 
 /** Page-sheet modal with a title bar, scrollable body and pinned action buttons. */
 export function Sheet({
@@ -97,8 +97,8 @@ const useStyles = makeStyles((colors) => ({
     borderBottomWidth: 1,
     borderBottomColor: colors.borderLight,
   },
-  title: { fontSize: font.title - 4, fontWeight: '800', color: colors.text, flexShrink: 1 },
+  title: { ...typo.title3, color: colors.text, flexShrink: 1 },
   body: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
   actions: { padding: spacing.lg, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.borderLight },
-  message: { fontSize: font.body, color: colors.text },
+  message: { ...typo.body, color: colors.text },
 }));

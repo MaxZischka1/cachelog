@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColors } from '../appearance';
-import { font, radii, spacing } from '../theme';
+import { font, radii, spacing, typo } from '../theme';
 
 /**
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
@@ -56,8 +56,8 @@ const useStyles = makeStyles((colors) => ({
   wrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, backgroundColor: colors.bg },
   wrapShort: { paddingBottom: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  title: { fontSize: 34, fontWeight: '800', color: colors.text, letterSpacing: -0.5, flexShrink: 1 },
-  subtitle: { fontSize: font.small, color: colors.textMuted, marginTop: 2 },
+  title: { ...typo.largeTitle, color: colors.text, flexShrink: 1 },
+  subtitle: { ...typo.subhead, color: colors.textMuted, marginTop: 2 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   sos: {
     flexDirection: 'row',

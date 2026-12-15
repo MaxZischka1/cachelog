@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { today } from '../../../core/plan';
 import { formatCents, payrollCsv, piecesCsv, talliesCsv } from '../../../core/tally';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
@@ -8,6 +8,7 @@ import type { PieceStatus } from '../../../core/types';
 import { choose, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
+import { List, ListRow } from '../../../ui/List';
 import { DaySwitcher } from '../../../ui/DaySwitcher';
 import { shareTextFile } from '../../../ui/files';
 import { fmtCountsInline, fmtHa, fmtInt, safeFileName } from '../../../ui/format';
@@ -15,7 +16,7 @@ import { useDayData, useLogWriter } from '../../../ui/hooks/useLogWriter';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../ui/Section';
 import { makeStyles } from '../../../ui/appearance';
-import { font, spacing } from '../../../ui/theme';
+import { spacing } from '../../../ui/theme';
 
 const STATUS_LABEL: Record<PieceStatus, string> = { 'not-started': 'Not started', 'in-progress': 'In progress', complete: 'Complete' };
 
@@ -83,19 +84,24 @@ export default function TalliesScreen() {
 
       <Section title="Planters">
         {summary.planters.length === 0 ? <EmptyState title="No planters in the plan" /> : null}
-        {summary.planters.map((p) => (
-          <Card key={p.planterId} onPress={() => router.push(`${base}/tally/${p.planterId}?day=${day}`)}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.name}>{p.name}</Text>
-              <Text style={styles.big}>{p.tallied.length ? fmtInt(p.totalTallied) : '—'}</Text>
-            </View>
-            <View style={styles.rowBetween}>
-              <Muted>{p.tallied.length ? fmtCountsInline(p.tallied) : p.bagged.length ? `Bagged ${fmtCountsInline(p.bagged)} · tap to tally` : 'Tap to tally'}</Muted>
-              {p.tallied.length ? <Text style={styles.money}>{formatCents(p.earningsCents)}</Text> : null}
-            </View>
-            {p.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
-          </Card>
-        ))}
+        {/* One line per planter: 18 planters fit on about two screens. */}
+        <List>
+          {summary.planters.map((p) => {
+            const flags = p.flags.filter((f) => f !== 'No tally yet');
+            return (
+              <ListRow
+                key={p.planterId}
+                title={p.name}
+                subtitle={p.tallied.length ? fmtCountsInline(p.tallied) : p.bagged.length ? `Bagged ${fmtCountsInline(p.bagged)} · not tallied` : 'Not entered'}
+                value={p.tallied.length ? fmtInt(p.totalTallied) : undefined}
+                valueDetail={p.tallied.length ? formatCents(p.earningsCents) : undefined}
+                onPress={() => router.push(`${base}/tally/${p.planterId}?day=${day}`)}
+              >
+                {flags.length ? <View style={styles.flags}>{flags.map((f, i) => <Flag key={i} text={f} />)}</View> : null}
+              </ListRow>
+            );
+          })}
+        </List>
       </Section>
 
       <Section title="Caches" right={<Button title="Log drop" variant="secondary" onPress={() => router.push(`${base}/drops?day=${day}`)} />}>
@@ -111,18 +117,18 @@ export default function TalliesScreen() {
       </Section>
 
       <Section title="Pieces">
-        {summary.pieces.map((p) => (
-          <Card key={p.pieceId} onPress={() => setStatus(p.pieceId, p.name)} tone={p.status === 'complete' ? 'ok' : 'normal'}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.name}>{p.name}</Text>
-              <Flag text={STATUS_LABEL[p.status]} tone={p.status === 'complete' ? 'ok' : 'info'} />
-            </View>
-            <Muted>
-              {fmtInt(p.tallied)} trees · {fmtHa(p.areaHa)}
-              {p.areaHa > 0 && p.tallied > 0 ? ` · ${fmtInt(p.tallied / p.areaHa)}/ha` : ''} · tap to set status
-            </Muted>
-          </Card>
-        ))}
+        <List>
+          {summary.pieces.map((p) => (
+            <ListRow
+              key={p.pieceId}
+              title={p.name}
+              subtitle={`${fmtInt(p.tallied)} trees · ${fmtHa(p.areaHa)}${p.areaHa > 0 && p.tallied > 0 ? ` · ${fmtInt(p.tallied / p.areaHa)}/ha` : ''}`}
+              accessory={<Flag text={STATUS_LABEL[p.status]} tone={p.status === 'complete' ? 'ok' : 'info'} />}
+              accessibilityLabel={`${p.name}, ${STATUS_LABEL[p.status]}. Set piece status`}
+              onPress={() => setStatus(p.pieceId, p.name)}
+            />
+          ))}
+        </List>
       </Section>
 
       <Button title="Open crew files" subtitle="Pick all the crew's files at once" size="big" variant="secondary" busy={flow.busy} onPress={flow.pickMany} />
@@ -131,9 +137,6 @@ export default function TalliesScreen() {
   );
 }
 
-const useStyles = makeStyles((colors) => ({
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
-  name: { fontSize: font.large, fontWeight: '800', color: colors.text, flexShrink: 1 },
-  big: { fontSize: font.title, fontWeight: '800', color: colors.text },
-  money: { fontSize: font.body, fontWeight: '700', color: colors.text },
+const useStyles = makeStyles(() => ({
+  flags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
 }));

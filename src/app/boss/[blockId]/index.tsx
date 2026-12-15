@@ -6,6 +6,7 @@ import { today } from '../../../core/plan';
 import { dayProgress } from '../../../core/tally';
 import { blockHomeAction, canPlanTomorrow } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
+import { List, ListRow } from '../../../ui/List';
 import { fmtDateTime, fmtDay, shiftDay } from '../../../ui/format';
 import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
@@ -16,7 +17,7 @@ import { Screen } from '../../../ui/Screen';
 import { EmptyState } from '../../../ui/Section';
 import { useSettings, useVersions } from '../../../ui/store';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, touch } from '../../../ui/theme';
+import { radii, spacing, touch, typo } from '../../../ui/theme';
 
 /** Crew boss block home: where the plan and the day stand, then places to go. A big button only while editing. */
 export default function BlockHome() {
@@ -99,14 +100,14 @@ export default function BlockHome() {
         <Tile icon="stats-chart" title="Tallies" detail={latest ? undefined : 'Publish first'} disabled={!latest} onPress={() => router.push(`${base}/tallies`)} />
       </View>
 
-      <View style={styles.list}>
+      <List>
         {/* Once there is a published plan, pins sit in today's card above. */}
         {progress ? null : <ListRow icon="flag" title={pins.open.length ? `Crew pins (${pins.open.length} open)` : 'Crew pins'} onPress={showPins} />}
         <ListRow icon="radio" title="Crew radio" onPress={() => router.push(`/mesh?blockId=${blockId}`)} />
         <ListRow icon="layers" title="Map layers" onPress={() => router.push(`${base}/layers`)} />
         <ListRow icon="time" title="History" disabled={!latest} onPress={() => router.push(`${base}/history`)} />
         <ListRow icon="create" title="Block details" onPress={showDetails} />
-      </View>
+      </List>
     </Screen>
   );
 }
@@ -131,37 +132,16 @@ function Tile({ icon, title, detail, large, disabled, onPress }: { icon: IconNam
   );
 }
 
-function ListRow({ icon, title, disabled, onPress }: { icon: IconName; title: string; disabled?: boolean; onPress: () => void }) {
-  const colors = useColors();
-  const styles = useStyles();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [styles.row, disabled && styles.off, pressed && styles.pressed]}
-    >
-      <Ionicons name={icon} size={22} color={colors.primaryInk} />
-      <Text style={styles.rowTitle}>{title}</Text>
-      <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-    </Pressable>
-  );
-}
-
 const useStyles = makeStyles((colors) => ({
   headerButton: { minHeight: touch.min },
-  big: { fontSize: font.title, fontWeight: '800', color: colors.text },
-  meta: { fontSize: font.body, color: colors.textMuted, marginTop: spacing.xs },
+  big: { ...typo.display, color: colors.text },
+  meta: { ...typo.body, color: colors.textMuted, marginTop: spacing.xs },
   stale: { color: colors.warning, fontWeight: '700' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
   tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
   tileLarge: { minHeight: touch.big * 2, padding: spacing.lg },
-  tileTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
-  tileDetail: { fontSize: font.small, color: colors.textMuted },
-  list: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.min },
-  rowTitle: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
-  off: { opacity: 0.4 },
+  tileTitle: { ...typo.headline, color: colors.text },
+  tileDetail: { ...typo.subhead, color: colors.textMuted },
+  off: { opacity: 0.45 },
   pressed: { opacity: 0.7 },
 }));

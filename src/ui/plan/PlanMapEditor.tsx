@@ -10,7 +10,7 @@ import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
 import { Sheet, TextPromptSheet } from '../Sheet';
 import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
 import { makeStyles, useColors } from '../appearance';
-import { font, radius, spacing } from '../theme';
+import { font, radius, spacing, typo } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, PieceSheet } from './FeatureSheets';
@@ -455,7 +455,7 @@ const useStyles = makeStyles((colors) => ({
   modeText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
   bottom: { position: 'absolute', bottom: spacing.lg, left: spacing.sm, right: spacing.sm, gap: spacing.sm },
   selPanel: { backgroundColor: colors.bg, borderRadius: radius, borderWidth: 2, borderColor: colors.border, padding: spacing.md, gap: spacing.sm },
-  selTitle: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  selTitle: { ...typo.headline, color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
   selButtons: { flexDirection: 'row', gap: spacing.sm },
 }));

@@ -127,7 +127,7 @@ const useStyles = makeStyles((colors) => ({
   choicePressed: { backgroundColor: colors.surfaceRaised },
   choiceTexts: { flex: 1, gap: 2 },
   choiceLabel: { fontSize: font.body, fontWeight: '600', color: colors.text },
-  choiceLabelSelected: { fontWeight: '800' },
+  choiceLabelSelected: { fontWeight: '700' },
   choiceSub: { fontSize: font.small, color: colors.textMuted },
   segmented: { flexDirection: 'row', borderWidth: 1, borderColor: colors.border, borderRadius: radius, overflow: 'hidden' },
   segment: { flex: 1, minHeight: touch.min, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
