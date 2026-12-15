@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import type { LngLat } from '../core/types';
 
@@ -30,6 +31,14 @@ function toPermission(status: Location.PermissionStatus | string): LocationPermi
 
 /** Internal: same as useUserLocation but can be switched off (BlockMap with showUserLocation=false). */
 export function useUserLocationInternal(enabled: boolean): UserLocationState {
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    // A permission prompt can temporarily make iOS inactive. Only suspend on actual background.
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active' || state === 'background') setForeground(state === 'active');
+    });
+    return () => listener.remove();
+  }, []);
   const [permission, setPermission] = useState<LocationPermission>('undetermined');
   const [position, setPosition] = useState<LngLat | null>(null);
   const [accuracyM, setAccuracyM] = useState<number | null>(null);
@@ -37,7 +46,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
   const [timestamp, setTimestamp] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !foreground) return;
     let cancelled = false;
     const subs: Location.LocationSubscription[] = [];
     const keep = (s: Location.LocationSubscription) => {
@@ -49,6 +58,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
       try {
         // When-in-use only (SPEC: no background location in v1).
         let perm = await Location.getForegroundPermissionsAsync();
+        if (cancelled) return;
         if (perm.status !== Location.PermissionStatus.GRANTED && perm.canAskAgain) {
           perm = await Location.requestForegroundPermissionsAsync();
         }
@@ -65,6 +75,7 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
           }),
         );
 
+        if (cancelled) return;
         try {
           keep(
             await Location.watchHeadingAsync((h) => {
@@ -90,8 +101,14 @@ export function useUserLocationInternal(enabled: boolean): UserLocationState {
       cancelled = true;
       for (const s of subs) s.remove();
       subs.length = 0;
+      // A new watch must never display a previous tab session's position as a current fix.
+      setPermission('undetermined');
+      setPosition(null);
+      setAccuracyM(null);
+      setTimestamp(null);
+      setHeading(null);
     };
-  }, [enabled]);
+  }, [enabled, foreground]);
 
   return { position, accuracyM, timestamp, heading, permission };
 }

@@ -1,69 +1,126 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import type { Block } from '../../core/types';
 import { Button } from '../../ui/Button';
-import { useImportFlow } from '../../ui/hooks/useImportFlow';
-import { Card } from '../../ui/Card';
+import { List, ListRow } from '../../ui/List';
+import { TextField } from '../../ui/NumberField';
+import { Ridgeline } from '../../ui/Ridgeline';
 import { Screen } from '../../ui/Screen';
-import { EmptyState, Muted } from '../../ui/Section';
-import { useBlocks, useSettings } from '../../ui/store';
-import { makeStyles } from '../../ui/appearance';
-import { spacing, touch, typo } from '../../ui/theme';
+import { attempt } from '../../ui/alerts';
+import { makeStyles, useColors } from '../../ui/appearance';
+import { useImportFlow } from '../../ui/hooks/useImportFlow';
+import { TopBar } from '../../ui/planter/TopBar';
+import { useBlocks, useLatestVersion, useSettings } from '../../ui/store';
+import { radii, spacing, typo } from '../../ui/theme';
 
-/** Crew boss home: blocks list. */
+function details(b: Block) {
+  const prices = Object.entries(b.pricesCents).map(([species, cents]) => `${species} ${cents}¢`).join('  ·  ');
+  return [b.contract && `Contract ${b.contract}`, b.licensee, prices || 'No prices set'].filter(Boolean).join('  ·  ');
+}
+
+/** The last block stays one tap away. Search includes contracts and licensees as well as block names. */
 export default function BossHome() {
+  const colors = useColors();
   const styles = useStyles();
   const { data: blocks, loading } = useBlocks();
   const { settings, update } = useSettings();
   const flow = useImportFlow();
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const active = blocks?.find((b) => b.id === settings?.activeBlockId);
+  const { data: latest } = useLatestVersion(active?.id);
+  const remaining = (blocks ?? []).filter((b) => term
+    ? [b.name, b.contract, b.licensee].some((field) => field?.toLowerCase().includes(term))
+    : b !== active);
 
-  const open = async (id: string) => {
+  const open = (id: string) => attempt('Could not open the block', async () => {
     await update({ activeBlockId: id });
     router.push(`/boss/${id}`);
-  };
+  });
 
-  const emergencyBlock = settings?.activeBlockId ?? (blocks?.length === 1 ? blocks[0].id : undefined);
+  const emergencyBlock = active?.id ?? (blocks?.length === 1 ? blocks[0].id : undefined);
+  const empty = !blocks?.length;
 
   return (
-    <Screen footer={<Button title="Emergency" variant="danger" onPress={() => router.push(emergencyBlock ? `/emergency?blockId=${emergencyBlock}` : '/emergency')} />}>
-      <Stack.Screen
-        options={{
-          title: 'Blocks',
-          headerRight: () => <Button title="Settings" variant="ghost" size="small" style={styles.headerButton} onPress={() => router.push('/settings')} />,
-        }}
-      />
-      {!loading && blocks && blocks.length === 0 ? (
-        <EmptyState icon="map-outline" title="No blocks yet" message="Create the block you're planting: name, prices and emergency info." />
-      ) : null}
-      {(blocks ?? []).map((b) => {
-        const last = b.id === settings?.activeBlockId;
-        return (
-          <Card key={b.id} onPress={() => open(b.id)} chevron>
-            <Text style={styles.name}>{b.name}</Text>
-            {last || b.contract || b.licensee ? (
-              <View style={styles.meta}>
-                {last ? <Muted>Last opened</Muted> : null}
-                {b.contract ? <Muted>Contract {b.contract}</Muted> : null}
-                {b.licensee ? <Muted>{b.licensee}</Muted> : null}
+    <View style={styles.page}>
+      <Stack.Screen options={{ headerShown: false, title: 'Blocks' }} />
+      <TopBar title="Blocks" blockId={emergencyBlock} />
+      <Screen style={styles.content}>
+        {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (
+          <View style={styles.welcome}>
+            <Ridgeline height={152} />
+            <View style={styles.intro}>
+              <Text accessibilityRole="header" style={styles.name}>Set up your first block</Text>
+              <Text style={styles.body}>Import a map or a shared plan. You can also start with a name and add prices and a map later.</Text>
+            </View>
+          </View>
+        ) : null}
+        {active && !term ? (
+          <View style={styles.panel}>
+            <Pressable accessibilityRole="button" accessibilityHint="Open this block"
+              onPress={() => open(active.id)} style={({ pressed }) => [styles.resume, pressed && styles.pressed]}>
+              <View style={styles.copy}>
+                <Text style={styles.tag}>LAST OPENED</Text>
+                <Text style={styles.name}>{active.name}</Text>
+                <Text style={styles.body}>{details(active)}</Text>
               </View>
-            ) : null}
-            <Text style={styles.prices}>
-              {Object.entries(b.pricesCents)
-                .map(([s, c]) => `${s} ${c}¢`)
-                .join('  ·  ') || 'No prices set'}
-            </Text>
-          </Card>
-        );
-      })}
-      <Button title="Open a map or file" subtitle="New block from a GeoPDF or photo, a plan, or crew files" variant={blocks && blocks.length > 0 ? 'secondary' : 'primary'} busy={flow.busy} onPress={flow.pick} />
-      <Button title="New blank block" variant="ghost" onPress={() => router.push('/boss/block-form')} />
-    </Screen>
+              <Ionicons name="arrow-forward-circle" color={colors.text} size={36} />
+            </Pressable>
+            <View style={styles.links}>
+              <Button title="Map layers" variant="ghost" style={styles.link} onPress={() => router.push(`/boss/${active.id}/layers`)} />
+              <View style={styles.divider} />
+              {latest ? <Button title="Tallies" variant="ghost" style={styles.link} onPress={() => router.push(`/boss/${active.id}/tallies`)} />
+                : <Button title="Plan" variant="ghost" style={styles.link} onPress={() => router.push(`/boss/${active.id}/plan`)} />}
+            </View>
+          </View>
+        ) : null}
+        <View style={styles.actions}>
+          <Button title="Open a map or file" subtitle={empty ? 'GeoPDF, photo, plan or crew file' : undefined}
+            variant={empty ? 'primary' : 'secondary'} busy={flow.busy} onPress={flow.pick} />
+          <Button title="New blank block" variant="ghost" onPress={() => router.push('/boss/block-form')} />
+        </View>
+        {blocks && (blocks.length > 4 || query) ? (
+          <TextField accessibilityLabel="Search blocks" placeholder="Block, contract or licensee" value={query}
+            onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />
+        ) : null}
+        {remaining.length > 0 ? (
+          <View style={styles.results}>
+            <Text style={styles.heading} accessibilityRole="header">{term ? 'Results' : active ? 'Other blocks' : 'All blocks'} · {remaining.length}</Text>
+            <List>
+              {remaining.map((b) => (
+                <ListRow key={b.id} icon="map-outline" title={b.name} subtitle={details(b)} onPress={() => open(b.id)} />
+              ))}
+            </List>
+          </View>
+        ) : term ? (
+          <View style={styles.results}>
+            <Text style={styles.body}>No blocks match this search.</Text>
+            <Button title="Clear search" variant="secondary" onPress={() => setQuery('')} />
+          </View>
+        ) : null}
+      </Screen>
+    </View>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  headerButton: { minHeight: touch.min },
-  name: { ...typo.headline, color: colors.text },
-  meta: { flexDirection: 'row', gap: spacing.md, flexWrap: 'wrap' },
-  prices: { ...typo.body, color: colors.textMuted },
+  page: { flex: 1, backgroundColor: colors.bg },
+  content: { maxWidth: 680, width: '100%', alignSelf: 'center', paddingTop: spacing.sm },
+  welcome: { borderRadius: radii.card, backgroundColor: colors.surface, overflow: 'hidden', borderWidth: 1, borderColor: colors.borderLight },
+  intro: { padding: spacing.lg, gap: spacing.sm },
+  name: { ...typo.display, color: colors.text },
+  body: { ...typo.body, color: colors.textMuted, lineHeight: 23 },
+  actions: { gap: spacing.xs },
+  panel: { borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  resume: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
+  links: { flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: colors.separator },
+  link: { flex: 1, paddingHorizontal: spacing.xs },
+  divider: { width: 1, height: 28, backgroundColor: colors.separator },
+  copy: { flex: 1, gap: spacing.xs },
+  tag: { ...typo.caption, letterSpacing: 1.5, color: colors.textMuted },
+  heading: { ...typo.headline, color: colors.text },
+  results: { gap: spacing.sm },
+  pressed: { backgroundColor: colors.surfaceRaised },
 }));

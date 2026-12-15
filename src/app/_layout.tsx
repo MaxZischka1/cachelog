@@ -6,6 +6,7 @@ import { PdfRendererHost } from '../pdf/PdfRenderer';
 import { AppearanceSync } from '../ui/AppearanceSync';
 import { MapPlacementHost } from '../ui/MapPlacement';
 import { PlanterRadioProvider } from '../ui/crewRadio';
+import { DialogHost } from '../ui/Dialog';
 import { TaskBanner } from '../ui/Progress';
 import { RadioStatus } from '../ui/RadioStatus';
 import { StoreProvider } from '../ui/store';
@@ -32,12 +33,13 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: colors.bg },
               }}
             >
-              <Stack.Screen name="index" options={{ title: 'Cachelog' }} />
+              <Stack.Screen name="index" options={{ title: 'Cachelog', headerShown: false }} />
               <Stack.Screen name="planter/(tabs)" options={{ headerShown: false, title: 'Today' }} />
               <Stack.Screen name="emergency" options={{ title: 'Emergency', presentation: 'modal', headerTintColor: colors.danger }} />
             </Stack>
             <RadioStatus />
             <TaskBanner />
+            <DialogHost />
           </PlanterRadioProvider>
         </StoreProvider>
       </SafeAreaProvider>

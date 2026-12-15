@@ -1,6 +1,6 @@
+import { Alert } from '../Dialog';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 import { canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
 import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
@@ -52,7 +52,6 @@ export function useImportFlow() {
         const decision = decideImport(file, local);
         // Pins ride along with every plan file; take them even when the plan itself is not newer.
         if (file.pins?.length && (decision.action === 'import' || local)) await store.appendLog(file.pins);
-        const home = isBoss ? `/boss/${file.block.id}` : '/planter';
         if (decision.action === 'skip') {
           // A plan this phone already has can still be the first to name the boss's radio. Only fill a gap:
           // a different radio than the one on record needs the explicit approval on the Crew radio screen.
@@ -95,7 +94,13 @@ export function useImportFlow() {
         const msg = file.version.message ? `\n\n“${file.version.message}” — ${file.version.author}` : '';
         const maps = dropped.length ? `\n\nMissing map images: ${dropped.join(', ')}. Ask for the plan to be shared again.` : '';
         Alert.alert('Plan imported', what + msg + maps);
-        router.dismissTo(home);
+        // Replacing the only Blocks route with a detail screen would strand first-time crews.
+        if (isBoss) {
+          router.dismissTo('/boss');
+          router.push(`/boss/${file.block.id}`);
+        } else {
+          router.dismissTo('/planter');
+        }
         return;
       }
 
@@ -160,7 +165,8 @@ export function useImportFlow() {
         await paint();
         await store.saveDraft({ ...working, content: merged.content, updatedAt: new Date().toISOString() });
         bump();
-        router.dismissTo(`/boss/${s.blockId}`);
+        router.dismissTo('/boss');
+        router.push(`/boss/${s.blockId}`);
         router.push(`/boss/${s.blockId}/review`);
         return;
       }

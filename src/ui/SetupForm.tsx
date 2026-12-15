@@ -1,35 +1,29 @@
-import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import React, { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, Text, View } from 'react-native';
 import { newId } from '../core/plan';
 import type { DeviceSettings, Role } from '../core/types';
 import { attempt } from './alerts';
 import { Button } from './Button';
 import { TextField } from './NumberField';
-import { ChoiceList } from './Pickers';
-import { Section } from './Section';
-import { makeStyles } from './appearance';
-import { font } from './theme';
+import { makeStyles, useColors } from './appearance';
+import { radii, spacing, typo } from './theme';
 
 const ROLES: { value: Role; label: string; sublabel: string }[] = [
-  { value: 'crew-boss', label: 'Crew boss', sublabel: 'Plan, publish, tallies' },
-  { value: 'planter', label: 'Planter', sublabel: 'Brief, map, bag-ups' },
+  { value: 'crew-boss', label: 'Crew boss', sublabel: 'Assign pieces and review tallies' },
+  { value: 'planter', label: 'Planter', sublabel: 'Find my cache and log bag-ups' },
 ];
 
 /** Name + role. Keeps the existing deviceId when editing. */
 export function SetupForm({ current, onSaved, save }: { current: DeviceSettings | null; onSaved: (s: DeviceSettings) => void; save: (s: DeviceSettings) => Promise<void> }) {
+  const colors = useColors();
   const styles = useStyles();
   const [name, setName] = useState(current?.userName ?? '');
   const [role, setRole] = useState<Role | undefined>(current?.role);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (current) {
-      setName(current.userName);
-      setRole(current.role);
-    }
-  }, [current]);
 
   const submit = async () => {
-    if (!role || !name.trim()) return;
+    if (busy || !role || !name.trim()) return;
     setBusy(true);
     const roleChanged = current && current.role !== role;
     const s: DeviceSettings = {
@@ -47,18 +41,38 @@ export function SetupForm({ current, onSaved, save }: { current: DeviceSettings 
 
   return (
     <>
-      <Section title="Your name">
-        <TextField value={name} onChangeText={setName} placeholder="e.g. Jess" autoCapitalize="words" autoFocus={!current} returnKeyType="done" />
-        <Text style={styles.help}>Shown as the author on published plans and log entries.</Text>
-      </Section>
-      <Section title="On this phone I am a…">
-        <ChoiceList options={ROLES} value={role} onChange={setRole} />
-      </Section>
+      <View style={styles.group}>
+        <TextField label="Your name" value={name} onChangeText={setName} placeholder="e.g. Jess" autoCapitalize="words" returnKeyType="done" />
+        <Text style={styles.help}>Use the name on your crew list.</Text>
+      </View>
+      <View style={styles.group}>
+        <Text style={styles.label}>Your role</Text>
+        {ROLES.map(({ value, label, sublabel }) => {
+          const selected = value === role;
+          return (
+            <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+              onPress={() => setRole(value)} style={({ pressed }) => [styles.role, selected && styles.active, pressed && styles.pressed]}>
+              <Ionicons name={value === 'planter' ? 'leaf-outline' : 'people-outline'} size={26} color={colors.text} />
+              <View style={styles.copy}>
+                <Text style={styles.label}>{label}</Text>
+                <Text style={styles.help}>{sublabel}</Text>
+              </View>
+              <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={selected ? colors.primaryInk : colors.border} />
+            </Pressable>
+          );
+        })}
+      </View>
       <Button title={current ? 'Save' : 'Start'} size={current ? 'normal' : 'big'} disabled={!role || !name.trim()} busy={busy} onPress={submit} />
     </>
   );
 }
 
 const useStyles = makeStyles((colors) => ({
-  help: { fontSize: font.small, color: colors.textMuted },
+  group: { gap: spacing.sm },
+  role: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, padding: spacing.md, minHeight: 76, borderRadius: radii.control, borderWidth: 1.5, borderColor: colors.border },
+  copy: { flex: 1, gap: 3 },
+  active: { backgroundColor: colors.primaryMuted, borderColor: colors.primaryInk },
+  pressed: { opacity: 0.8 },
+  label: { ...typo.label, color: colors.text },
+  help: { ...typo.subhead, color: colors.textMuted },
 }));

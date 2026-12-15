@@ -29,7 +29,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
             hitSlop={{ top: 6, bottom: 6 }}
             style={({ pressed }) => [styles.sos, pressed && styles.pressed]}
           >
-            <Ionicons name="medkit" size={18} color={colors.dangerText} />
+            <Ionicons name="medkit" size={18} color={colors.danger} />
             <Text style={styles.sosText} maxFontSizeMultiplier={1.3}>Emergency</Text>
           </Pressable>
           <Pressable
@@ -66,9 +66,9 @@ const useStyles = makeStyles((colors) => ({
     height: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.dangerFill,
+    backgroundColor: colors.dangerBg,
   },
-  sosText: { color: colors.dangerText, fontWeight: '800', fontSize: font.small },
+  sosText: { color: colors.danger, fontWeight: '800', fontSize: font.small },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   pressed: { opacity: 0.7 },
 }));

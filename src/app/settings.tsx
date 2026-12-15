@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback } from 'react';
 import type { DeviceSettings } from '../core/types';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
@@ -21,13 +21,8 @@ export default function SettingsScreen() {
   const store = useStore();
   const bump = useBump();
 
-  // The form only needs to hear about its own fields. Changing the appearance reloads settings, and
-  // handing the form a new object then would wipe a name or role typed but not yet saved.
-  const identity = useMemo(
-    () => settings,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settings?.deviceId, settings?.userName, settings?.role, settings?.planterId],
-  );
+  // Only reset the editor if the saved identity changes, never for appearance or radio updates.
+  const identityKey = JSON.stringify([settings?.deviceId, settings?.userName, settings?.role, settings?.planterId]);
 
   /** The form saves its own fields onto the latest settings, so radio fields are never overwritten by an older copy. */
   const saveIdentity = useCallback(
@@ -42,7 +37,7 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <SetupForm current={identity} save={saveIdentity} onSaved={(s) => router.replace(s.role === 'crew-boss' ? '/boss' : '/planter')} />
+      <SetupForm key={identityKey} current={settings ?? null} save={saveIdentity} onSaved={(s) => router.replace(s.role === 'crew-boss' ? '/boss' : '/planter')} />
       {settings ? (
         <Section title="Appearance">
           <Segmented

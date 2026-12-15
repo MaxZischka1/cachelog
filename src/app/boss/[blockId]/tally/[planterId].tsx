@@ -1,6 +1,6 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Alert } from '../../../../ui/Dialog';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
 import { assignmentFor, today } from '../../../../core/plan';
 import { formatCents, pricesToSave } from '../../../../core/tally';
 import type { ID, LogEntry, SpeciesCount } from '../../../../core/types';
@@ -76,23 +76,32 @@ export default function PlanterTally() {
         </Card>
       ) : null}
 
-      <Section title="Piece">
-        <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
-      </Section>
-      <Section title="Trees planted">
-        {pd?.bagged.length && !pd.tallied.length ? (
-          <Button
-            title={`Use bagged count (${fmtInt(totalCount(pd.bagged))})`}
-            subtitle="Fills the boxes. Check, then save."
-            variant="secondary"
-            onPress={() => setTrees(pd.bagged.map((t) => ({ ...t })))}
-          />
-        ) : null}
-        <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
-      </Section>
-      <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={totalCount(trees) === 0} onPress={save} />
+      {plan.pieces.length === 0 ? (
+        <EmptyState title="Add a piece to record tallies" message="This plan has no planting pieces. Add a piece and publish the plan for this day before saving a tally.">
+          <Button title="Edit plan" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day } })} />
+        </EmptyState>
+      ) : (
+        <>
+          <Section title="Piece">
+            <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
+          </Section>
+          <Section title="Trees planted">
+            {pd?.bagged.length && !pd.tallied.length ? (
+              <Button
+                title={`Use bagged count (${fmtInt(totalCount(pd.bagged))})`}
+                subtitle="Fills the boxes. Check, then save."
+                variant="secondary"
+                onPress={() => setTrees(pd.bagged.map((t) => ({ ...t })))}
+              />
+            ) : null}
+            <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
+          </Section>
+          <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={!pieceId || totalCount(trees) === 0} onPress={save} />
 
-      <Section title="Entries today">
+        </>
+      )}
+
+      <Section title={day === today() ? 'Entries today' : `Entries · ${fmtDay(day)}`}>
         <EntryList
           log={log}
           filter={(e) => (e.type === 'tally' || e.type === 'bagup') && e.planterId === planterId}

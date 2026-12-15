@@ -1,9 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { formatCount } from '../../core/tally';
 import { makeStyles, useColors } from '../appearance';
-import { Button } from '../Button';
 import { font, radii, spacing, tabular, touch } from '../theme';
 
 /** Presets select the load. Only the large button records it. */
@@ -23,6 +22,8 @@ export interface LogPadProps {
   onPickCache: () => void;
   onOther: () => void;
   onFlag: () => void;
+  onSend: () => void;
+  sending: boolean;
 }
 
 /**
@@ -34,12 +35,14 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
   const colors = useColors();
   const styles = useStyles();
   const { compact, species, amount } = p;
-  const ready = !!amount && !!species;
+  const ready = !!amount && !!species && !!p.cacheName;
+  const custom = !!amount && !AMOUNTS.includes(amount);
+  const prompt = !p.cacheName ? 'No cache in plan' : !species ? 'No species in plan' : 'Choose a load above';
   return (
     <View style={styles.pad}>
       <View style={styles.chips}>
         {/* Many species scroll sideways; the cache picker stays put and the row never grows. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.speciesOptions.length > 1 ? styles.chipScroll : styles.single} contentContainerStyle={styles.chipRow}>
           {p.speciesOptions.map((s) => (
             <Pressable
               key={s}
@@ -53,9 +56,9 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
             </Pressable>
           ))}
         </ScrollView>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${p.cacheName ?? 'no cache'}. Change cache`} onPress={p.onPickCache} hitSlop={CHIP_SLOP} style={[styles.cacheLink, !compact && styles.chipTall]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${p.cacheName ?? 'no cache'}. Change cache`} onPress={p.onPickCache} hitSlop={CHIP_SLOP} style={[styles.cacheLink, p.speciesOptions.length === 1 && styles.wideCache, !compact && styles.chipTall]}>
           <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
-          <Text style={styles.cacheText} numberOfLines={1}>{p.cacheName ?? 'Pick cache'}</Text>
+          <Text style={styles.cacheText} numberOfLines={2}>{p.cacheName ?? 'Pick cache'}</Text>
           <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
         </Pressable>
       </View>
@@ -69,53 +72,69 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
             onPress={() => p.onAmount(n)}
             style={({ pressed }) => [styles.amount, amount === n && styles.selected, pressed && styles.pressed]}
           >
-            <Text style={[styles.amountText, amount === n && styles.chipTextOn]} maxFontSizeMultiplier={1.3}>{n}</Text>
+            <Text style={[styles.amountText, amount === n && styles.chipTextOn]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{n}</Text>
           </Pressable>
         ))}
+        <Pressable accessibilityRole="button" accessibilityLabel="Other amount" accessibilityState={{ selected: custom }}
+          onPress={p.onOther} style={({ pressed }) => [styles.amount, custom && styles.selected, pressed && styles.pressed]}>
+          <Ionicons name="ellipsis-horizontal" color={custom ? colors.bg : colors.text} size={24} />
+        </Pressable>
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={ready ? `Log bag-up, ${amount} ${species}` : 'Choose a species and amount to log a bag-up'}
+        accessibilityLabel={ready ? `Log bag-up, ${amount} ${species}` : prompt}
         accessibilityState={{ disabled: !ready }}
         disabled={!ready}
         onPress={() => ready && p.onLog(amount)}
-        style={({ pressed }) => [styles.log, { minHeight: compact ? 80 : 100 }, !ready && styles.inactive, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.log, { minHeight: compact ? 74 : 94 }, !ready && styles.inactive, pressed && styles.pressed]}
       >
         <Text style={[styles.logTitle, !ready && styles.inactiveText]} maxFontSizeMultiplier={1.3}>
-          {ready ? `Log bag-up  +${formatCount(amount)}` : amount ? 'Choose species' : 'Choose amount'}
+          {ready ? `Log bag-up   +${formatCount(amount)}` : prompt}
         </Text>
         {ready && <Text style={styles.load} numberOfLines={1}>{species} · {p.cacheName ?? 'Pick cache'}</Text>}
       </Pressable>
       <View style={styles.secondRow}>
-        <Button style={styles.flex} title={compact ? 'Other' : 'Other amount'} accessibilityLabel="Other amount" variant="secondary" onPress={p.onOther} />
-        <Button style={styles.flex} title="Flag this spot" variant="secondary" onPress={p.onFlag} />
+        <Pressable accessibilityRole="button" onPress={p.onFlag} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          <Ionicons name="flag-outline" size={20} color={colors.text} />
+          <Text style={styles.actionText}>Flag this spot</Text>
+        </Pressable>
+        <View style={styles.divider} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Send my day" accessibilityHint="Share your entries with your crew boss"
+          disabled={p.sending} accessibilityState={{ busy: p.sending }} onPress={p.onSend} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          {p.sending ? <ActivityIndicator color={colors.text} /> : <Ionicons name="share-outline" size={21} color={colors.text} />}
+          <Text style={styles.actionText}>Send my day</Text>
+        </Pressable>
       </View>
     </View>
   );
 });
 
 const useStyles = makeStyles((colors) => ({
-  flex: { flex: 1 },
+  action: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  actionText: { flexShrink: 1, color: colors.text, fontSize: font.small, fontWeight: '700' },
+  divider: { width: 1, backgroundColor: colors.separator, height: 22 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
-  pad: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.sm, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg },
-  secondRow: { flexDirection: 'row', gap: spacing.sm },
-  log: { borderRadius: radii.card, backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
+  pad: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.borderLight, backgroundColor: colors.surface, borderTopLeftRadius: radii.card, borderTopRightRadius: radii.card },
+  secondRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  log: { borderRadius: radii.card, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   inactive: { backgroundColor: colors.disabledBg, borderColor: colors.disabledBorder },
   logTitle: { fontSize: font.title, fontWeight: '800', color: colors.primaryText, textAlign: 'center', ...tabular },
   inactiveText: { color: colors.textMuted, fontSize: font.large },
   load: { fontSize: font.body, fontWeight: '700', color: colors.primaryText },
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chipScroll: { flex: 1 },
+  single: { flexGrow: 0, flexShrink: 1, maxWidth: '38%' },
+  wideCache: { flex: 1, maxWidth: '100%' },
   chipRow: { gap: spacing.sm, alignItems: 'center' },
   chip: { minHeight: 48, minWidth: 56, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   chipTall: { minHeight: touch.min },
   chipOn: { backgroundColor: colors.text },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipTextOn: { color: colors.bg },
-  cacheLink: { flexShrink: 0, maxWidth: 150, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
+  cacheLink: { flexShrink: 0, maxWidth: '47%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
   cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
   amounts: { flexDirection: 'row', gap: spacing.sm },
-  amount: { flex: 1, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 2, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  amount: { flex: 1, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   selected: { backgroundColor: colors.text, borderColor: colors.text },
   amountText: { fontSize: font.large, fontWeight: '800', color: colors.text, ...tabular },
 }));

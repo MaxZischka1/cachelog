@@ -10,23 +10,23 @@
  * - Disabled controls go flat grey (`disabledBg`, `disabledText`) instead of a faded colour.
  */
 const night = {
-  bg: '#0B0B0D',
-  surface: '#17171A',
-  surfaceRaised: '#222226',
-  text: '#F5F5F4',
-  textMuted: '#A3A3A8',
-  textFaint: '#8C8C93',
+  bg: '#0A1211',
+  surface: '#14201F',
+  surfaceRaised: '#20302D',
+  text: '#F6F8F5',
+  textMuted: '#B6C7C1',
+  textFaint: '#9BAEA7',
   /** Edges of keys and cards: at least 3:1 against every ground, so shapes survive glare. */
-  border: '#707078',
-  borderLight: '#2A2A2F',
+  border: '#84978F',
+  borderLight: '#30413D',
   /** The accent as a fill: main actions, selected chips. Dark text sits on it (6.9:1). */
-  primary: '#FF6A2B',
+  primary: '#FF7738',
   primaryText: '#120A06',
   primaryMuted: '#3A1D10',
   /** The accent as text, icons and edges on the grounds above. */
-  primaryInk: '#FF6A2B',
-  secondary: '#222226',
-  secondaryText: '#F5F5F4',
+  primaryInk: '#FF7738',
+  secondary: '#20302D',
+  secondaryText: '#F6F8F5',
   danger: '#FF453A',
   /** Solid red behind white text: 5.4:1, where the brighter red only reaches 3.4:1. */
   dangerFill: '#D70015',
@@ -37,7 +37,7 @@ const night = {
   ok: '#32D74B',
   okBg: '#10291A',
   /** Hairline between rows inside a grouped list. */
-  separator: '#34343A',
+  separator: '#384D46',
   /** Flat look for a control that can't be used yet: no colour, still a visible shape. */
   disabledBg: '#1C1C1F',
   disabledText: '#7C7C84',
@@ -47,20 +47,20 @@ const night = {
 export type Colors = typeof night;
 
 const day: Colors = {
-  bg: '#FFFFFF',
-  surface: '#F2F2EF',
-  surfaceRaised: '#E8E8E4',
-  text: '#111113',
-  textMuted: '#303036',
-  textFaint: '#45454B',
-  border: '#56565D',
-  borderLight: '#CFCFCA',
-  primary: '#FF6A2B',
+  bg: '#F4F6F2',
+  surface: '#FFFFFF',
+  surfaceRaised: '#E6EDE8',
+  text: '#102A23',
+  textMuted: '#394F48',
+  textFaint: '#455A52',
+  border: '#708379',
+  borderLight: '#D6E0D9',
+  primary: '#FF7738',
   primaryText: '#120A06',
   primaryMuted: '#FFE4D6',
-  primaryInk: '#983400',
-  secondary: '#E8E8E4',
-  secondaryText: '#111113',
+  primaryInk: '#A23A06',
+  secondary: '#E6EDE8',
+  secondaryText: '#102A23',
   danger: '#A80010',
   dangerFill: '#D70015',
   dangerText: '#FFFFFF',
@@ -69,10 +69,10 @@ const day: Colors = {
   warningBg: '#FFEFCF',
   ok: '#0A5F1F',
   okBg: '#DDF3E1',
-  separator: '#D9D9D4',
-  disabledBg: '#EDEDEA',
-  disabledText: '#56565D',
-  disabledBorder: '#C4C4BF',
+  separator: '#DBE4DE',
+  disabledBg: '#E2E9E4',
+  disabledText: '#708379',
+  disabledBorder: '#B9CAC1',
 };
 
 export const palettes = { night, day } as const;

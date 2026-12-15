@@ -6,8 +6,10 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-na
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
 import { formatCount } from '../../../core/tally';
-import type { BagUpEntry, ID, LogEntry } from '../../../core/types';
+import type { ID, LogEntry } from '../../../core/types';
 import { chooseSheet, showError } from '../../../ui/alerts';
+import { List, ListRow } from '../../../ui/List';
+import { Ridgeline } from '../../../ui/Ridgeline';
 import { Button } from '../../../ui/Button';
 import { usePlanterRadio } from '../../../ui/crewRadio';
 import { fmtDay, speciesFromBlock } from '../../../ui/format';
@@ -18,6 +20,7 @@ import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
 import { NumberField } from '../../../ui/NumberField';
 import { createBagGuard } from '../../../ui/planter/bagGuard';
+import { speciesForCache } from '../../../ui/planter/loadSelection';
 import { DayStrip } from '../../../ui/planter/DayStrip';
 import { NameList } from '../../../ui/planter/NameList';
 import type { Held } from '../../../ui/planter/notice';
@@ -33,7 +36,7 @@ import { EmptyState } from '../../../ui/Section';
 import type { Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, tabular, touch, typo } from '../../../ui/theme';
+import { font, radii, spacing, touch, typo } from '../../../ui/theme';
 
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
@@ -58,7 +61,8 @@ function TodayContent() {
   const flow = useImportFlow();
   const pins = usePins(d.blockId);
   // Short phones get a tighter pad so today's count stays in view.
-  const compact = useWindowDimensions().height < 740;
+  const { height, fontScale } = useWindowDimensions();
+  const compact = height < 740 || fontScale > 1.2;
   const [guard] = useState(() => createBagGuard());
   const [held, setHeld] = useState<(Held & { id: number }) | null>(null);
   const lastSaved = useRef<string | undefined>(undefined);
@@ -68,97 +72,71 @@ function TodayContent() {
     return () => clearTimeout(timer);
   }, [held]);
 
-  const speciesOptions = useMemo(() => {
-    const fromCache = d.cache?.trees.map((t) => t.species) ?? [];
-    const fromPiece = d.piece?.prescription?.species ?? [];
-    const all = [...fromCache, ...fromPiece, ...speciesFromBlock(d.block, d.plan)];
-    return [...new Set(all)];
-  }, [d.cache, d.piece, d.block, d.plan]);
-
   const publication = JSON.stringify([d.blockId, d.planter?.id, d.latest?.version, d.latest?.publishedAt, d.radioAssignment?.digest]);
   const [selection, setSelection] = useState<{ publication: string; cacheId?: ID; species?: string; amount?: number }>();
   const current = selection?.publication === publication ? selection : undefined;
   const cacheId = current?.cacheId ?? d.cache?.id ?? d.plan?.caches[0]?.id;
+  const cache = d.plan?.caches.find((c) => c.id === cacheId);
+  const speciesOptions = useMemo(() => {
+    const fromCache = cache?.trees.map((t) => t.species) ?? [];
+    const fromPiece = d.piece?.prescription?.species ?? [];
+    const all = [...fromCache, ...fromPiece, ...speciesFromBlock(d.block, d.plan)];
+    return [...new Set(all)];
+  }, [cache, d.piece, d.block, d.plan]);
+
+  const [expanded, setExpanded] = useState(false);
   const [undo, setUndo] = useState<Undoable | null>(null);
+  const [choosingCache, setChoosingCache] = useState(false);
   const [flagging, setFlagging] = useState(false);
   const [custom, setCustom] = useState(false);
   const [customCount, setCustomCount] = useState<number | undefined>();
   const [voidTarget, setVoidTarget] = useState<LogEntry | null>(null);
   // Set by the Plan tab when a confirmation that started here sends the planter back.
   const { confirmed } = useLocalSearchParams<{ confirmed?: string }>();
-  useEffect(() => {
-    if (!confirmed) return;
+  const [seenConfirmation, setSeenConfirmation] = useState<string>();
+  if (confirmed && confirmed !== seenConfirmation) {
+    setSeenConfirmation(confirmed);
     setHeld(null);
     setUndo({ id: confirmed, text: `Plan v${confirmed.split('.')[0]} confirmed on this phone, not sent yet` });
-  }, [confirmed]);
+  }
 
   const last = my.data?.last ?? null;
-  const recentSpecies = last?.trees[0]?.species;
-  const species = current?.species ?? (recentSpecies && speciesOptions.includes(recentSpecies) ? recentSpecies : speciesOptions[0]);
+  const recentSpecies = last?.blockId === d.blockId ? last?.trees[0]?.species : undefined;
+  const species = current?.species ?? speciesForCache(cache, speciesOptions, recentSpecies);
   // The name typed at setup usually is the roster name: don't ask twice.
   const match = !d.planter && d.plan && d.settings ? matchPlanter(d.settings.userName, d.plan.planters) : undefined;
   const matchId = match?.id;
+  const update = d.update;
   useEffect(() => {
-    if (matchId) d.update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
-  }, [matchId, d.update]);
+    if (matchId) update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
+  }, [matchId, update]);
 
-  // The pad and the rows take handlers that never change, so a tap does not redraw them. The refs
-  // are pointed at this render's closures once they exist, below.
-  const act = useRef<{ log: (count: number) => void; pickCache: () => void; voidRow: (e: BagUpEntry) => void }>({ log: () => {}, pickCache: () => {}, voidRow: () => {} });
   const onSpecies = useCallback((species: string) => setSelection((prev) => ({
     ...(prev?.publication === publication ? prev : undefined), publication, species,
   })), [publication]);
   const onAmount = useCallback((amount: number) => setSelection((prev) => ({
     ...(prev?.publication === publication ? prev : undefined), publication, amount,
   })), [publication]);
-  const onLog = useCallback((count: number) => act.current.log(count), []);
-  const onPickCache = useCallback(() => act.current.pickCache(), []);
+  const onPickCache = useCallback(() => setChoosingCache(true), []);
   const onOther = useCallback(() => { setCustomCount(undefined); setCustom(true); }, []);
   const onFlag = useCallback(() => setFlagging(true), []);
-  const onVoidRow = useCallback((e: BagUpEntry) => act.current.voidRow(e), []);
 
-  if (d.loading) return <View style={styles.screen} />;
-
-  if (!d.block || !d.plan) {
-    return (
-      <View style={styles.screen}>
-        <TopBar title="Today" />
-        <EmptyState icon="document-text-outline" title="No plan on this phone yet" message="Your crew boss sends the day’s plan as a file, for example by AirDrop. Open it from there, or tap below.">
-          <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
-          <Text style={styles.help}>You log bag-ups here, with or without signal. At the end of the day, “Send my day” makes a file to get back to your crew boss.</Text>
-        </EmptyState>
-      </View>
-    );
-  }
-
-  if (!d.planter) {
-    return (
-      <View style={styles.screen}>
-        <TopBar title="I am…" subtitle={`Tap your name · ${d.block.name}`} blockId={d.blockId} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <NameList planters={d.plan.planters} onPick={(id) => d.update({ planterId: id }).catch((e) => showError('Could not save', e))} />
-          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you and send the plan file again." /> : null}
-          <Button title="Open plan file" variant="ghost" busy={flow.busy} onPress={flow.pick} />
-        </ScrollView>
-      </View>
-    );
-  }
-
-  const planterId = d.planter.id;
-  const cache = d.plan.caches.find((c) => c.id === cacheId) ?? null;
+  const planterId = d.planter?.id;
 
   /**
    * Logs on the tap: the count and the undo message appear first, the database write follows. If it
    * fails the count goes back and a message says so, so nothing is ever silently missing.
    */
-  const log = (count: number, sp: string | undefined = species) => {
+  const onLog = useCallback((count: number) => {
+    if (!planterId) return;
+    const sp = species;
     if (!sp) return showError('Pick a species', 'Tap the species you bagged up.');
     if (!cacheId) return showError('No cache in this plan', 'Ask the crew boss to add a cache.');
     const started = guard.begin(`${cacheId}:${sp}:${count}`, Date.now());
     if (started === 'busy') return;
     if (started === 'repeat') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-      setHeld({ id: Date.now(), text: 'Not logged again. Tap once more if you bagged two.', entryId: lastSaved.current });
+      setHeld({ id: Date.now(), text: 'Duplicate held. Tap again for two.', entryId: lastSaved.current });
       return;
     }
     let made: ReturnType<typeof addNow>;
@@ -188,29 +166,54 @@ function TodayContent() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       showError(`Could not save +${formatCount(count)} ${sp}`, err, 'It is not in your count. Tap again to log it.');
     });
-  };
+  }, [planterId, species, cacheId, guard, addNow, voidIt]);
 
-  const voidBagUp = async (target: LogEntry) => {
+  const onVoidRow = useCallback(async (target: LogEntry) => {
     const picked = await chooseSheet('Void this bag-up?', 'It stays in your log, struck out, but no longer counts.', [
       ...VOID_REASONS.map((reason) => ({ label: reason, value: reason, destructive: true })),
       { label: 'Other reason…', value: 'other' },
     ]);
     if (picked === 'other') setVoidTarget(target);
     else if (picked) voidIt(target, picked, true).then(() => guard.reset()).catch((err) => showError('Could not void the bag-up', err, 'The bag-up still counts.'));
-  };
+  }, [guard, voidIt]);
 
-  const pickCache = async () => {
-    const id = await chooseSheet(
-      'Bagging up from',
-      undefined,
-      d.plan!.caches.map((c) => ({ label: c.id === d.cache?.id ? `${c.name} (yours)` : c.name, value: c.id })),
+  if (d.loading) return <View style={styles.screen} />;
+
+  if (!d.block || !d.plan) {
+    return (
+      <View style={styles.screen}>
+        <TopBar title="Today" />
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.intro}>
+            <Ridgeline height={compact ? 130 : 174} />
+            <View style={styles.introBody}>
+              <Text accessibilityRole="header" style={styles.introTitle}>Bring in your plan</Text>
+              <Text style={styles.introText}>Open the .cachelog file from your crew boss to see your piece, find your cache and start logging.</Text>
+              <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} />
+            </View>
+          </View>
+          <View style={styles.offline}>
+            <Ionicons name="cloud-offline-outline" size={22} color={colors.textMuted} />
+            <Text style={styles.help}>Your entries stay on this phone. Use Send my day to share them with your crew boss.</Text>
+          </View>
+        </ScrollView>
+      </View>
     );
-    if (id) setSelection({ ...current, publication, cacheId: id });
-  };
+  }
 
-  act.current.log = log;
-  act.current.pickCache = pickCache;
-  act.current.voidRow = voidBagUp;
+  if (!d.planter || !planterId) {
+    return (
+      <View style={styles.screen}>
+        <TopBar title="I am…" subtitle={`Tap your name · ${d.block.name}`} blockId={d.blockId} />
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <NameList planters={d.plan.planters} onPick={(id) => d.update({ planterId: id }).catch((e) => showError('Could not save', e))} />
+          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you and send the plan file again." /> : null}
+          <Button title="Open plan file" variant="ghost" busy={flow.busy} onPress={flow.pick} />
+        </ScrollView>
+      </View>
+    );
+  }
+
   const cacheNames = new Map(d.plan.caches.map((c) => [c.id, c.name] as const));
   const rows = [...(my.data?.bagups ?? []).map((e) => ({ e, voided: false })), ...(my.data?.voided ?? []).map((v) => ({ e: v.entry, voided: true }))]
     .sort((a, b) => b.e.createdAt.localeCompare(a.e.createdAt));
@@ -226,7 +229,7 @@ function TodayContent() {
   const upcoming = d.plan.day > day;
   const unread = !stale && !!d.latest && !pins.loading && !readersFor(d.latest, pins.log).has(planterId);
   const summary = [
-    `about $${dollars}`,
+    `$${dollars} est.`,
     `${my.data?.bagups.length ?? 0} bag-up${my.data?.bagups.length === 1 ? '' : 's'}`,
     vs == null ? null : `${vs >= 0 ? '+' : '−'}${formatCount(Math.abs(vs))} vs yesterday`,
   ].filter(Boolean).join(' · ');
@@ -292,7 +295,13 @@ function TodayContent() {
           {compact ? radioReview : null}
 
           <View style={styles.logHead}>
-            <Text style={styles.sectionTitle}>Bag-ups</Text>
+            {rows.length ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Collapse log' : 'Expand log'}
+                accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.expand}>
+                <Text style={styles.sectionTitle}>Bag-ups</Text>
+                <Ionicons name={expanded ? 'contract-outline' : 'expand-outline'} size={19} color={colors.text} />
+              </Pressable>
+            ) : <Text style={styles.sectionTitle}>Bag-ups</Text>}
             <Pressable accessibilityRole="button" onPress={() => router.push('/planter/totals')} style={styles.season}>
               <Text style={styles.link}>Season</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.primaryInk} />
@@ -300,31 +309,56 @@ function TodayContent() {
           </View>
           <View style={styles.log}>
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
-              <Text style={styles.muted}>Nothing yet today. Choose a load, then tap Log bag-up. Each tap saves one bag-up on this phone. At the end of the day, tap “Send my day” and get the file to your crew boss, for example by AirDrop.</Text>
+              <Text style={styles.muted}>Choose your load below. Tap Log bag-up once for each load.</Text>
             ) : null}
             {rows.map(({ e, voided }) => (
               <BagRow key={e.id} entry={e} voided={voided} cacheName={voided ? '' : cacheNames.get(e.cacheId) ?? ''} onVoid={onVoidRow} />
             ))}
           </View>
 
-          <Button title="Send my day" subtitle="To your crew boss" variant="secondary" busy={updates.sending} onPress={updates.send} />
         </ScrollView>
       </View>
 
-      <LogPad
-        speciesOptions={speciesOptions}
-        species={species}
-        cacheName={cache?.name}
-        compact={compact}
-        amount={current?.amount ?? lastTrees?.count}
-        onAmount={onAmount}
-        onSpecies={onSpecies}
-        onLog={onLog}
-        onPickCache={onPickCache}
-        onOther={onOther}
-        onFlag={onFlag}
-      />
+      {expanded ? (
+        <View style={styles.returnBar}>
+          <Button title="Back to logging" onPress={() => setExpanded(false)} />
+        </View>
+      ) : (
+        <LogPad
+          speciesOptions={speciesOptions}
+          species={species}
+          cacheName={cache?.name}
+          compact={compact}
+          amount={current?.amount ?? lastTrees?.count}
+          onAmount={onAmount}
+          onSpecies={onSpecies}
+          onLog={onLog}
+          onPickCache={onPickCache}
+          onOther={onOther}
+          onFlag={onFlag}
+          onSend={updates.send}
+          sending={updates.sending}
+        />
+      )}
 
+      <Sheet visible={choosingCache} title="Bagging up from" onClose={() => setChoosingCache(false)}>
+        <Text style={styles.introText}>Choose the cache for your next loads. This leaves earlier entries and your assignment unchanged.</Text>
+        {!d.plan.caches.length && <Text style={styles.introText}>Ask your crew boss to add a cache to the plan.</Text>}
+        <List>
+          {d.plan.caches.map((c) => (
+            <ListRow key={c.id} title={c.name} icon="cube-outline" chevron={false}
+              subtitle={[c.id === d.cache?.id ? 'Assigned' : null, c.trees.map(t => t.species).join(', ')].filter(Boolean).join(' · ')}
+              accessibilityLabel={`${c.name}${c.id === cacheId ? ', selected' : ''}${c.id === d.cache?.id ? ', assigned' : ''}`}
+              accessory={c.id === cacheId ? <Ionicons name="checkmark-circle" color={colors.primaryInk} size={26} /> : undefined}
+              onPress={() => {
+                setSelection({ ...current, publication, cacheId: c.id,
+                  species: c.id === cacheId ? species : speciesForCache(c, speciesOptions, species),
+                });
+                setChoosingCache(false);
+              }} />
+          ))}
+        </List>
+      </Sheet>
       <QuickPinSheet visible={flagging} blockId={d.blockId} onClose={() => setFlagging(false)} onSaved={setUndo} />
 
       <Sheet
@@ -369,30 +403,31 @@ const useStyles = makeStyles((colors) => ({
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
   contentCompact: { gap: spacing.sm },
   flex: { flex: 1 },
-  wide: { alignSelf: 'stretch' },
+  intro: { backgroundColor: colors.surface, borderRadius: radii.card, overflow: 'hidden' },
+  introBody: { padding: spacing.lg, gap: spacing.md },
+  introTitle: { ...typo.display, color: colors.text },
+  introText: { ...typo.body, color: colors.text, lineHeight: 24 },
+  offline: { flexDirection: 'row', gap: spacing.md, padding: spacing.md },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
 
-
-  summary: { fontSize: font.body, fontWeight: '600', color: colors.textMuted, ...tabular },
   hazard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.dangerBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.danger, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   hazardText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
   hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },
-  assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.borderLight, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   assignmentCompact: { minHeight: touch.min, paddingVertical: 6 },
-  assignmentStale: { backgroundColor: colors.warningBg },
-  assignmentTitle: { ...typo.headline, color: colors.text },
+  assignmentStale: { borderLeftWidth: 4, borderLeftColor: colors.warning },
+  assignmentTitle: { ...typo.label, color: colors.text },
   assignmentMeta: { fontSize: font.small, color: colors.textMuted },
   staleText: { color: colors.warning, fontWeight: '700' },
 
-
-
-
-  logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.sm },
+  expand: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingRight: spacing.md },
+  returnBar: { padding: spacing.md, backgroundColor: colors.surface },
+  logHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -spacing.sm },
   sectionTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
   link: { fontSize: font.body, fontWeight: '600', color: colors.primaryInk },
-  season: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: touch.min, paddingLeft: spacing.lg },
+  season: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: spacing.lg },
   log: { backgroundColor: colors.surface, borderRadius: radii.card, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs, marginTop: -spacing.sm },
   muted: { fontSize: font.small, color: colors.textMuted, paddingVertical: spacing.md },
-  help: { fontSize: font.small, color: colors.textMuted, textAlign: 'center' },
+  help: { ...typo.subhead, flex: 1, lineHeight: 21, color: colors.textMuted },
 }));

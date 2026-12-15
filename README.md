@@ -14,7 +14,7 @@ Try the [Cedar 07 practice plan](docs/examples/cedar-day-sketch.cachelog) on an 
 
 ## Run it on your iPhone
 
-The map (MapLibre) uses native code, so **Expo Go won't work**. You need a development build.
+For a preview with picture maps, run `npm ci` and `npx expo start --go` with a compatible Expo Go version. Try importing [Cedar 07](docs/examples/cedar-day-sketch.cachelog). For native MapLibre maps and Bluetooth radio, use a development build.
 
 1. Install the dependencies: `npm install`
 2. Create a free Expo account and log in: `npx eas-cli@latest login`
@@ -28,7 +28,7 @@ With a Mac and Xcode, `npx expo run:ios --device` does the same build locally.
 ## Checks
 
 ```
-npm test            # 234 unit tests: plan versioning, merge, diffs, files, pins, tallies, storage, map helpers, import
+npm test            # unit tests: plan versioning, merge, diffs, files, pins, tallies, storage, map helpers, import
 npm run typecheck
 npx expo export --platform ios   # confirms the app bundles
 ```

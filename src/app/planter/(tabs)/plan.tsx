@@ -23,7 +23,8 @@ import { TabContent } from '../../../ui/planter/TabContent';
 import { TopBar } from '../../../ui/planter/TopBar';
 import { EmptyState } from '../../../ui/Section';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, tabular } from '../../../ui/theme';
+import { List, ListRow } from '../../../ui/List';
+import { font, radii, spacing, tabular, typo } from '../../../ui/theme';
 
 const STATUS: { label: string; value: PieceStatus }[] = [
   { label: 'Not started', value: 'not-started' },
@@ -105,12 +106,55 @@ function PlanContent() {
           </View>
         ) : null}
 
-        {d.planter && plan.day >= localDay && !pins.loading ? (
+        {previous && changes.length > 0 ? (
           <View style={styles.card}>
+            <Text style={styles.cardTitle}>Changes since v{previous.version}</Text>
+            {changes.map((change, i) => <Text key={i} style={styles.note}>{change.text}</Text>)}
+          </View>
+        ) : null}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{d.planter?.name ?? 'Your assignment'}{piece ? ` · ${fmtHa(polygonAreaHa(piece.polygon))}` : ''}</Text>
+          <Text accessibilityRole="header" style={styles.pieceName}>{piece?.name ?? (d.cache ? 'Start at your cache' : 'No assignment yet')}</Text>
+          {!piece && !d.cache ? <Text style={styles.muted}>Check with your crew boss.</Text> : null}
+          {rx && (rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
+            <View style={styles.spec}>
+              {rx.densityPerHa ? <Spec label="Trees / ha" value={formatCount(rx.densityPerHa)} /> : null}
+              {rx.spacingM ? <Spec label="Spacing" value={String(rx.spacingM)} unit="m" /> : null}
+              {rx.species?.length ? <Spec label="Species" value={rx.species.join(', ')} /> : null}
+            </View>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={d.cache ? 'Centers the map on your cache' : 'Opens the map'}
+            onPress={() => router.navigate(d.cache ? { pathname: '/planter/map', params: { showCache: String(Date.now()) } } : '/planter/map')}
+            style={({ pressed }) => [styles.cacheRow, pressed && styles.pressed]}>
+            <Ionicons name="cube-outline" size={24} color={colors.text} />
+            <View style={styles.flex}>
+              <Text style={styles.rowTitle}>{d.cache?.name ?? 'No cache assigned'}</Text>
+              {d.radioAssignment ? <Text style={styles.muted}>Radio v{d.radioAssignment.version}</Text> : null}
+              {d.cache?.trees.length ? <Text style={styles.muted}>{d.cache.trees.map((t) => `${formatCount(t.count)} ${t.species}`).join(' · ')}</Text> : null}
+            </View>
+            <Ionicons name="map-outline" size={22} color={colors.primaryInk} />
+          </Pressable>
+        </View>
+
+        {notes.length ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>From {d.latest.author}</Text>
+            {notes.map((n, i) => (
+              <Text key={i} style={styles.note}>
+                {n}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+
+        {d.planter && plan.day >= localDay && !pins.loading ? (
+          <View style={styles.gap}>
             {readersFor(d.latest, pins.log).has(d.planter.id) ? (
               <>
-                <Text style={styles.rowTitle}>You confirmed v{d.latest.version}</Text>
-                <Text style={styles.muted}>Saved on this phone. Your crew boss sees it after they open the file from “Send my day”. Nothing else to do now.</Text>
+                <Text style={styles.rowTitle}>Confirmed on this phone · v{d.latest.version}</Text>
+                <Text style={styles.muted}>Send your day so your crew boss can see the confirmation.</Text>
                 <Button title="Send my day" variant="secondary" busy={updates.sending} onPress={updates.send} />
               </>
             ) : (
@@ -132,96 +176,23 @@ function PlanContent() {
             )}
           </View>
         ) : null}
-        {previous && changes.length > 0 ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Changes since v{previous.version}</Text>
-            {changes.map((change, i) => <Text key={i} style={styles.note}>{change.text}</Text>)}
-          </View>
-        ) : null}
-        <View>
-          <Text style={styles.pieceName}>{piece?.name ?? d.cache?.name ?? 'No assignment yet'}</Text>
-          <Text style={styles.muted}>{piece ? `${fmtHa(polygonAreaHa(piece.polygon))} · ${d.planter?.name ?? ''}` : d.cache ? `Start at this cache · ${d.planter?.name ?? ''}` : 'Check with your crew boss.'}</Text>
-        </View>
-
-        {rx &&(rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
-          <View style={styles.spec}>
-            <Spec label="Density" value={rx.densityPerHa ? `${formatCount(rx.densityPerHa)}` : '—'} unit={rx.densityPerHa ? '/ha' : ''} />
-            <View style={styles.specRule} />
-            <Spec label="Spacing" value={rx.spacingM ? String(rx.spacingM) : '—'} unit={rx.spacingM ? 'm' : ''} />
-            <View style={styles.specRule} />
-            <Spec label="Species" value={rx.species?.length ? rx.species.join(', ') : '—'} />
-          </View>
-        ) : null}
-
-        {notes.length ? (
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>From {d.latest.author}</Text>
-            {notes.map((n, i) => (
-              <Text key={i} style={styles.note}>
-                {n}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-
-        <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/map')} style={({ pressed }) => [styles.card, styles.cacheRow, pressed && styles.pressed]}>
-          <View style={styles.cacheIcon}>
-            <Ionicons name="cube" size={22} color={colors.primaryInk} />
-          </View>
-          <View style={styles.flex}>
-            <Text style={styles.cardTitle}>
-              {d.radioAssignment ? `Your cache · radio v${d.radioAssignment.version}` : 'Your cache'}
-            </Text>
-            <Text style={styles.cacheName}>{d.cache ? d.cache.name : 'None assigned'}</Text>
-            {d.cache?.trees.length ? <Text style={styles.muted}>{d.cache.trees.map((t) => `${formatCount(t.count)} ${t.species}`).join(' · ')}</Text> : null}
-          </View>
-          <Ionicons name="map-outline" size={22} color={colors.textMuted} />
-        </Pressable>
-
-        {dest ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Directions to ${dest.label}`}
-            onPress={() => openDirections(dest).catch((e) => showError('Could not open Maps', e))}
-            style={({ pressed }) => [styles.card, styles.cacheRow, pressed && styles.pressed]}
-          >
-            <View style={styles.cacheIcon}>
-              <Ionicons name="navigate" size={22} color={colors.primaryInk} />
-            </View>
-            <View style={styles.flex}>
-              <Text style={styles.rowTitle}>Directions to the block</Text>
-              <Text style={styles.muted} numberOfLines={1}>
-                {dest.label} · opens Maps
-              </Text>
-            </View>
-            <Ionicons name="open-outline" size={20} color={colors.textMuted} />
-          </Pressable>
-        ) : null}
-
         {piece ? (
           <View style={styles.gap}>
-            <Text style={styles.sectionTitle}>Your piece</Text>
+            <Text style={styles.sectionTitle}>Piece status</Text>
             <Segmented options={STATUS} value={status} onChange={setStatus} />
           </View>
         ) : null}
-
-        <Pressable accessibilityRole="button" onPress={() => router.push(`/pins?blockId=${d.blockId}`)} style={({ pressed }) => [styles.card, styles.cacheRow, pressed && styles.pressed]}>
-          <Ionicons name="flag" size={22} color={colors.warning} />
-          <View style={styles.flex}>
-            <Text style={styles.rowTitle}>Crew pins</Text>
-            <Text style={styles.muted}>{pins.open.length ? `${pins.open.length} open on the block` : 'Flag wasps, low caches, no-plant areas'}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
-        </Pressable>
-
-        <View style={styles.footer}>
-          <Text style={styles.meta}>
-            Plan v{d.latest.version} · published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}
-          </Text>
-          <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
-          <Button title="Open plan file" variant="secondary" busy={flow.busy} onPress={flow.pick} />
-          <Button title={d.planter ? `Not ${d.planter.name}? Change` : 'Pick your name'} variant="ghost" onPress={() => router.push('/planter/who')} />
-        </View>
+        <List>
+          {dest ? <ListRow icon="navigate-outline" title="Directions to the block" subtitle={`${dest.label} · Opens Maps`}
+            onPress={() => openDirections(dest).catch((e) => showError('Could not open Maps', e))} /> : null}
+          <ListRow icon="flag-outline" title="Crew pins" subtitle={pins.open.length ? `${pins.open.length} open on the block` : 'Flag wasps, low caches or no-plant areas'} onPress={() => router.push(`/pins?blockId=${d.blockId}`)} />
+          <ListRow icon="radio-outline" title="Crew radio" onPress={() => router.push(`/mesh?blockId=${d.blockId}`)} />
+        </List>
+        <List>
+          <ListRow icon="folder-open-outline" title={flow.busy ? 'Opening plan…' : 'Open plan file'} disabled={flow.busy} onPress={flow.pick} />
+          <ListRow icon="person-outline" title={d.planter ? 'Change planter' : 'Pick your name'} subtitle={d.planter?.name} onPress={() => router.push('/planter/who')} />
+        </List>
+        <Text style={styles.meta}>Plan v{d.latest.version} · Published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}</Text>
       </ScrollView>
     </View>
   );
@@ -232,7 +203,7 @@ function Spec({ label, value, unit }: { label: string; value: string; unit?: str
   return (
     <View style={styles.specItem}>
       <Text style={styles.specLabel}>{label}</Text>
-      <Text style={styles.specValue} numberOfLines={2}>
+      <Text style={styles.specValue}>
         {value}
         {unit ? <Text style={styles.specUnit}> {unit}</Text> : null}
       </Text>
@@ -242,7 +213,7 @@ function Spec({ label, value, unit }: { label: string; value: string; unit?: str
 
 const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: 80, gap: spacing.lg },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md },
   flex: { flex: 1 },
   gap: { gap: spacing.sm },
   wide: { alignSelf: 'stretch' },
@@ -252,29 +223,25 @@ const useStyles = makeStyles((colors) => ({
   warn: { flexDirection: 'row', gap: spacing.sm, backgroundColor: colors.warningBg, borderRadius: radii.control, padding: spacing.md },
   warnText: { flex: 1, fontSize: font.body, color: colors.text, fontWeight: '600' },
 
-  pieceName: { fontSize: font.huge, fontWeight: '800', color: colors.text, letterSpacing: -1 },
+  pieceName: { ...typo.display, color: colors.text },
 
-  spec: { flexDirection: 'row', backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingVertical: spacing.lg },
-  specItem: { flex: 1, paddingHorizontal: spacing.md, gap: 4 },
-  specRule: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  spec: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingVertical: spacing.sm },
+  specItem: { flexGrow: 1, flexBasis: 84, gap: 3 },
   specLabel: { fontSize: font.small - 1, color: colors.textMuted },
   specValue: { fontSize: font.large + 2, fontWeight: '700', color: colors.text, ...tabular },
   specUnit: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
 
-  card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm },
+  card: { backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.borderLight, padding: spacing.lg, gap: spacing.sm },
   cardTitle: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
-  note: { fontSize: font.large, lineHeight: 28, color: colors.text, fontWeight: '500' },
+  note: { fontSize: font.body, lineHeight: 23, color: colors.text, fontWeight: '500' },
 
-  cacheRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  cacheIcon: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primaryMuted, alignItems: 'center', justifyContent: 'center' },
-  cacheName: { fontSize: font.title - 4, fontWeight: '800', color: colors.text },
+  cacheRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   rowTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
 
-  hazards: { backgroundColor: colors.dangerBg },
+  hazards: { backgroundColor: colors.dangerBg, borderColor: colors.danger },
   hazard: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
   hazardText: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text },
 
   sectionTitle: { fontSize: font.large, fontWeight: '700', color: colors.text },
-  footer: { gap: spacing.sm, marginTop: spacing.md },
   meta: { fontSize: font.small - 1, color: colors.textFaint, textAlign: 'center' },
 }));

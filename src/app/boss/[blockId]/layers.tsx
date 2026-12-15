@@ -1,6 +1,7 @@
+import { Alert } from '../../../ui/Dialog';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { polygonAreaHa } from '../../../core/plan';
 import type { Block } from '../../../core/types';
 import { type ImportResult } from '../../../import';

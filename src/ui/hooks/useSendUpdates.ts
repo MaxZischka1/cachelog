@@ -1,5 +1,5 @@
+import { Alert } from '../Dialog';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 import { isOwnEntry } from '../../core/backup';
 import { today } from '../../core/plan';
 import { LOG_FILE_EXTENSION, makeLogFile, serializeLogFile } from '../../core/tally';

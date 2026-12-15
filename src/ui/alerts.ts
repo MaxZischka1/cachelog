@@ -1,4 +1,5 @@
-import { ActionSheetIOS, Alert, Platform } from 'react-native';
+import { Alert } from './Dialog';
+import { ActionSheetIOS, Platform } from 'react-native';
 import { errorMessage } from './store';
 import { currentScheme } from './appearance';
 
