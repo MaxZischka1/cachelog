@@ -22,7 +22,7 @@ export interface ButtonProps {
 export function Button({ title, onPress, variant = 'primary', size = 'normal', disabled, busy, subtitle, style, accessibilityLabel }: ButtonProps) {
   const colors = useColors();
   const off = disabled || busy;
-  // Disabled goes flat grey rather than a faded colour (a faded orange reads as a different, salmon
+  // Disabled goes flat grey rather than a faded colour (a faded accent reads as a different, paler
   // button). Busy keeps its colour: the job is running, the button has not changed meaning.
   const v = disabled && !busy && variant !== 'ghost' ? disabledFor(colors) : variantsFor(colors)[variant];
   return (

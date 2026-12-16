@@ -38,24 +38,28 @@ export const OFFLINE_MIN_ZOOM = 10;
 export const OFFLINE_MAX_ZOOM = 16;
 
 export const COLORS = {
-  notStartedLine: '#FFC400',
-  inProgressFill: '#7BD88F',
-  inProgressLine: '#2E9E4F',
-  completeFill: '#1E8E3E',
-  completeLine: '#0B5D24',
+  /** Spruce and Bone: not started is a dark ink outline (no yellow), in progress a spruce outline
+   * with a light fill, complete solid blue. Blue against vermillion hazards stays readable with
+   * red-green colour blindness. */
+  notStartedLine: '#10241F',
+  inProgressFill: '#4F8C78',
+  inProgressLine: '#1E4D40',
+  completeFill: '#1D5A86',
+  completeLine: '#0F3A5A',
   highlightHalo: '#FFFFFF',
-  cache: '#1565C0',
+  cache: '#10241F',
   cacheStroke: '#FFFFFF',
-  hazardPoint: '#D32F2F',
-  hazardAreaFill: '#FF8F00',
-  hazardAreaLine: '#D32F2F',
+  /** Vermillion is reserved for hazards and danger pins, nothing else on the map. */
+  hazardPoint: '#D84315',
+  hazardAreaFill: '#D84315',
+  hazardAreaLine: '#B8301B',
   vector: '#00B8D4',
   ghost: '#6B6B6B',
   draft: '#E040FB',
-  pinDanger: '#D32F2F',
-  pinRequest: '#F57C00',
-  pinInfo: '#455A64',
-  labelText: '#111111',
+  pinDanger: '#B8301B',
+  pinRequest: '#9A5B00',
+  pinInfo: '#3F4D47',
+  labelText: '#10241F',
   labelHalo: '#FFFFFF',
 } as const;
 
@@ -67,7 +71,7 @@ export interface PieceStyle {
 }
 
 /**
- * not-started: outline only; in-progress: light fill; complete: solid green.
+ * not-started: ink outline only; in-progress: spruce outline, light fill; complete: solid blue.
  * Not-started keeps a near-invisible fill so taps inside the piece still hit it.
  */
 export function pieceStyle(status: PieceStatus | undefined, highlighted: boolean): PieceStyle {

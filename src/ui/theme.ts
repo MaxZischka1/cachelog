@@ -1,78 +1,84 @@
 /**
- * Cachelog theme: clean tracker look (iOS first), in a night and a day palette with the same keys.
- * One warm accent for the main action, solid edges and high-contrast text for glare and gloves.
+ * Cachelog theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
+ * with the same keys. No neon accent: the main action is simply the brightest (night) or darkest
+ * (day) solid shape on the screen. Solid edges and high-contrast text for glare and gloves.
  *
  * Field style rules (see docs/FIELD-STYLE.md):
  * - Anything you can tap has a solid `border` edge (3:1 on every ground). Things you only read sit on
  *   a `surface` with the soft `borderLight` edge, so the eye can tell controls from content in glare.
  * - Text comes from `typo` only: one size and weight per role, never ad hoc numbers.
- * - Orange (`primary`) marks the one main action on a screen and the selected state, nothing else.
+ * - The solid `primary` fill (bone at night, spruce by day) marks the one main action on a screen and
+ *   the selected state, nothing else.
+ * - Status is blue (`ok`, done) against vermillion (`danger`, hazard): the safest pair for red-green
+ *   colour blindness. Red stays reserved for safety.
  * - Disabled controls go flat grey (`disabledBg`, `disabledText`) instead of a faded colour.
  */
 const night = {
-  bg: '#0A1211',
-  surface: '#14201F',
-  surfaceRaised: '#20302D',
-  text: '#F6F8F5',
-  textMuted: '#B6C7C1',
-  textFaint: '#9BAEA7',
+  bg: '#0E1F1B',
+  surface: '#17312A',
+  surfaceRaised: '#1F3B33',
+  text: '#EEE8DA',
+  textMuted: '#A9B8AE',
+  textFaint: '#93A49A',
   /** Edges of keys and cards: at least 3:1 against every ground, so shapes survive glare. */
-  border: '#84978F',
-  borderLight: '#30413D',
-  /** The accent as a fill: main actions, selected chips. Dark text sits on it (6.9:1). */
-  primary: '#FF7738',
-  primaryText: '#120A06',
-  primaryMuted: '#3A1D10',
-  /** The accent as text, icons and edges on the grounds above. */
-  primaryInk: '#FF7738',
-  secondary: '#20302D',
-  secondaryText: '#F6F8F5',
-  danger: '#FF453A',
-  /** Solid red behind white text: 5.4:1, where the brighter red only reaches 3.4:1. */
-  dangerFill: '#D70015',
+  border: '#6F8A80',
+  borderLight: '#24413A',
+  /** The main action as a fill: bone, with spruce text on it (14:1). */
+  primary: '#EEE8DA',
+  primaryText: '#0E1F1B',
+  primaryMuted: '#2A4A41',
+  /** The accent as text, icons and edges on the grounds above: pale sage, 7.5:1 or better. */
+  primaryInk: '#A8D5BE',
+  secondary: '#1F3B33',
+  secondaryText: '#EEE8DA',
+  danger: '#FF7A66',
+  /** Solid vermillion behind white text: 6.0:1. */
+  dangerFill: '#B8301B',
   dangerText: '#FFFFFF',
-  dangerBg: '#3A1412',
-  warning: '#FFB340',
-  warningBg: '#2E2310',
-  ok: '#32D74B',
-  okBg: '#10291A',
+  dangerBg: '#3A1A14',
+  warning: '#F0A65A',
+  warningBg: '#33270F',
+  /** Done is glacier blue, not green, so it never leans on red against green. */
+  ok: '#8EC5E8',
+  okBg: '#12303F',
   /** Hairline between rows inside a grouped list. */
-  separator: '#384D46',
+  separator: '#2A4840',
   /** Flat look for a control that can't be used yet: no colour, still a visible shape. */
-  disabledBg: '#1C1C1F',
-  disabledText: '#7C7C84',
-  disabledBorder: '#3A3A40',
+  disabledBg: '#15291F',
+  disabledText: '#7F9088',
+  disabledBorder: '#34514A',
 };
 
 export type Colors = typeof night;
 
 const day: Colors = {
-  bg: '#F4F6F2',
-  surface: '#FFFFFF',
-  surfaceRaised: '#E6EDE8',
-  text: '#102A23',
-  textMuted: '#394F48',
-  textFaint: '#455A52',
-  border: '#708379',
-  borderLight: '#D6E0D9',
-  primary: '#FF7738',
-  primaryText: '#120A06',
-  primaryMuted: '#FFE4D6',
-  primaryInk: '#A23A06',
-  secondary: '#E6EDE8',
-  secondaryText: '#102A23',
-  danger: '#A80010',
-  dangerFill: '#D70015',
+  bg: '#F3F0E7',
+  surface: '#E9E5D9',
+  surfaceRaised: '#DFDACB',
+  text: '#10241F',
+  textMuted: '#3F4D47',
+  textFaint: '#4F5D57',
+  border: '#66736C',
+  borderLight: '#CFCABB',
+  /** Spruce fill with bone text (8.4:1). */
+  primary: '#1E4D40',
+  primaryText: '#F3F0E7',
+  primaryMuted: '#D6E4DC',
+  primaryInk: '#1E4D40',
+  secondary: '#DFDACB',
+  secondaryText: '#10241F',
+  danger: '#A3200F',
+  dangerFill: '#B8301B',
   dangerText: '#FFFFFF',
-  dangerBg: '#FFE3E1',
+  dangerBg: '#F8DED8',
   warning: '#6F4400',
-  warningBg: '#FFEFCF',
-  ok: '#0A5F1F',
-  okBg: '#DDF3E1',
-  separator: '#DBE4DE',
-  disabledBg: '#E2E9E4',
-  disabledText: '#708379',
-  disabledBorder: '#B9CAC1',
+  warningBg: '#F6E6C4',
+  ok: '#1D5A86',
+  okBg: '#D9E8F2',
+  separator: '#D6D1C3',
+  disabledBg: '#E6E2D7',
+  disabledText: '#5E6863',
+  disabledBorder: '#C6C1B3',
 };
 
 export const palettes = { night, day } as const;

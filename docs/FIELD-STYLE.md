@@ -30,9 +30,10 @@ Everything below follows from that.
 
    Weights sit one step above iOS because thin strokes disappear in glare. 800 is kept for big
    numbers and tab titles, so headings no longer shout at the same weight as the day count.
-3. **Orange means "the main thing" or "selected".** One orange button per screen.
+3. **The solid `primary` fill means "the main thing" or "selected".** One per screen: bone at
+   night, spruce by day (palette "Spruce and Bone", Dec 2026). Done is blue, hazards vermillion.
 4. **Disabled is flat grey, not faded.** `disabledBg` / `disabledText` / `disabledBorder`, so a
-   disabled orange button no longer looks like a different, salmon button.
+   disabled main button no longer looks like a different, salmon button.
 5. **Runs of similar things are lists, not card stacks.** `List` + `ListRow` (`src/ui/List.tsx`):
    name left, number right, hairline separators, rows at least 56 pt.
 6. **No state by colour alone.** Done shows a check, a held tap shows a hand, flags have a warning icon.
