@@ -1,6 +1,6 @@
 // Real PostgreSQL in memory. Only Supabase's auth schema and request identity are simulated.
 const { PGlite } = require('@electric-sql/pglite');
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 const assert = require('node:assert/strict');
 
@@ -23,7 +23,14 @@ async function test() {
       create function auth.uid() returns uuid language sql stable as
         $$ select current_setting('request.jwt.claim.sub', true)::uuid $$;
     `);
-    await db.exec(readFileSync(__dirname + '/../migrations/20261215000100_organizations.sql', 'utf8'));
+    const migrations = __dirname + '/../migrations/';
+    for (const file of readdirSync(migrations).filter(f => f.endsWith('.sql')).sort()) {
+      await db.exec(readFileSync(migrations + file, 'utf8'));
+    }
+    assert.equal(await sql(`select count(*)::int as value from pg_proc
+      where pronamespace = 'public'::regnamespace and not prosecdef
+      and has_function_privilege('authenticated', oid, 'execute')
+      and not has_function_privilege('anon', oid, 'execute')`), 6);
     await sql(`insert into auth.users values ($1,'admin@example.org',now()), ($2,'other@example.org',now()),
         ($3,'worker@example.org',now()), ($4,'new@example.org',null)`, admin, other, worker, unverified);
     await sql("insert into cachelog_private.companies values ($1,'North'), ($2,'South')", north, south);
@@ -32,6 +39,7 @@ async function test() {
     await denied(directory());
     await denied(rpc('roster', north));
     await db.exec('set role authenticated');
+    await denied(sql('select cachelog_private.directory()'));
     await as(unverified);
     await denied(directory());
     await denied(rpc('request_membership', north, 'New'));

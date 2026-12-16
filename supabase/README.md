@@ -1,10 +1,10 @@
 # Enable company accounts
 
-The bundled public configuration targets the Cachelog pilot in Canada Central. The migration is already applied there. For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. Plans, maps, notes and tree counts stay on the device. Signing in on a second device restores membership only.
+The bundled public configuration targets the Cachelog pilot in Canada Central. The migrations are already applied there. For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. Plans, maps, notes and tree counts stay on the device. Signing in on a second device restores membership only.
 
 ## Configure Supabase
 
-1. Run [the migration](migrations/20261215000100_organizations.sql) once as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the six RPCs in the migration need client access.
+1. Run [all migrations](migrations/) once in filename order as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the six RPCs in the migration need client access.
 2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use a code in each email body, for example `<p>Your Cachelog sign-in code is {{ .Token }}</p>`. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
 3. Set these values in the Expo project's local `.env.local` or corresponding build environment, then restart Expo or rebuild. Use the project URL without a path.
 
