@@ -71,6 +71,29 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     return session.current.access;
   }, []);
 
+  const deleteAccount = useCallback((proof: string) => {
+    const owner = state?.id;
+    return enqueue(async () => {
+      const current = saved.current;
+      if (!owner || current?.id !== owner) throw new Error('Account changed. Sign in again.');
+      // On an interrupted response, never reopen an offline workspace without a server check.
+      const result = await api.deleteWithProof(owner, current.email, proof, () =>
+        write({ id: owner, email: current.email, refresh: current.refresh }));
+      if (result === 'deleted') {
+        await clear();
+        setError('Account deleted. Your previous workspace cannot be restored.');
+      } else if (result === 'unknown') {
+        await clear();
+        setError('Deletion could not be confirmed. Use Recover account to check before signing up again.');
+      } else {
+        await write(current);
+        throw new Error(result === 'last_admin'
+          ? 'You are the last administrator. Ask your Cachelog operator to appoint another administrator before deleting your account.'
+          : 'Verification expired. Request a new code and try again.');
+      }
+    });
+  }, [state?.id, clear, enqueue]);
+
   const signOutOthers = useCallback(() => {
     const owner = saved.current?.id;
     return enqueue(async () => {
@@ -174,7 +197,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   }} />;
   const db = workspace(state);
   const members = db && roster?.db === db ? roster.members : [];
-  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut, signOutOthers }}>
+  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut, signOutOthers, deleteAccount }}>
     {db ? <React.Fragment key={db}>{children(db)}</React.Fragment>
       : directory && !directory.membership?.crewId ? <Organization />
       : <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 18 }}>

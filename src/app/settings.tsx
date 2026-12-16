@@ -1,6 +1,8 @@
 import { DataNotice } from '../ui/DataNotice';
 import { router, Stack } from 'expo-router';
 import React from 'react';
+import { Switch } from 'react-native';
+import { setLocationAllowed, useLocationAllowed } from '../map/locationPrivacy';
 import { useAccount } from '../ui/accountContext';
 import { offlineWindow } from '../core/fieldAccess';
 import { useSidebar } from '../ui/Sidebar';
@@ -19,6 +21,7 @@ const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
+  const allowGPS = useLocationAllowed();
   const openMenu = useSidebar();
   const { settings, update } = useSettings();
   const { directory, email, verifiedAt, refresh } = useAccount();
@@ -58,6 +61,25 @@ export default function SettingsScreen() {
           />
         </List>
       ) : null}
+      <Section title="Location privacy">
+        <List>
+          <ListRow icon="location-outline" title="Use my location" subtitle="All accounts on this device"
+            accessory={<Switch accessibilityLabel="Use my location on this device"
+              accessibilityHint="Controls GPS and compass use, including the emergency screen."
+              value={allowGPS} onValueChange={next => {
+                try { setLocationAllowed(next); }
+                catch {
+                  showError('Could not save location preference', new Error(next
+                    ? 'Location stays off. Check available storage and try again.'
+                    : 'Location is off for this session. For lasting protection, turn off location for Cachelog in device settings.'));
+                }
+              }} />} />
+        </List>
+        <Muted>{allowGPS
+          ? 'With device permission, Cachelog uses GPS and compass while open for maps, pins and emergency coordinates.'
+          : 'GPS and compass are off, including on the emergency screen. You can still view maps, place pins by hand and read saved emergency details.'}</Muted>
+        <Muted>Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
+      </Section>
       {settings ? <BackupSection /> : null}
       <DataNotice />
       {settings ? <Muted>Device ID: {settings.deviceId}</Muted> : null}

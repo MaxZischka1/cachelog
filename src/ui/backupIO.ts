@@ -1,12 +1,12 @@
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
-import { BACKUP_FILE_EXTENSION, backupProblems, makeBackup, serializeBackup, type BackupFile, type BackupMaps } from '../core/backup';
+import { BACKUP_FILE_EXTENSION, backupProblems, checkBackupOwner, makeBackup, serializeBackup, type BackupFile, type BackupMaps } from '../core/backup';
+import { encryptBackup } from '../core/backupCrypto';
 import { today } from '../core/plan';
 import type { Store } from '../core/store';
 import type { PlanFile, RasterLayer } from '../core/types';
 import { confirm } from './alerts';
 import { shareTextFile } from './files';
-import { safeFileName } from './format';
 import { extractImages, restoreMissingMaps } from './planFileImages';
 import { flushLogWrites } from './optimisticLog';
 import { paint, stepStatus, type ReportProgress } from './taskProgress';
@@ -16,7 +16,7 @@ export const MAX_BACKUP_MAP_MB = 100;
 
 /** Writes restored map pictures into this phone's maps folder, like opening a plan file does. */
 export const phoneMaps: BackupMaps = {
-  unpack: (block, images) => extractImages({ block, images } as unknown as PlanFile),
+  unpack: (block, images, previous) => extractImages({ block, images } as unknown as PlanFile, previous),
   repair: async (local, backed, images) => {
     const here = new Set(local.layers.map((l) => l.id));
     // Only pictures for layers this phone already has; a layer deleted here stays deleted.
@@ -25,7 +25,11 @@ export const phoneMaps: BackupMaps = {
   },
 };
 
-const rasters = (file: BackupFile) => file.blocks.flatMap((b) => (b.block?.layers ?? []).filter((l): l is RasterLayer => l.kind === 'raster').map((layer) => ({ item: b, layer })));
+const rasters = (file: BackupFile) => file.blocks.flatMap(b =>
+  [b, ...(b.snapshots ?? [])].flatMap(item => (item.block?.layers ?? [])
+    .filter((l): l is RasterLayer => l.kind === 'raster' && (item === b ||
+      !b.block?.layers.some(current => current.kind === 'raster' && current.id === l.id && current.imageUri === l.imageUri)))
+    .map(layer => ({ item, layer }))));
 
 function mapBytes(file: BackupFile): number {
   let total = 0;
@@ -58,21 +62,24 @@ async function attachMapPictures(file: BackupFile, onPicture?: (n: number, of: n
 }
 
 /** Build the backup and open the share sheet. Resolves false if the person backed out. */
-export async function shareBackup(store: Store, report?: ReportProgress): Promise<boolean> {
-  report?.({ label: 'Collecting everything on this phone…' });
+export async function shareBackup(store: Store, passphrase: string | null, report?: ReportProgress): Promise<boolean> {
+  report?.({ label: 'Collecting workspace records…' });
   await paint();
   await flushLogWrites();
   const file = await makeBackup(store);
   if (file.blocks.length === 0) throw new Error('There is nothing to back up yet. Create or import a block first.');
+  // Refuse to export a file this workspace could never restore.
+  checkBackupOwner(file, await store.getSettings());
   const pictures = rasters(file).length;
   let withMaps = pictures > 0;
   if (pictures > 0 && Platform.OS !== 'web') {
     const mb = mapBytes(file) / (1024 * 1024);
-    if (mb > MAX_BACKUP_MAP_MB) {
+    // Leave room for the base64 expansion of images inside the encrypted payload.
+    if (mb > (passphrase === null ? MAX_BACKUP_MAP_MB : 20)) {
       report?.(null);
       const go = await confirm(
         'Map pictures are too big to include',
-        `The map pictures on this phone add up to about ${Math.round(mb)} MB. The backup can go without them: blocks, plans and the log are all in it, and a plan file brings the maps back.`,
+        `The map pictures on this phone add up to about ${Math.round(mb)} MB. Save blocks, plans and logs without pictures? Keep the original plan files to restore maps later.`,
         'Back up without maps',
       );
       if (!go) return false;
@@ -95,11 +102,16 @@ export async function shareBackup(store: Store, report?: ReportProgress): Promis
   const problems = backupProblems(file);
   if (problems.length) {
     report?.(null);
-      const go = await confirm('Part of this phone cannot be backed up', `These would be left out when restoring:\n${problems.join('\n')}`, 'Back up anyway');
+    const go = await confirm('Some records cannot be restored', `The following would be left out during restore.\n${problems.join('\n')}`, 'Back up anyway');
     if (!go) return false;
   }
-  report?.(null); // the share sheet is the person's now
-  const name = `${safeFileName(file.from.userName)}-phone-${today()}${BACKUP_FILE_EXTENSION}`;
-  await shareTextFile(name, serializeBackup(file), { mimeType: 'application/json', UTI: 'com.cachelog.file', dialogTitle: 'Back up this phone' });
+  if (passphrase !== null) {
+    report?.({ label: 'Encrypting your backup…' });
+    await paint();
+  }
+  const content = passphrase === null ? serializeBackup(file) : await encryptBackup(serializeBackup(file), passphrase);
+  report?.(null);
+  const name = `Cachelog-${passphrase === null ? 'unprotected' : 'encrypted'}-${today()}${BACKUP_FILE_EXTENSION}`;
+  await shareTextFile(name, content, { mimeType: passphrase === null ? 'application/json' : 'application/octet-stream', UTI: 'com.cachelog.file', dialogTitle: 'Back up this phone' });
   return true;
 }

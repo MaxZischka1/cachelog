@@ -534,7 +534,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
             label="Me"
             onPress={recenter}
             disabled={!loc.position}
-            accessibilityLabel={loc.position ? 'Center on my location' : 'Waiting for GPS'}
+            accessibilityLabel={loc.position ? 'Center on my location' : loc.permission === 'denied' ? 'GPS off' : 'Waiting for GPS'}
           />
         ) : null}
       </View> : null}

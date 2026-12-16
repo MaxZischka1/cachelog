@@ -9,6 +9,7 @@ type Account = {
   directory: Directory | null;
   refresh: () => Promise<void>;
   rpc: <T>(name: string, args: Record<string, unknown>) => Promise<T>;
+  deleteAccount: (proof: string) => Promise<void>;
   signOutOthers: () => Promise<void>;
   signOut: () => Promise<void>;
 };

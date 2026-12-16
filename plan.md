@@ -123,3 +123,10 @@ Use foreground polling and focus checks. Closed-app push delivery requires addit
 ## Account recovery and first company
 
 Keep ordinary email enrollment. Add a separate recovery flow that never registers a new address, binds the returned session to the entered email and explains which data stays local. Allow a verified user to revoke other sessions with explicit confirmation. Keep a retry path when secure storage is unavailable. Clarify company selection and approval status. Provision the first administrator only after operator verification of email and UUID. Test with isolated identities, then check real mail and two signed devices before release.
+
+## Privacy, account deletion and recovery
+
+1. Make deletion available in Organization regardless of approval. Require a new email verification for the current identity and final explicit consent. Verify a recent OTP session on the server. Prevent last-admin removal under concurrent requests. Delete the sign-in identity, sessions and company access. Keep shared business records separate and disclose their retention.
+2. Explain consequences before deletion, including local files, offline copies and the limits of recovery. Provide controls over location and clarify data sharing. Keep current-device sign-out separate.
+3. Protect backups with optional passphrase encryption and authenticated decryption. Preserve legacy file imports, enforce account and workspace checks, avoid accidental disclosure and test corruption, mismatches and repeated restores.
+4. Test with isolated PostgreSQL identities and mocked browser accounts. Never test deletion on real accounts. Verify both mobile bundles and record any remaining physical-device and retention work before release.

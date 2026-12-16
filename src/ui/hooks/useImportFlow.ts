@@ -9,6 +9,8 @@ import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
 import { arrivalsFor } from '../arrivals';
+import { isEncryptedBackup } from '../../core/backupCrypto';
+import { useBackupUnlock } from '../BackupUnlock';
 import { phoneMaps } from '../backupIO';
 import { batchSummary, importUpdateBatch } from '../batchImport';
 import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
@@ -28,6 +30,7 @@ import { paint, stepStatus, withProgress, type ReportProgress } from '../taskPro
 export function useImportFlow() {
   const store = useStore();
   const bump = useBump();
+  const unlock = useBackupUnlock();
   const [busy, setBusy] = useState(false);
 
   /** Slow work: the button is off and a status line shows from the first moment, until the work ends or fails. */
@@ -44,7 +47,8 @@ export function useImportFlow() {
     async (text: string, report: ReportProgress) => {
       const settings = await store.getSettings();
       const isBoss = settings?.role === 'crew-boss';
-      const kind = sniffFile(text);
+      const encrypted = isEncryptedBackup(text);
+      const kind = encrypted ? 'backup' : sniffFile(text);
 
       if (kind === 'plan') {
         report({ label: 'Reading the plan…' });
@@ -186,7 +190,10 @@ export function useImportFlow() {
       if (kind === 'backup') {
         report({ label: 'Reading the backup…' });
         await paint();
-        const { file, damaged } = parseBackup(text);
+        if (encrypted) report(null);
+        const plain = encrypted ? await unlock(text) : text;
+        if (plain === null) return;
+        const { file, damaged } = parseBackup(plain);
         checkBackupOwner(file, settings);
         const n = describeBackup(file);
         const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
@@ -217,7 +224,7 @@ export function useImportFlow() {
 
       Alert.alert('Not a Cachelog file', 'Pick a plan, crew update, suggestion or backup file sent from Cachelog, or a block map (PDF, GeoTIFF, KML).');
     },
-    [store, bump],
+    [store, bump, unlock],
   );
 
   const run = useCallback(
@@ -361,7 +368,7 @@ export function useImportFlow() {
         showError('Could not open the file', e);
         return 'other';
       }
-      if (sniffFile(text) === 'updates' && (await store.getSettings())?.role === 'crew-boss') {
+      if (!isEncryptedBackup(text) && sniffFile(text) === 'updates' && (await store.getSettings())?.role === 'crew-boss') {
         try {
           await arrivalsFor(store).receive(store, name, text);
         } finally {

@@ -1,3 +1,4 @@
+import { DeleteAccount } from './DeleteAccount';
 import { confirm, showError } from './alerts';
 import { Alert } from './Dialog';
 import { DataNotice } from './DataNotice';
@@ -43,6 +44,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
   const styles = useStyles();
   const colors = useColors();
   const { email, directory, refresh, rpc, signOut, signOutOthers, verifiedAt } = useAccount();
+  const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
   // If submission succeeds but the follow-up refresh fails, keep the form closed
@@ -60,6 +62,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
   const pending = membership?.status === 'pending';
   const assigned = membership?.status === 'approved' && membership.crewId;
   const selfAdmin = directory?.adminCompanies.some(c => c.id === membership?.companyId);
+  if (deleting) return <DeleteAccount onCancel={() => setDeleting(false)} />;
   const close = managed ? () => setAdmin(undefined) : onClose;
 
   return (
@@ -164,6 +167,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
             }
           })} />
           <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(signOut)} />
+          <Button title="Delete account" variant="secondary" disabled={busy} onPress={() => setDeleting(true)} />
         </>}
       </ScrollView>
     </SafeAreaView>

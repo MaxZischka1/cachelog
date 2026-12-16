@@ -20,6 +20,16 @@ On the sign-in screen, select **Recover account** and use your original email. R
 
 If a phone was lost, open **Organization → Sign out other devices** on the replacement. This revokes other refresh tokens. Existing access tokens and offline grants can last until expiry, and saved files remain on the lost phone. Use the phone’s remote lock feature and tell your company about a lost device.
 
+### Backups, location and deletion
+
+In **Settings → Backup**, create a protected file with a passphrase of at least 12 characters. Save it off the phone and store the passphrase separately. Cachelog cannot recover a lost passphrase. Unprotected exports require confirmation and expose the contents to anyone who gets the file.
+
+Restore with the same account, company, crew and role. Review the record counts before confirming. Restore adds missing records and preserves existing ones. Backups include saved block and plan history, drafts, log entries, available map pictures and received versions’ saved rates. Protected files support 32 MiB of serialized data. Large images can be left out with confirmation. Keep the original maps. Older files may lack historical maps or rates. Check totals before payroll and reconnect to refresh assignments and sync status. The transfer excludes sign-in credentials, radio keys, background tiles and sync checkpoints.
+
+**Settings → Location privacy** controls GPS and compass use for all accounts on this device. Turning it off also stops live emergency coordinates. Saved pins and emergency details remain.
+
+**Organization → Delete account** is available while awaiting approval and after joining. It requires access to your email and permanent deletion confirmation. Deletion removes the sign-in identity, sessions, membership and admin grants. The last administrator needs a replacement first. Shared plans, counts, local files and existing exports remain. A new account using the same email cannot restore the deleted account’s backups.
+
 ### Sending a plan and collecting counts
 
 Publish the plan with verified crew accounts. Everyone listed receives the full plan, including names, assignments, maps and rates. Check that audience before publishing. Cloud delivery excludes crew pins. A successful upload confirms server receipt. Ask planters to open the map before leaving coverage.

@@ -189,7 +189,7 @@ export default function PinsScreen() {
               </>
             ) : (
               <View style={styles.row}>
-                <Button style={styles.flex} size="big" title="Pin here" subtitle={loc.position ? 'My location' : 'Waiting for GPS…'} disabled={!loc.position} onPress={pinHere} />
+                <Button style={styles.flex} size="big" title="Pin here" subtitle={loc.position ? 'My location' : loc.permission === 'denied' ? 'GPS off' : 'Waiting for GPS…'} disabled={!loc.position} onPress={pinHere} />
                 <Button style={styles.flex} size="big" variant="secondary" title="Pin on map" subtitle="Tap a spot" onPress={() => setPlacing(true)} />
               </View>
             )}

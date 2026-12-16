@@ -1,3 +1,5 @@
+import { saveReceivedPlan, blockForVersion } from './fieldSync';
+import { loadPlanPrices } from './planPrices';
 import { MemoryStore } from '../db/memoryStore';
 import {
   backupProblems, BackupFileError, canAdoptFormerDevice, formerDeviceIds, isOwnEntry, describeBackup, makeBackup, parseBackup, restoreBackup, restoreSummary, serializeBackup,
@@ -277,4 +279,23 @@ describe('former phone of the same planter', () => {
     expect(msg).toContain('now count as yours');
     expect(msg).not.toContain('send this backup file');
   });
+});
+
+test('restores earlier rates and map versions offline without replacing existing snapshots', async () => {
+  const source = await newPhone();
+  await saveReceivedPlan(source, sampleBlock(), sampleVersion(1));
+  const later = { ...sampleBlock(), name: 'Tomorrow', pricesCents: { Sx: 27 } };
+  await saveReceivedPlan(source, later, sampleVersion(2, { ...samplePlan(), day: '2026-05-13' }));
+  const { file, damaged } = await roundTrip(source);
+  expect(damaged).toEqual([]);
+  file.blocks[0].images = { L1: 'shared-map' };
+  const target = await newPhone();
+  await restoreBackup(target, file, maps);
+  expect(await blockForVersion(target, 'blk1', 1)).toEqual(sampleBlock());
+  const rates = await loadPlanPrices(target);
+  expect(rates('blk1', '2026-05-12')?.pricesCents.Sx).toBe(18);
+  expect(rates('blk1', '2026-05-13')?.pricesCents.Sx).toBe(27);
+  file.blocks[0].snapshots![0].block.pricesCents.Sx = 100;
+  await restoreBackup(target, file, maps);
+  expect((await blockForVersion(target, 'blk1', 1))?.pricesCents.Sx).toBe(18);
 });

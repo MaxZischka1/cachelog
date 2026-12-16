@@ -1,3 +1,4 @@
+import { BackupUnlockHost } from '../ui/BackupUnlock';
 import { CloudSync } from '../ui/CloudSync';
 import { useAccount } from '../ui/accountContext';
 import { AccountGate } from '../ui/Account';
@@ -22,9 +23,9 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
-        <AccountGate>{db => <StoreProvider dbName={db}><Sidebar>
+        <AccountGate>{db => <StoreProvider dbName={db}><BackupUnlockHost><Sidebar>
           <CloudSync><FieldNavigator /></CloudSync>
-        </Sidebar></StoreProvider>}</AccountGate>
+        </Sidebar></BackupUnlockHost></StoreProvider>}</AccountGate>
         <DialogHost />
       </SafeAreaProvider>
     </GestureHandlerRootView>

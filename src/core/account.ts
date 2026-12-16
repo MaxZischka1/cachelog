@@ -140,3 +140,29 @@ export async function rpc<T>(access: string, name: string, args: Record<string, 
   if (!/^[a-z_]+$/.test(name)) throw new Error('Unknown operation.');
   return await post('/rest/v1/rpc/' + name, args, access) as T;
 }
+
+/** A short-lived second session proves control of the current account's inbox.
+ * Never replace the signed-in identity with the proof session. */
+export async function deleteWithProof(owner: string, email: string, code: string, prepare: () => Promise<void>) {
+  const proof = await verifyCode(email, code);
+  let deleted = false;
+  try {
+    if (proof.id !== owner) throw new Error('This code belongs to a different account.');
+    await prepare();
+    try {
+      const result = await rpc<{ deleted: boolean; reason?: string }>(proof.access, 'delete_my_account', {});
+      if (result?.deleted === true) {
+        deleted = true;
+        return 'deleted';
+      }
+      if (result?.deleted === false && (result.reason === 'last_admin' || result.reason === 'reauthenticate')) {
+        return result.reason;
+      }
+    } catch {
+      // A dropped reply can mean the transaction already committed.
+    }
+    return 'unknown';
+  } finally {
+    if (!deleted) await logout(proof.access).catch(() => undefined);
+  }
+}

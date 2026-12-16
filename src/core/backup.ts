@@ -7,6 +7,7 @@
  * Restoring only adds. It never replaces or deletes, never takes another phone's ID, and can be run
  * twice with the same result. Pure logic: map pictures are written by `BackupMaps`, passed in.
  */
+import { receivedSnapshotKey } from './fieldSync';
 import { includesPlanter, signedPlanter } from './planterAccess';
 import type { Store } from './store';
 import { parsePlanFile } from './plan/planFile';
@@ -20,6 +21,8 @@ export interface BackupBlock {
   block: Block | null;
   blockId: ID;
   versions: PlanVersion[];
+  /** Offline metadata for received shifts. Identical current pictures use the block's images. */
+  snapshots?: { version: number; block: Block; images?: Record<ID, string> }[];
   draft?: Draft;
   log: LogEntry[];
   /** Raster map pictures, base64, by layer id. Left out when they are too big. */
@@ -54,10 +57,17 @@ export async function makeBackup(store: Store): Promise<BackupFile> {
   const blocks: BackupBlock[] = [];
   for (const block of await store.listBlocks()) {
     const draft = await store.getDraft(block.id);
+    const versions = await store.listVersions(block.id);
+    const snapshots: NonNullable<BackupBlock['snapshots']> = [];
+    for (const { version } of versions) {
+      const raw = await store.syncGet(receivedSnapshotKey(block.id, version));
+      if (raw) snapshots.push({ version, block: JSON.parse(raw) });
+    }
     blocks.push({
       block,
       blockId: block.id,
-      versions: await store.listVersions(block.id),
+      versions,
+      ...(snapshots.length ? { snapshots } : {}),
       ...(draft ? { draft } : {}),
       log: await store.listLog(block.id),
     });
@@ -144,6 +154,17 @@ export function parseBackup(text: string): ParsedBackup {
       if (isObj(v) && v.blockId === id && versionProblem(id, v) === null) out.versions.push(v as unknown as PlanVersion);
       else damaged.push(`${name}: plan ${n} can't be read`);
     }
+    const known = new Set(out.versions.map(v => v.version));
+    for (const snap of Array.isArray(entry.snapshots) ? entry.snapshots : []) {
+      if (!isObj(snap) || typeof snap.version !== 'number' || !known.delete(snap.version) ||
+          !isObj(snap.block) || snap.block.id !== id || blockProblem(snap.block) !== null) {
+        damaged.push(name + ' has an unreadable historical map or rate record.');
+        continue;
+      }
+      const images = isObj(snap.images) ? Object.fromEntries(Object.entries(snap.images)
+        .filter(([, d]) => typeof d === 'string' && d.length > 0)) as Record<ID, string> : undefined;
+      (out.snapshots ??= []).push({ version: snap.version, block: snap.block as unknown as Block, images });
+    }
     if (entry.draft !== undefined) {
       const d = entry.draft;
       const ok = isObj(d) && d.blockId === id && (d.baseVersion === null || Number.isInteger(d.baseVersion)) && typeof d.updatedAt === 'string' &&
@@ -187,7 +208,7 @@ export function describeBackup(file: BackupFile) {
 /** Writes map pictures onto this phone. Supplied by the app; a fake in tests. */
 export interface BackupMaps {
   /** A block ready to save, its raster layers pointing at pictures written here. `dropped` names layers with no picture. */
-  unpack(block: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; dropped: string[] }>;
+  unpack(block: Block, images: Record<ID, string> | undefined, previous?: Block | null): Promise<{ block: Block; dropped: string[] }>;
   /** Bring back pictures a local block has lost. Null when nothing was missing. */
   repair(local: Block, backed: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; count: number } | null>;
 }
@@ -270,7 +291,7 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
       } else report.notes.push(`${name}: the unpublished draft was left out because the plan it started from isn't on this phone.`);
     }
 
-    // Block last, so an interrupted restore can simply be run again.
+    // Current block before its historical maps, so matching images can be reused.
     if (item.block && !local) {
       const { block, dropped } = await maps.unpack(item.block, item.images);
       await store.saveBlock(block);
@@ -281,6 +302,23 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
       if (repair) {
         await store.saveBlock(repair.block);
         report.mapsRestored += repair.count;
+      }
+    }
+    if (!diverged && item.block && item.snapshots?.length) {
+      const current = await store.getBlock(item.blockId);
+      for (const snap of item.snapshots) {
+        const key = receivedSnapshotKey(item.blockId, snap.version);
+        if (await store.syncGet(key)) continue;
+        const images = new Map(Object.entries(snap.images ?? {}));
+        for (const layer of snap.block.layers) {
+          if (layer.kind === 'raster' && item.images?.[layer.id] && item.block.layers.some(l =>
+            l.kind === 'raster' && l.id === layer.id && l.imageUri === layer.imageUri)) {
+            images.set(layer.id, item.images[layer.id]);
+          }
+        }
+        const { block, dropped } = await maps.unpack(snap.block, Object.fromEntries(images), current);
+        if (dropped.length) report.notes.push(name + ' v' + snap.version + ' is missing pictures: ' + dropped.join(', '));
+        await store.syncSet(key, JSON.stringify(block));
       }
     }
   }
@@ -357,5 +395,7 @@ export function restoreSummary(report: RestoreReport, damaged: string[], opts: {
 /** Makes sure every part of a backup would survive being read back, so the person is told before sending it. */
 export function backupProblems(file: BackupFile): string[] {
   // Pictures are not checked, so they are not copied.
-  return parseBackup(serializeBackup({ ...file, blocks: file.blocks.map(({ images: _images, ...b }) => b) })).damaged;
+  return parseBackup(serializeBackup({ ...file, blocks: file.blocks.map(({ images: _images, ...b }) => ({
+    ...b, snapshots: b.snapshots?.map(({ version, block }) => ({ version, block })),
+  })) })).damaged;
 }

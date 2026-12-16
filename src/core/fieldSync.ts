@@ -17,7 +17,7 @@ export type Progress = { pending: Ref[]; delivered: Record<string, number> };
 export type Result = Progress & { received: number; sent: number; downloaded: number; errors: string[] };
 const prefix = (id: string) => 'block:' + id + ':';
 const uploaded = (id: string) => prefix(id) + 'uploaded';
-const snapshot = (id: string, v: number) => prefix(id) + 'received:' + v;
+export const receivedSnapshotKey = (id: string, v: number) => prefix(id) + 'received:' + v;
 const MAX_BYTES = 12 * 1024 * 1024;
 
 export async function readProgress(store: Store): Promise<Progress> {
@@ -76,18 +76,18 @@ async function download(store: Store, rpc: Rpc, media: Media, item: Envelope) {
 export async function saveReceivedPlan(store: Store, block: Block, plan: PlanFile['version']) {
   const current = await store.getLatestVersion(block.id);
   if (current && current.version !== plan.version) {
-    const key = snapshot(block.id, current.version);
+    const key = receivedSnapshotKey(block.id, current.version);
     if (!await store.syncGet(key)) {
       const prior = await store.getBlock(block.id);
       if (prior) await store.syncSet(key, JSON.stringify(prior));
     }
   }
   await store.receivePlan(block, plan);
-  await store.syncSet(snapshot(block.id, plan.version), JSON.stringify(block));
+  await store.syncSet(receivedSnapshotKey(block.id, plan.version), JSON.stringify(block));
 }
 
 export async function blockForVersion(store: Store, id: string, version: number) {
-  const raw = await store.syncGet(snapshot(id, version));
+  const raw = await store.syncGet(receivedSnapshotKey(id, version));
   return raw ? JSON.parse(raw) as Block : store.getBlock(id);
 }
 

@@ -138,3 +138,31 @@ it('revokes other devices without revoking the active session', async () => {
   reply(503);
   await expect(api.logoutOthers('current')).rejects.toThrow('temporarily unavailable');
 });
+
+it('deletes only the freshly verified account after preparing local storage', async () => {
+  const request = reply(200, { deleted: true });
+  request.mockResolvedValueOnce(new Response(JSON.stringify(valid)));
+  const prepare = jest.fn(async () => {});
+  await expect(api.deleteWithProof('uid', email, '123456', prepare)).resolves.toBe('deleted');
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenLastCalledWith('https://project.supabase.co/rest/v1/rpc/delete_my_account',
+    expect.objectContaining({ body: '{}', headers: expect.objectContaining({ Authorization: 'Bearer new-access' }) }));
+});
+
+it('does not delete after account mismatch or inability to clear offline access', async () => {
+  const request = reply(200, valid);
+  const prepare = jest.fn(async () => { throw new Error('storage'); });
+  await expect(api.deleteWithProof('other', email, '123456', prepare)).rejects.toThrow('different account');
+  expect(prepare).not.toHaveBeenCalled();
+  await expect(api.deleteWithProof('uid', email, '123456', prepare)).rejects.toThrow('storage');
+  expect(request.mock.calls.map(([url]) => String(url)).join()).not.toContain('delete_my_account');
+});
+
+it.each(['last_admin', 'reauthenticate', 'unknown'])('handles deletion outcome %s and closes the proof session', async reason => {
+  const request = reply(204);
+  request.mockResolvedValueOnce(new Response(JSON.stringify(valid)))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ deleted: false, reason }), { status: reason === 'unknown' ? 503 : 200 }));
+  await expect(api.deleteWithProof('uid', email, '123456', async () => {})).resolves.toBe(reason);
+  expect(request).toHaveBeenLastCalledWith(expect.stringMatching(/logout\?scope=local$/), expect.anything());
+});

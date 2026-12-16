@@ -4,6 +4,12 @@
 
 The intended product requires an account, company approval and a crew assignment. Only a company administrator appoints a crew boss. A planter’s identity comes from that assignment. Offline access resumes an already authorized workspace. Guest entry, local changes of role and manual selection of someone else’s roster identity are outside this design.
 
+## Privacy and backup checks
+
+- Mocked browser accounts exercised cancellation, rejected codes, sole-admin protection, expired proof, a dropped response, successful deletion and reload. Isolated PostgreSQL tests checked identity, session freshness and cascades. The pilot migration is installed and anonymous execution is denied. No real account was deleted.
+- Protected exports use scrypt (N=32768, r=8, p=3, random 16-byte salt) and AES-256-GCM. The app still supports explicitly unprotected files. Browser QA checked a fresh profile, an incorrect passphrase, cancellation, repeated restore and a different account. A regression test checks that yesterday’s rate survives a newer plan.
+- [ ] Rebuild the native app with expo-crypto. Check large files and memory pressure on older phones, iOS file handoff, missing maps, GPS shutdown and a lost device. Verify real OTP claims, cascading deletion and stale-device access on staging.
+
 ## Recovery and onboarding
 
 - Recovery requests an existing email identity only. Browser tests with simulated auth covered invalid codes, re-entry, approval and assignment, and cancelling or confirming revocation of other sessions. Revocation leaves the current session active. Previously issued access tokens and cached offline access can survive until expiry.
@@ -54,7 +60,7 @@ The intended product requires an account, company approval and a crew assignment
 
 ## P0 • Before App Store submission
 
-- [ ] **Account deletion.** The reviewed auth flow creates accounts. Provide a discoverable in-app deletion path, including for pending and rejected users. Verify identity, handle sole-admin handoff, revoke sessions, remove server identity and personal records, and explain any required retention, local work and copies already shared. Test completion on a second device. Sign-out alone leaves an account active.
+- [ ] **Account deletion.** Validate the Organization flow on signed devices for pending, rejected and assigned users. Test sole-admin handoff and the second device’s offline window. Define required retention, redaction and local file removal for remaining data before release.
 - [ ] **Privacy and support.** Publish an accessible policy linked in the app and App Store Connect. Document who controls company data, support requests, subprocessors, retention, deletion and transfers. Reconcile App Privacy answers against observed production network traffic, including email, identifiers, memberships, diagnostics, map tile requests and any location or earnings transmitted. Distinguish data processed on-device from data collected by the developer or partners. Provide a verified support destination in the app and [website](../website/) and test the actual link.
 - [ ] **Reviewer access.** Provide a working review identity in a synthetic crew and a reproducible way for Apple to complete email authentication without staff intervention. Include instructions for boss and planter paths, a sample plan, offline steps and any hardware requirements. Keep the review backend available. Never ship a universal override code. Explain why company account access is integral to the workflow.
 - [ ] **Signed binary.** Validate bundle ownership, distribution signing, version/build numbers, export compliance and aggregated SDK privacy manifests in the submitted archive. [EAS profiles](../eas.json) distinguish development, internal preview and production. Record the exact build tested. [app.json](../app.json) advertises tablet support, so verify iPad layouts and screenshots or revise the supported-device decision before release.
