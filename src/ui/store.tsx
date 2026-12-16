@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { useAccount } from './accountContext';
+import { bindIdentity } from '../core/fieldAccess';
 import type { Store } from '../core/store';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion } from '../core/types';
 import { openSqliteStore } from '../db';
@@ -21,7 +23,9 @@ export const LOG_RELOAD_MS = 400;
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+export function StoreProvider({ children, dbName }: { children: React.ReactNode; dbName: string }) {
+  const { userId, directory } = useAccount();
+  const [member] = useState(directory?.membership);
   const colors = useColors();
   const styles = useStyles();
   const [store, setStore] = useState<Store | null>(null);
@@ -33,8 +37,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    openSqliteStore()
-      .then((s) => {
+    openSqliteStore(dbName)
+      .then(async (s) => {
+        if (!member) throw new Error('Missing crew assignment.');
+        const save = s.saveSettings.bind(s);
+        const identity = bindIdentity(await s.getSettings(), userId, dbName, member);
+        await save(identity);
+        // All settings writes, including radio, imports and backup restores, retain the account.
+        s.saveSettings = value => save(bindIdentity({ ...value, deviceId: identity.deviceId }, userId, dbName, member));
         if (!cancelled) setStore(s);
       })
       .catch((e: unknown) => {
@@ -43,7 +53,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [dbName, userId, member]);
 
   const bump = useCallback((what?: 'log' | 'log-now') => {
     if (!what) return setRevision((r) => r + 1);
@@ -124,7 +134,7 @@ export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.D
     fn(store)
       .then((d) => {
         if (cancelled) return;
-        setData(d);
+        setData(() => d);
         setError(null);
       })
       .catch((e: unknown) => {

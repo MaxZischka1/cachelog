@@ -1,8 +1,11 @@
+import { deliveryNotice } from '../../../ui/hooks/usePlanDraft';
+import { useAccount } from '../../../ui/accountContext';
+import { reconcileCrew, requireVerifiedCrew } from '../../../ui/plan/crewEdits';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { diffPlans, quickPublish } from '../../../core/plan';
-import type { PlanContent } from '../../../core/types';
+import type { PlanContent, PlanVersion } from '../../../core/types';
 import { showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { TextField } from '../../../ui/NumberField';
@@ -23,6 +26,7 @@ type Tab = 'map' | 'crew';
  * The working copy lives only in this screen until published.
  */
 export default function QuickChange() {
+  const { members } = useAccount();
   const colors = useColors();
   const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
@@ -30,39 +34,39 @@ export default function QuickChange() {
   const bump = useBump();
   const { settings } = useSettings();
   const { data: block } = useBlock(blockId);
-  const { data: latest } = useLatestVersion(blockId);
+  const { data: published } = useLatestVersion(blockId);
   const { data: draft } = useDraft(blockId);
-  const [working, setWorking] = useState<PlanContent | null>(null);
+  const [editState, setEditState] = useState<{ base: PlanVersion; content: PlanContent }>();
+  const latest = editState?.base ?? published;
+  const working = editState?.content ?? latest?.content;
   const [tab, setTab] = useState<Tab>('map');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Start from the latest published plan once (don't reset while editing).
-  useEffect(() => {
-    if (latest && !working) setWorking(latest.content);
-  }, [latest, working]);
-
   const changes = useMemo(() => (latest && working ? diffPlans(latest.content, working) : []), [latest, working]);
-  const edit = async (fn: (c: PlanContent) => PlanContent) => setWorking((w) => (w ? fn(w) : w));
+  // Freeze the published version at the first edit. A newer import must trigger the conflict check.
+  const edit = async (fn: (c: PlanContent) => PlanContent) => {
+    if (latest) setEditState(prev => ({ base: prev?.base ?? latest, content: fn(prev?.content ?? latest.content) }));
+  };
 
   const doPublish = async () => {
     if (!latest || !working) return;
     setBusy(true);
     try {
-      const v = await withProgress('Publishing the change…', async () => {
+      await withProgress('Publishing the change…', async () => {
         const current = await store.getLatestVersion(blockId);
         if (!current || current.version !== latest.version) {
           throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
         }
+        requireVerifiedCrew(working, members);
         const made = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
-        await store.addVersion(made);
-        return made;
+        await store.addVersion(made, made.content.planters.length > 0);
       });
       bump();
       setConfirmOpen(false);
       router.dismissTo(`/boss/${blockId}`);
-      router.push({ pathname: '/boss/[blockId]/share', params: { blockId, send: String(v.version) } });
+      router.push({ pathname: '/boss/[blockId]/share', params: { blockId } });
     } catch (e) {
       showError('Could not publish', e);
     } finally {
@@ -74,7 +78,10 @@ export default function QuickChange() {
     return <ActivityIndicator style={styles.flex} size="large" color={colors.primaryInk} />;
   }
 
-  const footer = (
+  const staleCrew = reconcileCrew(working, members) !== working;
+  const footer = staleCrew ? (
+    <Button title="Review crew before publishing" disabled={tab === 'crew'} onPress={() => setTab('crew')} />
+  ) : (
     <Button
       title={changes.length ? `Publish change (${changes.length})` : 'Make one change'}
       disabled={changes.length === 0}
@@ -99,7 +106,7 @@ export default function QuickChange() {
         <PlanMapEditor block={block} content={working} onEdit={edit} footer={footer} banner={draft ? 'This changes the published plan. Your draft is kept and moves onto the new version.' : undefined} />
       ) : (
         <Screen footer={footer}>
-          <PlantersPanel blockId={blockId} content={working} onEdit={edit} />
+          <PlantersPanel content={working} onEdit={edit} />
         </Screen>
       )}
 
@@ -107,8 +114,9 @@ export default function QuickChange() {
         visible={confirmOpen}
         title={`Publish v${latest.version + 1}?`}
         onClose={() => setConfirmOpen(false)}
-        actions={<Button title="Publish and send" size="big" busy={busy} onPress={doPublish} />}
+        actions={<Button title={working.planters.length ? 'Publish and send' : 'Publish on device'} size="big" busy={busy} onPress={doPublish} />}
       >
+        <Text style={styles.notice}>{deliveryNotice(working)}</Text>
         {changes.map((c, i) => (
           <Text key={i} style={styles.change}>
             • {c.text}
@@ -123,5 +131,6 @@ export default function QuickChange() {
 const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm },
+  notice: { fontSize: font.body, color: colors.textMuted },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
 }));

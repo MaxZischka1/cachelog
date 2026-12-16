@@ -1,7 +1,7 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { Store } from '../core/store';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from '../core/types';
-import { DuplicateVersionError } from './shared';
+import { checkIncoming, DuplicateVersionError } from './shared';
 
 /**
  * Schema migrations, applied in order. Index i brings the database from user_version i to i+1.
@@ -71,6 +71,12 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (block_id, planter_id, entry_id, digest)
   );
   `,
+  // 3 -> 4. Existing local and imported plans stay private until explicitly queued.
+  `
+  ALTER TABLE versions ADD COLUMN pending INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX queued_plans ON versions(block_id, version) WHERE pending = 1;
+  CREATE TABLE sync_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+  `,
 ];
 
 type JsonRow = { json: string };
@@ -101,13 +107,31 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   }
 }
 
-/** Opens (creating/migrating as needed) the app database. Semantics match MemoryStore. */
-export async function openSqliteStore(dbName = 'cachelog.db'): Promise<Store> {
-  const db = await openDatabaseAsync(dbName);
-  // WAL must be set outside a transaction; it persists in the file.
-  await db.execAsync('PRAGMA journal_mode = WAL;');
-  await migrate(db);
-  return new SqliteStore(db);
+// Expo includes unrelated statements in an open transaction on the same connection.
+// Serialize store operations per file (including simultaneous opens during remount).
+const tails = new Map<string, Promise<void>>();
+function schedule<T>(file: string, task: () => Promise<T>): Promise<T> {
+  const result = (tails.get(file) ?? Promise.resolve()).then(task);
+  const tail = result.then(() => undefined, () => undefined);
+  tails.set(file, tail);
+  void tail.then(() => { if (tails.get(file) === tail) tails.delete(file); });
+  return result;
+}
+
+export function openSqliteStore(dbName = 'cachelog.db'): Promise<Store> {
+  return schedule(dbName, async () => {
+    const db = await openDatabaseAsync(dbName);
+    await db.execAsync('PRAGMA journal_mode = WAL;');
+    await migrate(db);
+    // Internal calls retain the raw receiver so one transaction never waits on itself.
+    return new Proxy(new SqliteStore(db), {
+      get(target, key) {
+        const method = Reflect.get(target, key);
+        if (typeof method !== 'function' || Object.prototype.hasOwnProperty.call(target, key)) return method;
+        return (...args: unknown[]) => schedule(dbName, () => method.apply(target, args));
+      },
+    });
+  });
 }
 
 class SqliteStore implements Store {
@@ -135,6 +159,7 @@ class SqliteStore implements Store {
   /** Removes the block with its draft, versions and log. */
   async deleteBlock(id: ID): Promise<void> {
     await this.db.withTransactionAsync(async () => {
+      await this.db.runAsync('DELETE FROM sync_state WHERE instr(key, ?) = 1', [`block:${id}:`]);
       await this.db.runAsync('DELETE FROM log WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM versions WHERE block_id = ?', [id]);
       await this.db.runAsync('DELETE FROM radio_dispatches WHERE block_id = ?', [id]);
@@ -181,12 +206,65 @@ class SqliteStore implements Store {
     );
   }
 
-  async addVersion(v: PlanVersion): Promise<void> {
-    const res = await this.db.runAsync(
-      'INSERT OR IGNORE INTO versions (block_id, version, published_at, json) VALUES (?, ?, ?, ?)',
-      [v.blockId, v.version, v.publishedAt, JSON.stringify(v)],
-    );
-    if (res.changes === 0) throw new DuplicateVersionError(v.blockId, v.version);
+  async addVersion(v: PlanVersion, queue = false): Promise<void> {
+    const insert = async () => {
+      const res = await this.db.runAsync(
+        'INSERT OR IGNORE INTO versions (block_id, version, published_at, json, pending) VALUES (?, ?, ?, ?, ?)',
+        [v.blockId, v.version, v.publishedAt, JSON.stringify(v), queue ? 1 : 0],
+      );
+      if (res.changes === 0) throw new DuplicateVersionError(v.blockId, v.version);
+      if (queue) await this.snapshot(v.blockId, v.version);
+    };
+    if (queue) await this.db.withTransactionAsync(insert);
+    else await insert();
+  }
+
+  private async snapshot(blockId: ID, version: number) {
+    const block = await this.getBlock(blockId);
+    if (!block) throw new Error('The block no longer exists.');
+    await this.db.runAsync('INSERT OR IGNORE INTO sync_state (key, value) VALUES (?, ?)',
+      [`block:${blockId}:publish:${version}`, JSON.stringify(block)]);
+  }
+
+  async queuePlan(blockId: ID, version: number): Promise<void> {
+    await this.db.withTransactionAsync(async () => {
+      const res = await this.db.runAsync('UPDATE versions SET pending = 1 WHERE block_id = ? AND version = ?', [blockId, version]);
+      if (!res.changes) throw new Error('The plan version no longer exists.');
+      await this.snapshot(blockId, version);
+    });
+  }
+
+  async pendingPlans() {
+    return this.db.getAllAsync<{ blockId: ID; version: number }>(
+      'SELECT block_id AS blockId, version FROM versions WHERE pending = 1 ORDER BY block_id, version');
+  }
+
+  async finishPlan(blockId: ID, version: number) {
+    await this.db.runAsync('UPDATE versions SET pending = 0 WHERE block_id = ? AND version = ?', [blockId, version]);
+  }
+
+  async receivePlan(block: Block, v: PlanVersion): Promise<void> {
+    await this.db.withTransactionAsync(async () => {
+      const existing = await this.getVersion(block.id, v.version);
+      checkIncoming(block, v, existing);
+      const latest = await this.getLatestVersion(block.id);
+      if (!latest || latest.version <= v.version) await this.saveBlock(block);
+      if (!existing) await this.addVersion(v);
+    });
+  }
+
+  async syncKeys(prefix: string) {
+    const rows = await this.db.getAllAsync<{ key: string }>('SELECT key FROM sync_state WHERE instr(key, ?) = 1 ORDER BY key', [prefix]);
+    return rows.map(row => row.key);
+  }
+
+  async syncGet(key: string) {
+    const row = await this.db.getFirstAsync<{ value: string }>('SELECT value FROM sync_state WHERE key = ?', [key]);
+    return row?.value ?? null;
+  }
+
+  async syncSet(key: string, value: string) {
+    await this.db.runAsync('INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)', [key, value]);
   }
 
   // ---- log

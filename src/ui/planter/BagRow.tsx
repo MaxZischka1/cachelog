@@ -26,7 +26,7 @@ export const BagRow = memo(
         <Text style={[styles.rowText, voided && styles.rowVoid]} numberOfLines={1}>
           +{entry.trees.map((t) => `${formatCount(t.count)} ${t.species}`).join(', ')}
         </Text>
-        {voided ? <Text style={styles.voidTag}>VOID</Text> : <Text style={styles.rowCache}>{cacheName}</Text>}
+        {voided ? <Text style={styles.voidTag}>VOID</Text> : <Text style={styles.rowCache} numberOfLines={2}>{cacheName}</Text>}
       </Pressable>
     );
   },
@@ -34,10 +34,10 @@ export const BagRow = memo(
 );
 
 const useStyles = makeStyles((colors) => ({
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: touch.min, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: touch.min, gap: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
   rowTime: { width: 72, fontSize: font.small, color: colors.textMuted, ...tabular },
   rowText: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.text, ...tabular },
   rowVoid: { textDecorationLine: 'line-through', color: colors.textFaint },
-  rowCache: { fontSize: font.small, color: colors.textMuted },
+  rowCache: { maxWidth: '40%', fontSize: font.small, color: colors.textMuted },
   voidTag: { fontSize: 12, fontWeight: '800', color: colors.danger, letterSpacing: 1 },
 }));

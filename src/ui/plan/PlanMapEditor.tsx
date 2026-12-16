@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text, View } from 'react-native';
 import { centroid, newId, polygonAreaHa } from '../../core/plan';
 import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
@@ -59,6 +61,11 @@ export interface PlanMapEditorProps {
 /** Full-screen map with a toolbar for adding/moving/deleting caches, pieces and hazards. */
 export function PlanMapEditor({ block, content, onEdit, footer, banner, highlightIds, pins }: PlanMapEditorProps) {
   const styles = useStyles();
+  const { bottom } = useSafeAreaInsets();
+  const edge = Math.max(bottom, spacing.lg);
+  const [mapReady, setMapReady] = useState(true);
+  const [toolbarHeight, setToolbarHeight] = useState(64);
+  const [footerHeight, setFooterHeight] = useState(56);
   const [tool, setTool] = useState<Tool>({ kind: 'view' });
   const [selection, setSelection] = useState<Selection>(null);
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -266,7 +273,9 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         block={block}
         plan={content}
         mode={mode}
-        contentInsets={{ top: 70, bottom: 84 }}
+        contentInsets={{ top: toolbarHeight + spacing.sm, bottom: footerHeight + edge }}
+        onOpenLayers={() => router.push(`/boss/${block.id}/layers`)}
+        onMapReadyChange={setMapReady}
         highlightIds={highlightIds ?? (selection ? [selection.id] : undefined)}
         onSelectSketch={(id) => { if (tool.kind === 'view') setSelection({ type: 'sketch', id }); }}
         showUserLocation
@@ -277,23 +286,26 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         style={styles.flex}
       />
 
-      <View style={styles.topBar} pointerEvents="box-none">
+      <View style={styles.topBar} pointerEvents="box-none" onLayout={(e) => setToolbarHeight(e.nativeEvent.layout.height)}>
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
-        {tool.kind === 'view' ? (
+        {mapReady && tool.kind === 'view' ? (
           <View style={styles.toolbar}>
             <ToolItem icon="scan-outline" label="Draw area" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw an area by dragging: cache area, piece or hazard zone" />
-            <ToolItem icon="cube-outline" label="Add cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
-            <ToolItem icon="brush-outline" label="Sketch on the map" onPress={() => setSketchMenu(true)} />
-            <ToolItem icon="ellipsis-horizontal" label="More: add a piece or hazard" onPress={more} />
+            <ToolItem icon="cube-outline" label="Cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
+            <ToolItem icon="brush-outline" label="Sketch" accessibilityLabel="Sketch on the map" onPress={() => setSketchMenu(true)} />
+            <ToolItem icon="ellipsis-horizontal" label="More" accessibilityLabel="More: add a piece or hazard" onPress={more} />
           </View>
         ) : null}
       </View>
 
-      <View style={styles.bottom}>
+      <View style={[styles.bottom, { bottom: edge }]} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
         {selection && selectedInfo && tool.kind === 'view' ? (
           <View style={styles.selPanel}>
-            <Text style={styles.selTitle}>{selectedInfo.title}</Text>
-            {selectedInfo.detail ? <Text style={styles.selDetail}>{selectedInfo.detail}</Text> : null}
+            <View style={styles.selButtons}>
+              <Text style={styles.selTitle} numberOfLines={2}>{selectedInfo.title}</Text>
+              <Button size="small" variant="ghost" title="Done" onPress={() => setSelection(null)} />
+            </View>
+            {selectedInfo.detail ? <Text style={styles.selDetail} numberOfLines={2}>{selectedInfo.detail}</Text> : null}
             {selection.type === 'cache' || selection.type === 'piece' ? (
               <Button title="Choose planters" onPress={() => setCrew({ type: selection.type as 'cache' | 'piece', id: selection.id })} />
             ) : null}
@@ -312,7 +324,6 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
               ) : null}
               <Button style={styles.flex} size="small" variant="danger" title="Delete" onPress={() => deleteFeature(selection, selectedInfo.title)} />
             </View>
-            <Button size="small" variant="ghost" title="Done" onPress={() => setSelection(null)} />
           </View>
         ) : tool.kind === 'view' ? (
           footer
@@ -392,9 +403,9 @@ function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: Re
   const styles = useStyles();
   const colors = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.toolItem, main && styles.toolItemMain, pressed && { opacity: 0.7 }]}>
-      <Ionicons name={icon} size={18} color={main ? colors.primaryText : colors.text} />
-      {main ? <Text style={[styles.toolText, styles.toolTextMain]}>{label}</Text> : null}
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={onPress} style={({ pressed }) => [styles.toolItem, main && styles.toolItemMain, pressed && { opacity: 0.7 }]}>
+      <Ionicons name={icon} size={21} color={main ? colors.primaryText : colors.text} />
+      <Text style={[styles.toolText, main && styles.toolTextMain]} maxFontSizeMultiplier={1.25} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
     </Pressable>
   );
 }
@@ -437,9 +448,9 @@ const useStyles = makeStyles((colors) => ({
     color: colors.text,
     overflow: 'hidden',
   },
-  toolbar: { alignSelf: 'center', flexDirection: 'row', gap: 2, padding: 4, borderRadius: 999, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
-  toolItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 40, minWidth: 44, paddingHorizontal: 11, borderRadius: 20 },
-  toolItemMain: { backgroundColor: colors.primary },
+  toolbar: { width: '100%', maxWidth: 418, alignSelf: 'center', flexDirection: 'row', gap: 2, padding: 4, borderRadius: 22, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
+  toolItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 54, borderRadius: 18 },
+  toolItemMain: { flex: 1.3, backgroundColor: colors.primary },
   toolText: { fontSize: 14, fontWeight: '700', color: colors.text },
   toolTextMain: { color: colors.primaryText },
   modeBar: {
@@ -453,9 +464,9 @@ const useStyles = makeStyles((colors) => ({
     padding: spacing.sm,
   },
   modeText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
-  bottom: { position: 'absolute', bottom: spacing.lg, left: spacing.sm, right: spacing.sm, gap: spacing.sm },
+  bottom: { position: 'absolute', left: spacing.sm, right: spacing.sm, gap: spacing.sm },
   selPanel: { backgroundColor: colors.bg, borderRadius: radius, borderWidth: 2, borderColor: colors.border, padding: spacing.md, gap: spacing.sm },
-  selTitle: { ...typo.headline, color: colors.text },
+  selTitle: { ...typo.headline, flex: 1, color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
-  selButtons: { flexDirection: 'row', gap: spacing.sm },
+  selButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 }));

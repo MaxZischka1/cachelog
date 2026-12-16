@@ -67,4 +67,13 @@ export function createArrivals() {
   };
 }
 
-export const crewArrivals = createArrivals();
+// Each open store has an independent queue, including in-flight imports during an account switch.
+const queues = new WeakMap<Store, ReturnType<typeof createArrivals>>();
+export function arrivalsFor(store: Store) {
+  let queue = queues.get(store);
+  if (!queue) {
+    queue = createArrivals();
+    queues.set(store, queue);
+  }
+  return queue;
+}

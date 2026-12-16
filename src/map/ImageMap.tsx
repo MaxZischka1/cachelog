@@ -57,13 +57,6 @@ interface LabelItem {
   size1: number;
 }
 
-/** Optional layout hints a screen can pass when it covers part of the map with its own controls. */
-export interface ImageMapLayout {
-  /** Pixels of the map the screen covers (a top card, a bottom bar); the first view avoids them. */
-  contentInsets?: Partial<Insets>;
-}
-export type ImageMapProps = BlockMapProps & ImageMapLayout;
-
 type Pt = [number, number];
 
 /** Latest raster layer on the block: the map picture. */
@@ -122,7 +115,7 @@ function clipTo(r: Rect, box: Rect): Rect {
   return x2 > x1 && y2 > y1 ? { x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : box;
 }
 
-export function ImageMap(props: ImageMapProps): JSX.Element {
+export function ImageMap(props: BlockMapProps): JSX.Element {
   const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, onSelectSketch, pins, style } = props;
   const day = useColors();
   const ctl = useCtl();
@@ -161,6 +154,10 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
     if (!sheet) return null;
     return [sheet.toLngLat([0, 0]), sheet.toLngLat([1, 0]), sheet.toLngLat([1, 1]), sheet.toLngLat([0, 1])];
   }, [picture, imgFailed, features, vectors]);
+
+  const ready = corners !== null;
+  const { onMapReadyChange } = props;
+  useEffect(() => { onMapReadyChange?.(ready); }, [onMapReadyChange, ready]);
 
   // Content space: north-up Web Mercator, as wide as the view at scale 1. The picture is placed in it rotated by its georeference.
   const frame: MapFrame | null = useMemo(() => (corners && view ? makeFrame(corners, view.w) : null), [corners, view?.w]);
@@ -215,10 +212,12 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   const fitToRect = useCallback(
     (rect: Rect, animate = true) => {
       if (!view) return;
-      const f = fitRect(rect, view, insets, FIT_PAD);
+      // Keep the assigned cache and its label clear of the destination row on short screens.
+      const fitInsets = cacheTarget ? { ...insets, bottom: insets.bottom + 104 } : insets;
+      const f = fitRect(rect, view, fitInsets, FIT_PAD);
       applyCamera({ ...f, scale: Math.min(limits.max, Math.max(limits.min, f.scale)) }, animate);
     },
-    [view, insets, limits, applyCamera],
+    [view, insets, limits, applyCamera, cacheTarget],
   );
 
   /** Centre on one point at a working zoom. */
@@ -491,7 +490,8 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
   }, [freehand]);
   const gesture = freehand
     ? Gesture.Race(Gesture.Simultaneous(twoFingerPan, pinch), lassoGesture)
-    : Gesture.Simultaneous(pan, pinch, Gesture.Exclusive(doubleTap, tap));
+    // In editing modes, consecutive taps are separate vertices, never a zoom gesture.
+    : Gesture.Simultaneous(pan, pinch, mode.kind === 'view' ? Gesture.Exclusive(doubleTap, tap) : tap);
 
   // ---- GPS ----
   const me = showUserLocation ? loc.position : null;
@@ -575,10 +575,24 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
 
   if (!corners) {
     return (
-      <View style={[styles.wrap, styles.empty, { backgroundColor: day.surface }, style]}>
-        <Ionicons name="map-outline" size={48} color={day.textFaint} />
-        <Text style={[styles.emptyTitle, { color: day.text }]}>No map for this block yet</Text>
-        <Text style={[styles.emptyBody, { color: day.textMuted }]}>The crew boss imports the block's PDF map, then it shows here with your piece and caches.</Text>
+      <View style={[styles.wrap, styles.empty, { backgroundColor: day.surface, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }, style]}>
+        <Ionicons name="map-outline" size={42} color={day.textFaint} />
+        <Text style={[styles.emptyTitle, { color: day.text }]}>{imgFailed ? 'Map image unavailable' : 'No map for this block yet'}</Text>
+        <Text style={[styles.emptyBody, { color: day.textMuted }]}>
+          {props.onOpenLayers
+            ? 'Add a map layer to place caches, draw pieces and mark hazards.'
+            : 'Ask your crew boss for a plan file that includes the block map.'}
+        </Text>
+        {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' ? (
+          <Pressable accessibilityRole="button" onPress={mode.onCancel} style={[ctl.emptyAction, { backgroundColor: day.surfaceRaised }]}>
+            <Text style={ctl.bannerText}>Cancel drawing</Text>
+          </Pressable>
+        ) : props.onOpenLayers && mode.kind === 'view' ? (
+          <Pressable accessibilityRole="button" onPress={props.onOpenLayers} style={({ pressed }) => [ctl.emptyAction, ctl.barPrimary, pressed && ctl.pressed]}>
+            <Ionicons name="layers-outline" size={21} color={day.primaryText} />
+            <Text style={[ctl.barText, ctl.barTextPrimary]}>Open map layers</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
@@ -710,34 +724,32 @@ export function ImageMap(props: ImageMapProps): JSX.Element {
         </View>
       </GestureDetector>
 
-      {mode.kind !== 'view' ? (
-        <View style={[ctl.banner, (drawing || freehand) && ctl.bannerAboveBar, { marginBottom: insets.bottom }]} pointerEvents="none">
+      {drawing || freehand ? (
+        <View style={[ctl.banner, { top: insets.top + 10 }]} pointerEvents="none">
           <Text style={ctl.bannerText}>
-            {mode.kind === 'draw-freehand'
-              ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag a finger around the area. Two fingers move the map.')
-              : mode.kind === 'place-point'
-              ? 'Tap the map to place'
-              : mode.kind === 'move-point'
-                ? 'Tap the new location'
-                : draft.length < 3
-                  ? `Tap to add corners (${draft.length}/3 minimum)`
-                  : `${draft.length} corners. Tap Done when finished`}
+            {freehand
+              ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag around the area. Two fingers move the map.')
+              : draft.length < 3
+                ? `Tap to add corners (${draft.length}/3 minimum)`
+                : `${draft.length} corners. Tap Done when finished`}
           </Text>
         </View>
-      ) : offMap && me && mapCentre ? (
+      ) : mode.kind === 'view' && offMap && me && mapCentre ? (
         <View style={[ctl.chip, { top: insets.top + 10 }]} pointerEvents="none">
           <Ionicons name="navigate-outline" size={14} color={day.textMuted} />
           <Text style={ctl.chipText}>{formatFar(distanceM(me, mapCentre))} away</Text>
         </View>
       ) : null}
 
-      {/* Small round buttons on the left, zoom on the right, scale bar bottom-left. */}
-      <View style={[ctl.left, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
-        {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
-        {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
-        <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
-        {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
-      </View>
+      {/* Keep the map clear above one row of destinations. Drawing owns the bottom edge. */}
+      {!drawing && mode.kind !== 'draw-freehand' && (
+        <View style={[ctl.destinations, { marginBottom: insets.bottom + 34 }]}>
+          {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
+          {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
+          <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
+          {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
+        </View>
+      )}
       <View style={[ctl.zoom, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
         <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" hitSlop={4} onPress={() => zoomBy(1.8)} style={({ pressed }) => [ctl.zoomBtn, pressed && ctl.pressed]}>
           <Ionicons name="add" size={24} color={day.text} />
@@ -808,7 +820,7 @@ function RoundButton({ icon, label, onPress, disabled }: { icon: React.Component
   const ctl = useCtl();
   const day = useColors();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
       <Ionicons name={icon} size={22} color={day.text} />
     </Pressable>
   );
@@ -825,22 +837,22 @@ function BarButton({ label, onPress, disabled, primary }: { label: string; onPre
 
 /** Controls laid over the map follow day/night; the map picture and its markers stay as they are. */
 const useCtl = makeStyles((c) => ({
-  banner: { position: 'absolute', bottom: spacing.xl, left: spacing.lg, right: 72, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
-  bannerAboveBar: { bottom: spacing.xl + 68 },
+  emptyAction: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.sm, minHeight: 56, paddingHorizontal: spacing.xl, borderRadius: radii.control, borderWidth: 1.5, borderColor: c.border },
+  banner: { position: 'absolute', left: spacing.lg, right: spacing.lg, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: radii.control, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   bannerText: { color: c.text, fontSize: font.body, fontWeight: '700' },
   chip: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { color: c.textMuted, fontSize: 13, fontWeight: '600' },
-  left: { position: 'absolute', left: spacing.md, bottom: spacing.sm, gap: spacing.sm },
-  round: { width: 44, height: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
-  zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, width: 44, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, overflow: 'hidden' },
-  zoomBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  zoomDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.borderLight, marginHorizontal: 8 },
-  scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  chipText: { color: c.text, fontSize: 15, fontWeight: '700' },
+  destinations: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
+  round: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
+  zoomBtn: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  zoomDivider: { height: 1, backgroundColor: c.border, marginHorizontal: 8 },
+  scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6, backgroundColor: '#fff', padding: 3, borderRadius: 4 },
   scaleLine: { height: 7, borderWidth: 2, borderTopWidth: 0, borderColor: '#222', backgroundColor: 'transparent' },
   scaleText: { fontSize: 11, fontWeight: '700', color: '#222', textShadowColor: 'rgba(255,255,255,0.9)', textShadowRadius: 3 },
   credit: { position: 'absolute', right: spacing.md, bottom: spacing.sm, backgroundColor: 'rgba(255,255,255,0.7)', borderRadius: 4, paddingHorizontal: 4 },
   creditText: { fontSize: 9, color: '#333' },
-  drawBar: { position: 'absolute', left: spacing.lg, right: 72, bottom: spacing.xl, flexDirection: 'row', gap: spacing.sm },
+  drawBar: { position: 'absolute', left: spacing.lg, right: 72, bottom: 38, flexDirection: 'row', gap: spacing.sm },
   bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
   barPrimary: { backgroundColor: c.primary, borderColor: c.primary },
   barText: { color: c.text, fontSize: font.body, fontWeight: '700' },

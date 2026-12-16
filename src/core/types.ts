@@ -407,6 +407,8 @@ export interface FormerDevice {
 }
 
 export interface DeviceSettings {
+  accountId?: string;
+  workspaceId?: string;
   deviceId: string;
   userName: string;
   role: Role;

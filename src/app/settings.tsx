@@ -1,14 +1,18 @@
+import { DataNotice } from '../ui/DataNotice';
 import { router, Stack } from 'expo-router';
-import React, { useCallback, useMemo } from 'react';
-import type { DeviceSettings } from '../core/types';
+import React from 'react';
+import { Switch } from 'react-native';
+import { setLocationAllowed, useLocationAllowed } from '../map/locationPrivacy';
+import { useAccount } from '../ui/accountContext';
+import { offlineWindow } from '../core/fieldAccess';
+import { useSidebar } from '../ui/Sidebar';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
 import { List, ListRow } from '../ui/List';
 import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
 import { Muted, Section } from '../ui/Section';
-import { SetupForm } from '../ui/SetupForm';
-import { useBump, useSettings, useStore } from '../ui/store';
+import { useSettings } from '../ui/store';
 
 const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
   { value: 'day', label: 'Day' },
@@ -17,32 +21,25 @@ const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
 ];
 
 export default function SettingsScreen() {
+  const allowGPS = useLocationAllowed();
+  const openMenu = useSidebar();
   const { settings, update } = useSettings();
-  const store = useStore();
-  const bump = useBump();
-
-  // The form only needs to hear about its own fields. Changing the appearance reloads settings, and
-  // handing the form a new object then would wipe a name or role typed but not yet saved.
-  const identity = useMemo(
-    () => settings,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [settings?.deviceId, settings?.userName, settings?.role, settings?.planterId],
-  );
-
-  /** The form saves its own fields onto the latest settings, so radio fields are never overwritten by an older copy. */
-  const saveIdentity = useCallback(
-    async (s: DeviceSettings) => {
-      const latest = await store.getSettings();
-      await store.saveSettings({ ...(latest ?? s), deviceId: latest?.deviceId ?? s.deviceId, userName: s.userName, role: s.role, planterId: s.planterId });
-      bump();
-    },
-    [store, bump],
-  );
-
+  const { directory, email, verifiedAt, refresh } = useAccount();
+  const member = directory?.membership;
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings' }} />
-      <SetupForm current={identity} save={saveIdentity} onSaved={(s) => router.replace(s.role === 'crew-boss' ? '/boss' : '/planter')} />
+      {member && <Section title="Your account">
+        <List>
+          <ListRow icon="person-outline" title={member.name} subtitle={email ?? undefined} onPress={openMenu} />
+          <ListRow icon="business-outline" title={member.companyName}
+            subtitle={[member.crewName, member.role === 'crew-boss' ? 'Crew boss' : 'Planter'].join(' · ')} onPress={openMenu} />
+          <ListRow icon="refresh-outline" title="Refresh field access"
+            subtitle={'Offline access until ' + new Date(verifiedAt + offlineWindow(member.role)).toLocaleString()}
+            onPress={() => refresh().catch(e => showError('Could not refresh field access', e))} />
+        </List>
+        <Muted>Your company manages your crew and role. Refresh before heading out of coverage.</Muted>
+      </Section>}
       {settings ? (
         <Section title="Appearance">
           <Segmented
@@ -64,7 +61,27 @@ export default function SettingsScreen() {
           />
         </List>
       ) : null}
+      <Section title="Location privacy">
+        <List>
+          <ListRow icon="location-outline" title="Use my location" subtitle="All accounts on this device"
+            accessory={<Switch accessibilityLabel="Use my location on this device"
+              accessibilityHint="Controls GPS and compass use, including the emergency screen."
+              value={allowGPS} onValueChange={next => {
+                try { setLocationAllowed(next); }
+                catch {
+                  showError('Could not save location preference', new Error(next
+                    ? 'Location stays off. Check available storage and try again.'
+                    : 'Location is off for this session. For lasting protection, turn off location for Cachelog in device settings.'));
+                }
+              }} />} />
+        </List>
+        <Muted>{allowGPS
+          ? 'With device permission, Cachelog uses GPS and compass while open for maps, pins and emergency coordinates.'
+          : 'GPS and compass are off, including on the emergency screen. You can still view maps, place pins by hand and read saved emergency details.'}</Muted>
+        <Muted>Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
+      </Section>
       {settings ? <BackupSection /> : null}
+      <DataNotice />
       {settings ? <Muted>Device ID: {settings.deviceId}</Muted> : null}
     </Screen>
   );

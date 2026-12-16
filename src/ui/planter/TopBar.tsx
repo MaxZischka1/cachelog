@@ -10,7 +10,7 @@ import { font, radii, spacing, typo } from '../theme';
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
  * always be one tap away: Emergency and Settings. Keep titles short: they share the row.
  */
-export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?: string; blockId?: string }) {
+export function TopBar({ title, subtitle, blockId, back }: { back?: boolean; title: string; subtitle?: string; blockId?: string }) {
   const colors = useColors();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
@@ -18,6 +18,10 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
   return (
     <View style={[styles.wrap, short && styles.wrapShort, { paddingTop: insets.top + spacing.sm }]}>
       <View style={styles.row}>
+        {back ? <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.icon}
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/planter')}>
+          <Ionicons name="chevron-back" color={colors.text} size={24} />
+        </Pressable> : null}
         <Text style={styles.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
           {title}
         </Text>
@@ -29,7 +33,7 @@ export function TopBar({ title, subtitle, blockId }: { title: string; subtitle?:
             hitSlop={{ top: 6, bottom: 6 }}
             style={({ pressed }) => [styles.sos, pressed && styles.pressed]}
           >
-            <Ionicons name="medkit" size={18} color={colors.dangerText} />
+            <Ionicons name="medkit" size={18} color={colors.danger} />
             <Text style={styles.sosText} maxFontSizeMultiplier={1.3}>Emergency</Text>
           </Pressable>
           <Pressable
@@ -66,9 +70,9 @@ const useStyles = makeStyles((colors) => ({
     height: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
-    backgroundColor: colors.dangerFill,
+    backgroundColor: colors.dangerBg,
   },
-  sosText: { color: colors.dangerText, fontWeight: '800', fontSize: font.small },
+  sosText: { color: colors.danger, fontWeight: '800', fontSize: font.small },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   pressed: { opacity: 0.7 },
 }));

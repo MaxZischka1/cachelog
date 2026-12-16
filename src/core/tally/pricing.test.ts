@@ -66,14 +66,14 @@ describe('tally prices', () => {
   test('backup carries the saved prices', async () => {
     const maps: BackupMaps = { unpack: async (b) => ({ block: b, dropped: [] }), repair: async () => null };
     const s = new MemoryStore();
-    await s.saveSettings({ deviceId: 'd', userName: 'Boss', role: 'crew-boss' });
+    await s.saveSettings({ deviceId: 'd', userName: 'Boss', role: 'crew-boss', accountId: 'boss', workspaceId: 'crew' });
     await s.saveBlock(sampleBlock());
     await s.addVersion(sampleVersion(1));
     const t = tally(300, { Sx: 17 });
     await s.appendLog([t]);
     const { file } = parseBackup(serializeBackup(await makeBackup(s)));
     const fresh = new MemoryStore();
-    await fresh.saveSettings({ deviceId: 'n', userName: 'Boss', role: 'crew-boss' });
+    await fresh.saveSettings({ deviceId: 'n', userName: 'Boss', role: 'crew-boss', accountId: 'boss', workspaceId: 'crew' });
     await restoreBackup(fresh, file, maps);
     const got = (await fresh.listLog('blk1')).find((e) => e.id === t.id) as TallyEntry;
     expect(got.pricesCents).toEqual({ Sx: 17 });
@@ -81,6 +81,12 @@ describe('tally prices', () => {
 });
 
 describe('payroll CSV for planters not yet tallied', () => {
+  test('a missing tally stays blank alongside an entered tally even without a crew file', () => {
+    const roster = { ...plan, planters: [...plan.planters, { id: 'p2', name: 'Jo' }] };
+    const s = daySummary(roster, block({ Sx: 18 }), [tally(200)]);
+    expect(payrollCsv(s)).toBe('day,planter,trees,earnings\r\n2026-05-12,Jess,200,36.00\r\n2026-05-12,Jo,,\r\n');
+  });
+
   test('a planter with bag-ups and no tally has empty cells, not 0', () => {
     const bag = makeEntry('bagup', { planterId: 'p1', cacheId: 'c1', trees: [{ species: 'Sx', count: 300 }] }, { ...ctx, deviceId: 'phone' }) as LogEntry;
     const s = daySummary(plan, block({ Sx: 16 }), [bag]);

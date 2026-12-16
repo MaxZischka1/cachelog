@@ -1,3 +1,6 @@
+import { deliveryNotice } from '../../../ui/hooks/usePlanDraft';
+import { useAccount } from '../../../ui/accountContext';
+import { requireVerifiedCrew } from '../../../ui/plan/crewEdits';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Text } from 'react-native';
@@ -15,6 +18,7 @@ import { font, spacing } from '../../../ui/theme';
 
 /** Published versions, newest first. Tap to see what changed; revert publishes a copy as a new version. */
 export default function HistoryScreen() {
+  const { members } = useAccount();
   const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
@@ -29,21 +33,28 @@ export default function HistoryScreen() {
 
   const doRevert = async (target: PlanVersion) => {
     if (!latest) return;
+    try {
+      requireVerifiedCrew(target.content, members);
+    } catch (e) {
+      showError('This version has an outdated crew', e);
+      return;
+    }
+    const message = `This publishes v${latest.version + 1} using v${target.version}. ${deliveryNotice(target.content)}`;
     if (draft) {
       const go = await confirm(
         'Discard the draft first?',
-        'You have unpublished changes. Reverting publishes a new version, so the draft would be out of date. Discard it and revert?',
+        'Reverting discards your unpublished changes. ' + message,
         'Discard & revert',
         true,
       );
       if (!go) return;
-    } else if (!(await confirm(`Revert to v${target.version}?`, `This publishes v${latest.version + 1} with the plan from v${target.version}. Share it with the crew afterwards.`, 'Revert'))) {
+    } else if (!(await confirm(`Revert to v${target.version}?`, message, 'Revert'))) {
       return;
     }
     try {
       if (draft) await store.deleteDraft(blockId);
       const v = revertTo(target, latest, settings?.userName ?? 'Crew boss');
-      await store.addVersion(v);
+      await store.addVersion(v, v.content.planters.length > 0);
       bump();
     } catch (e) {
       showError('Could not revert', e);

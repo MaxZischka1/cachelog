@@ -1,12 +1,16 @@
+import { saveReceivedPlan } from '../../core/fieldSync';
+import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../../core/planterAccess';
+import { Alert } from '../Dialog';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
-import { canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
-import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
+import { checkBackupOwner, canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
+import { today, decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
-import { crewArrivals } from '../arrivals';
+import { arrivalsFor } from '../arrivals';
+import { isEncryptedBackup } from '../../core/backupCrypto';
+import { useBackupUnlock } from '../BackupUnlock';
 import { phoneMaps } from '../backupIO';
 import { batchSummary, importUpdateBatch } from '../batchImport';
 import { pickFile, pickFiles, readTextFile, type PickedFile } from '../files';
@@ -26,6 +30,7 @@ import { paint, stepStatus, withProgress, type ReportProgress } from '../taskPro
 export function useImportFlow() {
   const store = useStore();
   const bump = useBump();
+  const unlock = useBackupUnlock();
   const [busy, setBusy] = useState(false);
 
   /** Slow work: the button is off and a status line shows from the first moment, until the work ends or fails. */
@@ -42,17 +47,21 @@ export function useImportFlow() {
     async (text: string, report: ReportProgress) => {
       const settings = await store.getSettings();
       const isBoss = settings?.role === 'crew-boss';
-      const kind = sniffFile(text);
+      const encrypted = isEncryptedBackup(text);
+      const kind = encrypted ? 'backup' : sniffFile(text);
 
       if (kind === 'plan') {
         report({ label: 'Reading the plan…' });
         await paint();
         const file = parsePlanFile(text);
+        if (!isBoss && !includesPlanter(file.version, settings)) {
+          Alert.alert('Updated plan needed', PLAN_FOR_OTHER_ACCOUNT);
+          return;
+        }
         const local = await store.getLatestVersion(file.block.id);
         const decision = decideImport(file, local);
         // Pins ride along with every plan file; take them even when the plan itself is not newer.
         if (file.pins?.length && (decision.action === 'import' || local)) await store.appendLog(file.pins);
-        const home = isBoss ? `/boss/${file.block.id}` : '/planter';
         if (decision.action === 'skip') {
           // A plan this phone already has can still be the first to name the boss's radio. Only fill a gap:
           // a different radio than the one on record needs the explicit approval on the Crew radio screen.
@@ -64,14 +73,15 @@ export function useImportFlow() {
             const saved = await store.getBlock(file.block.id);
             const repair = saved && await restoreMissingMaps(file, saved);
             if (repair) {
-              await store.saveBlock(repair.block);
-              if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+              if (isBoss) await store.saveBlock(repair.block);
+              else await saveReceivedPlan(store, repair.block, file.version);
+              if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
               bump();
               Alert.alert('Offline maps restored', `Restored ${repair.count} map(s) for ${file.block.name} v${local.version}.`);
               return;
             }
           }
-          if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+          if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
           bump();
           Alert.alert(
             'Plan not imported',
@@ -84,21 +94,32 @@ export function useImportFlow() {
         report({ label: 'Saving the plan and its maps…' });
         await paint();
         const { block, dropped } = await extractImages(file, await store.getBlock(file.block.id));
-        await store.saveBlock(block);
-        await store.addVersion(file.version);
-        if (settings) {
-          const stillListed = !!settings.planterId && file.version.content.planters.some((p) => p.id === settings.planterId);
-          await store.saveSettings({ ...settings, activeBlockId: file.block.id, planterId: isBoss || stillListed ? settings.planterId : undefined });
+        if (isBoss) {
+          await store.saveBlock(block);
+          await store.addVersion(file.version);
+        } else {
+          await saveReceivedPlan(store, block, file.version);
         }
+        if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
         bump();
         const what = local ? `Updated ${file.block.name} from v${local.version} to v${file.version.version}.` : `Imported ${file.block.name} v${file.version.version}.`;
         const msg = file.version.message ? `\n\n“${file.version.message}” — ${file.version.author}` : '';
         const maps = dropped.length ? `\n\nMissing map images: ${dropped.join(', ')}. Ask for the plan to be shared again.` : '';
         Alert.alert('Plan imported', what + msg + maps);
-        router.dismissTo(home);
+        // Replacing the only Blocks route with a detail screen would strand first-time crews.
+        if (isBoss) {
+          router.dismissTo('/boss');
+          router.push(`/boss/${file.block.id}`);
+        } else {
+          router.dismissTo('/planter');
+        }
         return;
       }
 
+      if (kind === 'updates' && !isBoss) {
+        Alert.alert('For the crew boss', 'Only a crew boss can import crew updates.');
+        return;
+      }
       if (kind === 'updates') {
         report({ label: 'Adding the updates…' });
         await paint();
@@ -160,7 +181,8 @@ export function useImportFlow() {
         await paint();
         await store.saveDraft({ ...working, content: merged.content, updatedAt: new Date().toISOString() });
         bump();
-        router.dismissTo(`/boss/${s.blockId}`);
+        router.dismissTo('/boss');
+        router.push(`/boss/${s.blockId}`);
         router.push(`/boss/${s.blockId}/review`);
         return;
       }
@@ -168,7 +190,11 @@ export function useImportFlow() {
       if (kind === 'backup') {
         report({ label: 'Reading the backup…' });
         await paint();
-        const { file, damaged } = parseBackup(text);
+        if (encrypted) report(null);
+        const plain = encrypted ? await unlock(text) : text;
+        if (plain === null) return;
+        const { file, damaged } = parseBackup(plain);
+        checkBackupOwner(file, settings);
         const n = describeBackup(file);
         const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
         // Offered only to a planter phone restoring that same planter's own backup, never on a boss phone.
@@ -198,7 +224,7 @@ export function useImportFlow() {
 
       Alert.alert('Not a Cachelog file', 'Pick a plan, crew update, suggestion or backup file sent from Cachelog, or a block map (PDF, GeoTIFF, KML).');
     },
-    [store, bump],
+    [store, bump, unlock],
   );
 
   const run = useCallback(
@@ -283,6 +309,10 @@ export function useImportFlow() {
 
   /** For collecting from the crew: any number of update files, one summary. */
   const pickMany = useCallback(async () => {
+    if ((await store.getSettings())?.role !== 'crew-boss') {
+      Alert.alert('For the crew boss', 'Only a crew boss can import crew updates.');
+      return;
+    }
     const files = await pickFiles().catch((e) => {
       pickerFailed(e);
       return [];
@@ -338,9 +368,9 @@ export function useImportFlow() {
         showError('Could not open the file', e);
         return 'other';
       }
-      if (sniffFile(text) === 'updates') {
+      if (!isEncryptedBackup(text) && sniffFile(text) === 'updates' && (await store.getSettings())?.role === 'crew-boss') {
         try {
-          await crewArrivals.receive(store, name, text);
+          await arrivalsFor(store).receive(store, name, text);
         } finally {
           bump();
         }

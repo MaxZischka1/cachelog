@@ -5,7 +5,10 @@ import type { DaySummary } from './reconcile';
 
 /** RFC 4180 field: quoted when it contains a comma, double quote, CR or LF; quotes doubled. */
 export function csvField(v: string | number): string {
-  const s = String(v);
+  // Spreadsheet programs may evaluate a quoted name as a formula. Keep numbers numeric.
+  const text = String(v);
+  const suspect = typeof v === 'string' && /^\s*[=+@\-＝＋＠－]/u.test(text) && !/^-\d+(?:\.\d+)?$/.test(text);
+  const s = suspect ? "'" + text : text;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -57,9 +60,9 @@ export function talliesCsv(plan: PlanContent, log: LogEntry[]): string {
 
 /** day,planter,trees,earnings — earnings as a plain decimal in dollars ("1234.56"). Empty cells mean no tally entered yet. */
 export function payrollCsv(summary: DaySummary): string {
-  // A planter with bag-ups and no tally has not been counted yet: leave the cells empty, never 0, so nobody is paid from a zero.
+  // Match the Tallies screen even when the planter has sent no bag-ups.
   const rows = summary.planters.map((p) => {
-    const notEntered = p.tallied.length === 0 && p.bagged.some((b) => b.count > 0);
+    const notEntered = p.tallied.length === 0;
     return [summary.day, p.name, notEntered ? '' : p.totalTallied, notEntered ? '' : centsPlain(p.earningsCents)];
   });
   return toCsv(['day', 'planter', 'trees', 'earnings'], rows);

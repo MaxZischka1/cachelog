@@ -1,7 +1,15 @@
+import { useAccount } from '../accountContext';
+import { memberLabel, requireVerifiedCrew } from '../plan/crewEdits';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { diffPlans, hasChanges, makeSuggestion, publish, PublishConflictError, rebaseDraft, startWorkingDraft, updateDraft } from '../../core/plan';
 import type { DayString, Draft, ID, PlanChange, PlanContent, PlanSuggestion, PlanVersion } from '../../core/types';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../store';
+
+export function deliveryNotice({ planters }: PlanContent) {
+  if (!planters.length) return 'No planters listed. This version stays on this device unless you share a file.';
+  return 'Every listed account gets the full plan, including the map and prices, when online. Recipients: ' +
+    planters.map(p => memberLabel(p, planters)).join(', ');
+}
 
 /**
  * Everything the crew boss needs to edit today's draft.
@@ -9,6 +17,7 @@ import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } 
  */
 export function usePlanDraft(blockId: ID | undefined) {
   const store = useStore();
+  const { members } = useAccount();
   const bump = useBump();
   const { settings } = useSettings();
   const blockQ = useBlock(blockId);
@@ -127,6 +136,7 @@ export function usePlanDraft(blockId: ID | undefined) {
       const draft = await store.getDraft(blockId);
       if (!draft) throw new Error('There is no draft to publish.');
       const cur = await store.getLatestVersion(blockId);
+      requireVerifiedCrew(draft.content, members);
       let v: PlanVersion;
       try {
         v = publish(draft, cur, settings?.userName ?? 'Crew boss', message?.trim() || undefined);
@@ -138,14 +148,14 @@ export function usePlanDraft(blockId: ID | undefined) {
         }
         throw e;
       }
-      await store.addVersion(v);
+      await store.addVersion(v, v.content.planters.length > 0);
       await store.deleteDraft(blockId);
       localRef.current = null;
       setLocal(null);
       bump();
       return v;
     },
-    [blockId, store, settings, bump],
+    [blockId, store, settings, bump, members],
   );
 
   /** Package the draft as a suggestion for whoever publishes this block's plan. Does not change anything here. */
@@ -156,9 +166,10 @@ export function usePlanDraft(blockId: ID | undefined) {
       const draft = await store.getDraft(blockId);
       const block = await store.getBlock(blockId);
       if (!draft || !block) throw new Error('There is no draft to send.');
+      requireVerifiedCrew(draft.content, members);
       return makeSuggestion(block, draft, settings?.userName ?? 'Crew', message);
     },
-    [blockId, store, settings],
+    [blockId, store, settings, members],
   );
 
   const changes: PlanChange[] = local ? diffPlans(latest?.content ?? null, local.content) : [];

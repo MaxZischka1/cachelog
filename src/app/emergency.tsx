@@ -10,7 +10,9 @@ import { fmtDistance, fmtLngLat } from '../ui/format';
 import { positionMessage } from '../ui/safety';
 import { Screen } from '../ui/Screen';
 import { EmptyState } from '../ui/Section';
-import { useBlock, useSettings } from '../ui/store';
+import { fieldPlan, blockForVersion } from '../core/fieldSync';
+import { today } from '../core/plan/ids';
+import { useStoreQuery, useSettings } from '../ui/store';
 import { makeStyles } from '../ui/appearance';
 import { font, radius, spacing } from '../ui/theme';
 
@@ -20,7 +22,13 @@ export default function EmergencyScreen() {
   const params = useLocalSearchParams<{ blockId?: string }>();
   const { settings } = useSettings();
   const blockId = params.blockId || settings?.activeBlockId;
-  const { data: block } = useBlock(blockId);
+  const day = today();
+  const { data: block } = useStoreQuery(async store => {
+    if (!blockId || !settings) return null;
+    if (settings.role === 'crew-boss') return store.getBlock(blockId);
+    const current = await fieldPlan(store, blockId, day);
+    return current ? blockForVersion(store, blockId, current.version) : null;
+  }, [blockId, day, settings?.role], { ignoreLog: true });
   const loc = useUserLocation();
 
   if (!block) {
@@ -51,7 +59,7 @@ export default function EmergencyScreen() {
       <View style={styles.me}>
         <Text style={styles.meLabel}>My position (read this out on the radio)</Text>
         <Text style={styles.meValue}>
-          {loc.position ? `${fmtLngLat(loc.position)}${loc.accuracyM != null ? `  ±${Math.round(loc.accuracyM)} m` : ''}` : loc.permission === 'denied' ? 'Location permission denied' : 'Waiting for GPS…'}
+          {loc.position ? `${fmtLngLat(loc.position)}${loc.accuracyM != null ? `  ±${Math.round(loc.accuracyM)} m` : ''}` : loc.permission === 'denied' ? 'GPS off · Check Cachelog and device settings' : 'Waiting for GPS…'}
         </Text>
       </View>
       {loc.position ? (

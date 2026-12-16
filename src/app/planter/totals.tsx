@@ -1,10 +1,14 @@
+import { usePlanPrices } from '../../ui/hooks/usePlanPrices';
 import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { makeStyles } from '../../ui/appearance';
+import { font, radii, spacing, tabular, typo } from '../../ui/theme';
 import { today } from '../../core/plan';
-import { activeEntries, formatCents, seasonTotal, tallyPricesCents } from '../../core/tally';
+import { activeEntries, formatCents, tallyPricesCents } from '../../core/tally';
 import { Button } from '../../ui/Button';
 import { useSendUpdates } from '../../ui/hooks/useSendUpdates';
-import type { Block, ID, LogEntry, SpeciesCount } from '../../core/types';
+import type { Block, DayString, ID, LogEntry, SpeciesCount } from '../../core/types';
 import { Card } from '../../ui/Card';
 import { earningsFor, fmtCountsInline, fmtDay, fmtInt, sumCounts } from '../../ui/format';
 import { usePlanterData } from '../../ui/hooks/usePlanter';
@@ -18,11 +22,11 @@ interface Totals {
   cents: number;
 }
 
-function totalsFor(entries: LogEntry[], planterId: ID, type: 'bagup' | 'tally', blocks: Map<ID, Block>): Totals {
-  const mine = activeEntries(entries).filter((e) => e.type === type && e.planterId === planterId) as Extract<LogEntry, { type: 'bagup' | 'tally' }>[];
+function totalsFor(entries: LogEntry[], planterId: ID, type: 'bagup' | 'tally', prices: (id: ID, day: DayString) => Block | undefined): Totals {
+  const mine = entries.filter((e) => e.type === type && e.planterId === planterId) as Extract<LogEntry, { type: 'bagup' | 'tally' }>[];
   let cents = 0;
   for (const e of mine) {
-    const b = blocks.get(e.blockId);
+    const b = prices(e.blockId, e.day);
     if (b) cents += earningsFor(e.trees, e.type === 'tally' ? { ...b, pricesCents: tallyPricesCents(e, b) } : b);
   }
   const trees = sumCounts(mine.map((e) => e.trees));
@@ -31,37 +35,65 @@ function totalsFor(entries: LogEntry[], planterId: ID, type: 'bagup' | 'tally', 
 
 /** My day and season: bagged (from this phone's bag-ups) and tallied (if the crew boss's tallies are on this phone). */
 export default function PlanterTotals() {
+  return <><Stack.Screen options={{ title: 'My totals' }} /><StatsBody /></>;
+}
+
+export function StatsBody() {
+  const styles = useStyles();
   const d = usePlanterData();
-  const planterId = d.planter?.id;
+  const planterId = d.settings?.planterId;
+  const pricing = usePlanPrices();
+  const prices = pricing.data;
   const day = today();
   const updates = useSendUpdates(d.blockId);
 
   // Season = every block on this phone.
-  const { data } = useStoreQuery(async (s) => {
+  const { data, error, reload } = useStoreQuery(async (s) => {
     const blocks = await s.listBlocks();
     const logs = await Promise.all(blocks.map((b) => s.listLog(b.id)));
-    return { blocks: new Map(blocks.map((b) => [b.id, b] as const)), log: logs.flat() };
+    return logs.flat();
   }, []);
 
   const t = useMemo(() => {
-    if (!data || !planterId) return null;
-    const todayLog = data.log.filter((e) => e.day === day);
-    const days = new Set(activeEntries(data.log).filter((e) => (e.type === 'bagup' || e.type === 'tally') && e.planterId === planterId).map((e) => e.day));
+    if (!data || !planterId || !prices) return null;
+    // Apply corrections before filtering by day. A void can arrive after the original shift.
+    const active = activeEntries(data);
+    const todayLog = active.filter((e) => e.day === day);
+    const days = new Set<DayString>();
+    const byDay = new Map<DayString, number>();
+    for (const e of active) {
+      if ((e.type !== 'bagup' && e.type !== 'tally') || e.planterId !== planterId) continue;
+      days.add(e.day);
+      if (e.type === 'bagup') {
+        const count = e.trees.reduce((total, species) => total + species.count, 0);
+        byDay.set(e.day, (byDay.get(e.day) ?? 0) + count);
+      }
+    }
+    const recent = [...byDay].sort(([a], [b]) => b.localeCompare(a)).slice(0, 7);
     return {
-      dayBag: totalsFor(todayLog, planterId, 'bagup', data.blocks),
-      dayTally: totalsFor(todayLog, planterId, 'tally', data.blocks),
-      seasonBag: totalsFor(data.log, planterId, 'bagup', data.blocks),
-      seasonTallied: seasonTotal(data.log, planterId),
-      seasonTally: totalsFor(data.log, planterId, 'tally', data.blocks),
+      dayBag: totalsFor(todayLog, planterId, 'bagup', prices),
+      dayTally: totalsFor(todayLog, planterId, 'tally', prices),
+      seasonBag: totalsFor(active, planterId, 'bagup', prices),
+      seasonTally: totalsFor(active, planterId, 'tally', prices),
       days: days.size,
+      recent,
+      peak: Math.max(1, ...recent.map(([, count]) => count)),
     };
-  }, [data, planterId, day]);
+  }, [data, prices, planterId, day]);
 
-  if (!d.planter) {
+  if (error || pricing.error) return (
+    <Screen>
+      <EmptyState title="Could not load totals" message={error ?? pricing.error ?? undefined}>
+        <Button title="Try again" onPress={reload} />
+      </EmptyState>
+    </Screen>
+  );
+  if (d.loading || !data || !prices) return <Screen><ActivityIndicator accessibilityLabel="Loading totals" /></Screen>;
+  if (!d.planter && !t?.days) {
     return (
       <Screen>
-        <EmptyState title="Pick your name first" message="Totals are for one planter.">
-          <Button title="Pick your name" size="big" onPress={() => router.push('/planter/who')} />
+        <EmptyState icon="stats-chart-outline" title="Your season starts here" message="Open your plan and log trees to track daily counts and estimated earnings.">
+          <Button title="Go to Plans" onPress={() => router.navigate('/planter')} />
         </EmptyState>
       </Screen>
     );
@@ -71,28 +103,70 @@ export default function PlanterTotals() {
   const avg = t.days > 0 ? Math.round(t.seasonBag.count / t.days) : 0;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: 'My totals' }} />
-      <Section title={`Today · ${fmtDay(day)}`}>
-        <Card tone="ok">
-          <InfoRow label="Bagged" value={fmtInt(t.dayBag.count)} big />
-          <InfoRow label="Est. earnings" value={formatCents(t.dayBag.cents)} big />
-          {t.dayBag.trees.length ? <Muted>{fmtCountsInline(t.dayBag.trees)}</Muted> : null}
-          {t.dayTally.count > 0 ? <InfoRow label="Tallied" value={`${fmtInt(t.dayTally.count)} · ${formatCents(t.dayTally.cents)}`} /> : null}
-        </Card>
-      </Section>
-      <Section title="Season (this phone)">
+    <Screen style={{ maxWidth: 700, width: '100%', alignSelf: 'center' }}>
+      <Section title="Season" right={<Text style={styles.scope}>On this phone</Text>}>
         <Card>
-          <InfoRow label="Bagged" value={fmtInt(t.seasonBag.count)} big />
-          <InfoRow label="Est. earnings" value={formatCents(t.seasonBag.cents)} />
-          <InfoRow label="Days logged" value={String(t.days)} />
-          {t.days > 0 ? <InfoRow label="Average / day" value={fmtInt(avg)} /> : null}
-          {t.seasonTallied > 0 ? <InfoRow label="Tallied (paid)" value={`${fmtInt(t.seasonTallied)} · ${formatCents(t.seasonTally.cents)}`} /> : null}
+          <Text style={styles.total}>{fmtInt(t.seasonBag.count)} <Text style={styles.unit}>trees bagged</Text></Text>
+          <View style={styles.stats}>
+            <View style={styles.stat}>
+              <Text style={styles.label}>Est. earnings</Text>
+              <Text style={styles.value}>{formatCents(t.seasonBag.cents)}</Text>
+            </View>
+            <View style={styles.stat}>
+              <Text style={styles.label}>Days logged</Text>
+              <Text style={styles.value}>{t.days}</Text>
+            </View>
+            <View style={styles.stat}>
+              <Text style={styles.label}>Avg. per day</Text>
+              <Text style={styles.value}>{t.days ? fmtInt(avg) : '—'}</Text>
+            </View>
+          </View>
+          {t.seasonTally.trees.length ? <InfoRow label="Tallied" value={`${fmtInt(t.seasonTally.count)} · ${formatCents(t.seasonTally.cents)}`} /> : null}
         </Card>
       </Section>
-      <Button title="Send my day" size="big" busy={updates.sending} onPress={updates.send} />
-      <Muted>At the end of the day, get the file to your crew boss, for example by AirDrop. Sending it twice is fine.</Muted>
-      <Muted>Estimates use the tree prices in the plan file and your bag-ups. Pay is based on the crew boss’s tallies.</Muted>
+      <Section title={`Today · ${fmtDay(day)}`}>
+        <Card>
+          <InfoRow label="Trees bagged" value={fmtInt(t.dayBag.count)} big />
+          {t.dayBag.trees.length ? <Muted>{fmtCountsInline(t.dayBag.trees)}</Muted> : null}
+          <InfoRow label="Est. earnings" value={formatCents(t.dayBag.cents)} />
+          {t.dayTally.trees.length ? <InfoRow label="Tallied" value={`${fmtInt(t.dayTally.count)} · ${formatCents(t.dayTally.cents)}`} /> : null}
+        </Card>
+        {d.planter && <>
+        <Button title="Send my day" subtitle={d.block?.name} size="big" busy={updates.sending} onPress={updates.send} />
+        <Muted>Use a file if your crew boss needs a copy. Sending it twice is safe.</Muted>
+        </>}
+      </Section>
+      {t.recent.length > 1 ? (
+        <Section title="Recent bag-ups" right={<Text style={styles.scope}>Trees per day</Text>}>
+          <Card>
+            {t.recent.map(([date, count]) => (
+              <View key={date} style={styles.row} accessible accessibilityLabel={`${fmtDay(date)}, ${fmtInt(count)} trees`}>
+                <Text style={styles.date}>{date === day ? 'Today' : fmtDay(date)}</Text>
+                <View style={styles.track}>
+                  <View style={[styles.bar, { width: `${100 * count / t.peak}%` }]} />
+                </View>
+                <Text style={styles.count}>{fmtInt(count)}</Text>
+              </View>
+            ))}
+          </Card>
+        </Section>
+      ) : null}
+      <Muted>Estimates use your bag-ups and block prices. Pay depends on your crew boss’s tallies. Totals include every block on this phone for this planter.</Muted>
     </Screen>
   );
 }
+
+const useStyles = makeStyles((colors) => ({
+  total: { ...tabular, color: colors.text, fontSize: font.huge, fontWeight: '800', letterSpacing: -1 },
+  unit: { ...typo.label, color: colors.textMuted, letterSpacing: 0 },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, borderTopWidth: 1, borderColor: colors.separator, paddingTop: spacing.md },
+  stat: { flexBasis: 84, flexGrow: 1, gap: spacing.xs },
+  label: { ...typo.caption, color: colors.textMuted },
+  value: { ...typo.headline, ...tabular, color: colors.text },
+  scope: { ...typo.subhead, color: colors.textMuted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 30 },
+  date: { ...typo.subhead, color: colors.text, width: '36%' },
+  track: { flex: 1, height: 10, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised },
+  bar: { height: 10, borderRadius: radii.pill, backgroundColor: colors.primaryInk },
+  count: { ...typo.label, ...tabular, color: colors.text, minWidth: 54, textAlign: 'right' },
+}));

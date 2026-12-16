@@ -1,5 +1,6 @@
+import { signedPlanter } from '../../core/planterAccess';
+import { Alert } from '../Dialog';
 import { useCallback, useState } from 'react';
-import { Alert } from 'react-native';
 import { isOwnEntry } from '../../core/backup';
 import { today } from '../../core/plan';
 import { LOG_FILE_EXTENSION, makeLogFile, serializeLogFile } from '../../core/tally';
@@ -27,7 +28,10 @@ export function useSendUpdates(blockId: ID | undefined) {
         await flushLogWrites(); // a tap a moment ago may still be on its way to the database
         const [settings, block, log] = await Promise.all([store.getSettings(), store.getBlock(blockId), store.listLog(blockId)]);
         if (!settings || !block) throw new Error('Open a plan file first.');
-        const mine = log.filter((e) => isOwnEntry(e, settings));
+        const id = signedPlanter(settings);
+        if (settings.role === 'planter' && !id) throw new Error('Sign in to send your entries.');
+        const mine = log.filter((e) => isOwnEntry(e, settings) &&
+          (settings.role === 'crew-boss' || !('planterId' in e) || e.planterId === id));
         if (mine.length === 0) {
           Alert.alert('Nothing to send yet', 'Log a bag-up, confirm the plan or drop a pin first.');
           return;

@@ -22,7 +22,18 @@ export interface Store {
   listVersions(blockId: ID): Promise<PlanVersion[]>; // ascending by version
   getVersion(blockId: ID, version: number): Promise<PlanVersion | null>;
   getLatestVersion(blockId: ID): Promise<PlanVersion | null>;
-  addVersion(v: PlanVersion): Promise<void>;
+  /** Set queue when publishing locally. The version and its pending flag commit together. */
+  addVersion(v: PlanVersion, queue?: boolean): Promise<void>;
+  /** Receive an immutable version without changing drafts or enqueuing it for publication. */
+  receivePlan(block: Block, version: PlanVersion): Promise<void>;
+  queuePlan(blockId: ID, version: number): Promise<void>;
+  pendingPlans(): Promise<{ blockId: ID; version: number }[]>; // ascending per block
+  finishPlan(blockId: ID, version: number): Promise<void>;
+
+  // Opaque per-workspace checkpoints. Deleting a block clears its block:<id>: keys.
+  syncKeys(prefix: string): Promise<string[]>;
+  syncGet(key: string): Promise<string | null>;
+  syncSet(key: string, value: string): Promise<void>;
 
   // Add-only log (appendLog ignores an entry whose id already exists, so re-imports are safe)
   appendLog(entries: LogEntry[]): Promise<void>;

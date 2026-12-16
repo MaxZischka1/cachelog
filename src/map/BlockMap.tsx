@@ -14,6 +14,8 @@ import {
   type SymbolLayerSpecification,
 } from '@maplibre/maplibre-react-native';
 import type { Block, ID, LngLat, PieceStatus, PlanContent } from '../core/types';
+import type { Insets } from './fit';
+import { useColors } from '../ui/appearance';
 import { buildDraftFeatures, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin, type Selection } from './features';
 import { blockBounds, ensureMinSize, isValidLngLat, padBounds, toLngLatBounds } from './geo';
 import { BASEMAP_STYLE_URL, COLORS, FALLBACK_STYLE, LABEL_FONT } from './style';
@@ -29,6 +31,11 @@ export type MapMode =
   | { kind: 'move-point'; id: ID; onMove: (p: LngLat) => void };
 
 export interface BlockMapProps {
+  /** Keep the camera and controls clear of the host screen's overlays. */
+  contentInsets?: Partial<Insets>;
+  /** An editor can offer map import when the picture map has no coordinate frame. */
+  onOpenLayers?: () => void;
+  onMapReadyChange?: (ready: boolean) => void;
   block: Block;
   plan: PlanContent | null;
   pieceStatuses?: Record<ID, PieceStatus>;
@@ -52,7 +59,7 @@ export interface BlockMapProps {
 const SELECTABLE_LAYERS = ['cl-pin-circle', 'cl-cache-circle', 'cl-hazard-point', 'cl-hazard-area-fill', 'cl-piece-fill'];
 /** Half-size of the tap box in px: 44 px square, generous for gloves. */
 const TAP_RADIUS = 22;
-const CAMERA_PADDING = { top: 60, right: 40, bottom: 140, left: 40 };
+
 const RECENTER_ZOOM = 16;
 
 const pointGeom = ['==', ['geometry-type'], 'Point'] as any;
@@ -156,13 +163,19 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
     return b ? toLngLatBounds(ensureMinSize(padBounds(b, 30), 300)) : null;
   }, [block, plan]);
 
+  const top = props.contentInsets?.top ?? 0;
+  const bottom = props.contentInsets?.bottom ?? 0;
+  const cameraPadding = useMemo(() => ({
+    top: top + 48, right: 32, bottom: bottom + 112, left: 32,
+  }), [top, bottom]);
+
   // Initial view: fit the block once. Later plan edits must not yank the camera around.
   const initialViewState = useMemo(
     () =>
       startAtCache && cacheTarget
         ? { center: cacheTarget, zoom: RECENTER_ZOOM }
         : bounds
-          ? { bounds, padding: CAMERA_PADDING }
+          ? { bounds, padding: cameraPadding }
           : { center: [-122.5, 54] as LngLat, zoom: 4 }, // BC interior, until there is data
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -172,9 +185,9 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
     // Fit when the block changes, or when the first data appears for a block that started empty.
     if (bounds && fittedBlockId.current !== block.id) {
       fittedBlockId.current = block.id;
-      cameraRef.current?.fitBounds(bounds, { padding: CAMERA_PADDING, duration: 600 });
+      cameraRef.current?.fitBounds(bounds, { padding: cameraPadding, duration: 600 });
     }
-  }, [block.id, bounds]);
+  }, [block.id, bounds, cameraPadding]);
 
   // Reset the in-progress polygon whenever we leave/enter draw mode.
   useEffect(() => {
@@ -226,8 +239,8 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
     if (cacheTarget) cameraRef.current?.easeTo({ center: cacheTarget, zoom: RECENTER_ZOOM, duration: 600 });
   }, [cacheTarget]);
   const fitBlock = useCallback(() => {
-    if (bounds) cameraRef.current?.fitBounds(bounds, { padding: CAMERA_PADDING, duration: 600 });
-  }, [bounds]);
+    if (bounds) cameraRef.current?.fitBounds(bounds, { padding: cameraPadding, duration: 600 });
+  }, [bounds, cameraPadding]);
 
   // Remount overlays (in the right z-order) when the set of imported layers changes,
   // because MapLibre appends newly mounted layers on top.
@@ -248,10 +261,10 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
         doubleTapZoom={mode.kind === 'view'}
         touchPitch={false}
         compass
-        compassPosition={{ top: 12, right: 12 }}
+        compassPosition={{ top: top + 10, right: 12 }}
         scaleBar
-        scaleBarPosition={{ top: 12, left: 12 }}
-        attributionPosition={{ bottom: 8, left: 8 }}
+        scaleBarPosition={{ top: top + 10, left: 12 }}
+        attributionPosition={{ bottom: bottom + 8, left: 8 }}
         logo={false}
       >
         <Camera ref={cameraRef} initialViewState={initialViewState} maxZoom={20} />
@@ -500,24 +513,20 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
       ) : null}
 
       {/* Mode hint banner */}
-      {mode.kind !== 'view' ? (
-        <View style={styles.banner} pointerEvents="none">
+      {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' ? (
+        <View style={[styles.banner, { top: top + 48 }]} pointerEvents="none">
           <Text style={styles.bannerText}>
-            {mode.kind === 'place-point'
-              ? 'Tap the map to place'
-              : mode.kind === 'move-point'
-                ? 'Tap the new location'
-                : mode.kind === 'draw-freehand'
-                  ? strokeHint || (mode.open ? 'Drag a finger to draw a line' : 'Drag a finger around the area')
-                : draft.length < 3
-                  ? `Tap to add corners (${draft.length}/3 minimum)`
-                  : `${draft.length} corners. Tap Done when finished`}
+            {mode.kind === 'draw-freehand'
+              ? strokeHint || (mode.open ? 'Drag a finger to draw a line' : 'Drag a finger around the area')
+              : draft.length < 3
+                ? `Tap to add corners (${draft.length}/3 minimum)`
+                : `${draft.length} corners. Tap Done when finished`}
           </Text>
         </View>
       ) : null}
 
-      {/* Floating map buttons (right side) */}
-      {mode.kind !== 'draw-freehand' ? <View style={styles.sideButtons} pointerEvents="box-none">
+      {/* Keep destinations together along the bottom edge */}
+      {mode.kind === 'view' ? <View style={[styles.sideButtons, { bottom: bottom + 36 }]} pointerEvents="box-none">
         {cacheTarget ? <RoundButton label="Cache" onPress={showCache} accessibilityLabel="Center on my assigned cache" /> : null}
         {bounds ? <RoundButton label="Fit" onPress={fitBlock} accessibilityLabel="Show whole block" /> : null}
         {showUserLocation ? (
@@ -525,14 +534,14 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
             label="Me"
             onPress={recenter}
             disabled={!loc.position}
-            accessibilityLabel={loc.position ? 'Center on my location' : 'Waiting for GPS'}
+            accessibilityLabel={loc.position ? 'Center on my location' : loc.permission === 'denied' ? 'GPS off' : 'Waiting for GPS'}
           />
         ) : null}
       </View> : null}
 
       {mode.kind === 'draw-freehand' ? (
-        <View style={styles.drawBar} pointerEvents="box-none">
-          <BigButton label="Cancel" color="#555" onPress={() => {
+        <View style={[styles.drawBar, { bottom: bottom + 32 }]} pointerEvents="box-none">
+          <BigButton label="Cancel" onPress={() => {
             strokeGeneration.current += 1;
             strokeRef.current = [];
             setStroke([]);
@@ -545,19 +554,18 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
 
       {/* Drawing controls */}
       {drawing ? (
-        <View style={styles.drawBar} pointerEvents="box-none">
+        <View style={[styles.drawBar, { bottom: bottom + 32 }]} pointerEvents="box-none">
           <BigButton
             label="Cancel"
-            color="#555"
             onPress={() => {
               setDraft([]);
               mode.onCancel();
             }}
           />
-          <BigButton label="Undo" color="#555" disabled={draft.length === 0} onPress={() => setDraft((d) => d.slice(0, -1))} />
+          <BigButton label="Undo" disabled={draft.length === 0} onPress={() => setDraft((d) => d.slice(0, -1))} />
           <BigButton
             label="Done"
-            color="#1E4D40"
+            primary
             disabled={draft.length < 3}
             onPress={() => {
               const ring = draft;
@@ -577,31 +585,33 @@ function Overlays({ children }: { children: ReactNode }) {
 }
 
 function RoundButton(p: { label: string; onPress: () => void; disabled?: boolean; accessibilityLabel: string }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={p.onPress}
       disabled={p.disabled}
       accessibilityRole="button"
       accessibilityLabel={p.accessibilityLabel}
-      hitSlop={10}
-      style={({ pressed }) => [styles.round, p.disabled && styles.disabled, pressed && styles.pressed]}
+      accessibilityState={{ disabled: p.disabled }}
+      style={({ pressed }) => [styles.round, { backgroundColor: colors.bg, borderColor: colors.border }, p.disabled && styles.disabled, pressed && styles.pressed]}
     >
-      <Text style={styles.roundText}>{p.label}</Text>
+      <Text style={[styles.roundText, { color: colors.text }]}>{p.label}</Text>
     </Pressable>
   );
 }
 
-function BigButton(p: { label: string; onPress: () => void; disabled?: boolean; color: string }) {
+function BigButton(p: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={p.onPress}
       disabled={p.disabled}
       accessibilityRole="button"
       accessibilityLabel={p.label}
-      hitSlop={8}
-      style={({ pressed }) => [styles.big, { backgroundColor: p.color }, p.disabled && styles.disabled, pressed && styles.pressed]}
+      accessibilityState={{ disabled: p.disabled }}
+      style={({ pressed }) => [styles.big, { backgroundColor: p.disabled ? colors.disabledBg : p.primary ? colors.primary : colors.surface, borderColor: p.primary && !p.disabled ? colors.primaryInk : colors.border }, pressed && styles.pressed]}
     >
-      <Text style={styles.bigText}>{p.label}</Text>
+      <Text style={[styles.bigText, { color: p.disabled ? colors.disabledText : p.primary ? colors.primaryText : colors.text }]}>{p.label}</Text>
     </Pressable>
   );
 }
@@ -610,42 +620,41 @@ const styles = StyleSheet.create({
   container: { flex: 1, overflow: 'hidden' },
   banner: {
     position: 'absolute',
-    top: 56,
+    marginHorizontal: 12,
     alignSelf: 'center',
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: '#102A23',
     paddingHorizontal: 18,
     paddingVertical: 12,
     borderRadius: 14,
   },
   bannerText: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  sideButtons: { position: 'absolute', right: 14, bottom: 120, gap: 14 },
+  sideButtons: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', gap: 10 },
   round: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#222',
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  roundText: { fontSize: 18, fontWeight: '800', color: '#111' },
+  roundText: { fontSize: 18, fontWeight: '800' },
   drawBar: {
     position: 'absolute',
     left: 12,
     right: 12,
-    bottom: 28,
+
     flexDirection: 'row',
     gap: 12,
   },
   big: {
     flex: 1,
-    minHeight: 64,
+    minHeight: 56,
+    borderWidth: 2,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
@@ -655,7 +664,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
-  bigText: { color: '#fff', fontSize: 20, fontWeight: '800' },
+  bigText: { fontSize: 17, fontWeight: '800' },
   disabled: { opacity: 0.4 },
   pressed: { opacity: 0.7 },
 });

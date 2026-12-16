@@ -1,3 +1,4 @@
+import { signedPlanter } from '../../core/planterAccess';
 import { useCallback, useMemo } from 'react';
 import { planForDay } from '../../core/plan/planForDay';
 import { daySummary, makeEntry, voidEntry } from '../../core/tally';
@@ -32,7 +33,11 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
   const build = useCallback(
     <T extends LogEntry['type']>(type: T, fields: Fields<T>): EntryOf<T> => {
       if (!blockId) throw new Error('No block selected.');
-      if (!settings) throw new Error('Set up this phone first (name and role).');
+      if (!settings) throw new Error('Sign in to continue.');
+      if (settings.role === 'planter' && (!signedPlanter(settings) || settings.activeBlockId !== blockId ||
+          ('planterId' in fields && fields.planterId !== settings.accountId))) {
+        throw new Error('Open your assigned plan to log an entry.');
+      }
       return makeEntry(type, fields, {
         blockId, day, deviceId: settings.deviceId, author: settings.userName,
         planterId: settings.role === 'planter' && settings.activeBlockId === blockId ? settings.planterId : undefined,
@@ -63,7 +68,9 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
   /** `onScreenNow`: the caller already shows the void (Today's count); otherwise the screen waits for the write. */
   const voidIt = useCallback(
     (target: LogEntry, reason: string, onScreenNow = false): Promise<void> => {
-      if (!settings) return Promise.reject(new Error('Set up this phone first (name and role).'));
+      if (!settings) return Promise.reject(new Error('Sign in to continue.'));
+      if (settings.role === 'planter' && (!signedPlanter(settings) || !('planterId' in target) ||
+          target.planterId !== settings.accountId)) return Promise.reject(new Error('Only your own entries can be corrected.'));
       return commit(voidEntry(target, reason, { deviceId: settings.deviceId, author: settings.userName }), onScreenNow);
     },
     [settings, commit],

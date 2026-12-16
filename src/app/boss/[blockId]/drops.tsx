@@ -1,6 +1,6 @@
+import { Alert } from '../../../ui/Dialog';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
 import { today } from '../../../core/plan';
 import type { ID, LogEntry, SpeciesCount } from '../../../core/types';
 import { showError } from '../../../ui/alerts';

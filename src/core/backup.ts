@@ -7,6 +7,8 @@
  * Restoring only adds. It never replaces or deletes, never takes another phone's ID, and can be run
  * twice with the same result. Pure logic: map pictures are written by `BackupMaps`, passed in.
  */
+import { receivedSnapshotKey } from './fieldSync';
+import { includesPlanter, signedPlanter } from './planterAccess';
 import type { Store } from './store';
 import { parsePlanFile } from './plan/planFile';
 import { isValidLogEntry } from './tally/logFile';
@@ -19,6 +21,8 @@ export interface BackupBlock {
   block: Block | null;
   blockId: ID;
   versions: PlanVersion[];
+  /** Offline metadata for received shifts. Identical current pictures use the block's images. */
+  snapshots?: { version: number; block: Block; images?: Record<ID, string> }[];
   draft?: Draft;
   log: LogEntry[];
   /** Raster map pictures, base64, by layer id. Left out when they are too big. */
@@ -34,7 +38,7 @@ export interface BackupFile {
    * (except that a planter may choose to count the old deviceId as their own, see `canAdoptFormerDevice`).
    * `planterId` is absent in older backups.
    */
-  from: { deviceId: string; userName: string; role: Role; planterId?: ID };
+  from: { deviceId: string; userName: string; role: Role; planterId?: ID; accountId?: ID; workspaceId?: ID };
   activeBlockId?: ID;
   blocks: BackupBlock[];
 }
@@ -53,10 +57,17 @@ export async function makeBackup(store: Store): Promise<BackupFile> {
   const blocks: BackupBlock[] = [];
   for (const block of await store.listBlocks()) {
     const draft = await store.getDraft(block.id);
+    const versions = await store.listVersions(block.id);
+    const snapshots: NonNullable<BackupBlock['snapshots']> = [];
+    for (const { version } of versions) {
+      const raw = await store.syncGet(receivedSnapshotKey(block.id, version));
+      if (raw) snapshots.push({ version, block: JSON.parse(raw) });
+    }
     blocks.push({
       block,
       blockId: block.id,
-      versions: await store.listVersions(block.id),
+      versions,
+      ...(snapshots.length ? { snapshots } : {}),
       ...(draft ? { draft } : {}),
       log: await store.listLog(block.id),
     });
@@ -65,7 +76,9 @@ export async function makeBackup(store: Store): Promise<BackupFile> {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role, ...(settings.role === 'planter' && settings.planterId ? { planterId: settings.planterId } : {}) },
+    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role,
+      accountId: settings.accountId, workspaceId: settings.workspaceId,
+      ...(settings.role === 'planter' && settings.planterId ? { planterId: settings.planterId } : {}) },
     ...(settings.activeBlockId ? { activeBlockId: settings.activeBlockId } : {}),
     blocks,
   };
@@ -141,6 +154,17 @@ export function parseBackup(text: string): ParsedBackup {
       if (isObj(v) && v.blockId === id && versionProblem(id, v) === null) out.versions.push(v as unknown as PlanVersion);
       else damaged.push(`${name}: plan ${n} can't be read`);
     }
+    const known = new Set(out.versions.map(v => v.version));
+    for (const snap of Array.isArray(entry.snapshots) ? entry.snapshots : []) {
+      if (!isObj(snap) || typeof snap.version !== 'number' || !known.delete(snap.version) ||
+          !isObj(snap.block) || snap.block.id !== id || blockProblem(snap.block) !== null) {
+        damaged.push(name + ' has an unreadable historical map or rate record.');
+        continue;
+      }
+      const images = isObj(snap.images) ? Object.fromEntries(Object.entries(snap.images)
+        .filter(([, d]) => typeof d === 'string' && d.length > 0)) as Record<ID, string> : undefined;
+      (out.snapshots ??= []).push({ version: snap.version, block: snap.block as unknown as Block, images });
+    }
     if (entry.draft !== undefined) {
       const d = entry.draft;
       const ok = isObj(d) && d.blockId === id && (d.baseVersion === null || Number.isInteger(d.baseVersion)) && typeof d.updatedAt === 'string' &&
@@ -160,7 +184,10 @@ export function parseBackup(text: string): ParsedBackup {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: raw.exportedAt,
-    from: { deviceId: from.deviceId, userName: from.userName, role: from.role === 'crew-boss' ? 'crew-boss' : 'planter', ...(typeof from.planterId === 'string' && from.planterId ? { planterId: from.planterId } : {}) },
+    from: { deviceId: from.deviceId, userName: from.userName,
+      accountId: typeof from.accountId === 'string' ? from.accountId : undefined,
+      workspaceId: typeof from.workspaceId === 'string' ? from.workspaceId : undefined,
+      role: from.role === 'crew-boss' ? 'crew-boss' : 'planter', ...(typeof from.planterId === 'string' && from.planterId ? { planterId: from.planterId } : {}) },
     ...(typeof raw.activeBlockId === 'string' ? { activeBlockId: raw.activeBlockId } : {}),
     blocks,
   };
@@ -181,7 +208,7 @@ export function describeBackup(file: BackupFile) {
 /** Writes map pictures onto this phone. Supplied by the app; a fake in tests. */
 export interface BackupMaps {
   /** A block ready to save, its raster layers pointing at pictures written here. `dropped` names layers with no picture. */
-  unpack(block: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; dropped: string[] }>;
+  unpack(block: Block, images: Record<ID, string> | undefined, previous?: Block | null): Promise<{ block: Block; dropped: string[] }>;
   /** Bring back pictures a local block has lost. Null when nothing was missing. */
   repair(local: Block, backed: Block, images: Record<ID, string> | undefined): Promise<{ block: Block; count: number } | null>;
 }
@@ -205,7 +232,27 @@ export interface RestoreOptions {
   onBlock?: (n: number, of: number, name: string) => void;
 }
 
+/** Keep signed-in restores in the same workspace, even when names and device IDs match.
+ * Backup files are portable JSON. These checks prevent accidental mixing, not file tampering. */
+export function checkBackupOwner(file: BackupFile, settings: DeviceSettings | null) {
+  const { from } = file;
+  if (!settings) throw new BackupFileError('Sign in before restoring a backup.');
+  if (!settings.accountId || !settings.workspaceId || settings.accountId !== from.accountId ||
+      settings.workspaceId !== from.workspaceId || settings.role !== from.role) {
+    throw new BackupFileError('Restore a backup made with this account, workspace and role. Older backups without account details cannot be restored here.');
+  }
+  if (settings.role === 'planter') {
+    const id = signedPlanter(settings);
+    if (!id || id !== from.planterId || file.blocks.some(b => b.draft ||
+        b.versions.some(v => !includesPlanter(v, settings)) ||
+        b.log.some(e => (e.type === 'bagup' || e.type === 'tally' || e.type === 'plan-read') && e.planterId !== id))) {
+      throw new BackupFileError('This backup contains records outside your planter account.');
+    }
+  }
+}
+
 export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps, opts: RestoreOptions = {}): Promise<RestoreReport> {
+  checkBackupOwner(file, await store.getSettings());
   const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: false, notes: [] };
   let n = 0;
   for (const item of file.blocks) {
@@ -244,7 +291,7 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
       } else report.notes.push(`${name}: the unpublished draft was left out because the plan it started from isn't on this phone.`);
     }
 
-    // Block last, so an interrupted restore can simply be run again.
+    // Current block before its historical maps, so matching images can be reused.
     if (item.block && !local) {
       const { block, dropped } = await maps.unpack(item.block, item.images);
       await store.saveBlock(block);
@@ -255,6 +302,23 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
       if (repair) {
         await store.saveBlock(repair.block);
         report.mapsRestored += repair.count;
+      }
+    }
+    if (!diverged && item.block && item.snapshots?.length) {
+      const current = await store.getBlock(item.blockId);
+      for (const snap of item.snapshots) {
+        const key = receivedSnapshotKey(item.blockId, snap.version);
+        if (await store.syncGet(key)) continue;
+        const images = new Map(Object.entries(snap.images ?? {}));
+        for (const layer of snap.block.layers) {
+          if (layer.kind === 'raster' && item.images?.[layer.id] && item.block.layers.some(l =>
+            l.kind === 'raster' && l.id === layer.id && l.imageUri === layer.imageUri)) {
+            images.set(layer.id, item.images[layer.id]);
+          }
+        }
+        const { block, dropped } = await maps.unpack(snap.block, Object.fromEntries(images), current);
+        if (dropped.length) report.notes.push(name + ' v' + snap.version + ' is missing pictures: ' + dropped.join(', '));
+        await store.syncSet(key, JSON.stringify(block));
       }
     }
   }
@@ -282,22 +346,15 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
 /**
  * Whether the backup's phone can be counted as this planter's own earlier phone. Only a planter phone
  * restoring a planter backup of the SAME planter qualifies. A crew boss phone never does, so opening a
- * planter's backup cannot turn that planter's entries into the boss's. Backups from before `from.planterId`
- * existed are accepted only if the entries that phone logged name this planter and nobody else.
+ * planter's backup cannot turn that planter's entries into the boss's.
  */
 export function canAdoptFormerDevice(file: BackupFile, settings: DeviceSettings): boolean {
-  const mine = settings.planterId;
-  if (settings.role !== 'planter' || !mine) return false;
+  const mine = signedPlanter(settings);
+  if (!mine || file.from.planterId !== mine || file.from.accountId !== mine ||
+      !settings.workspaceId || settings.workspaceId !== file.from.workspaceId) return false;
   if (file.from.role !== 'planter' || !file.from.deviceId || file.from.deviceId === settings.deviceId) return false;
-  if (file.from.planterId !== undefined && file.from.planterId !== mine) return false;
-  const named = new Set<string>();
-  for (const b of file.blocks) {
-    for (const e of b.log) {
-      if (e.deviceId === file.from.deviceId && 'planterId' in e && e.planterId) named.add(e.planterId);
-    }
-  }
-  if (named.size > 1 || (named.size === 1 && !named.has(mine))) return false;
-  return file.from.planterId === mine || named.has(mine);
+  return !file.blocks.some(b => b.log.some(e =>
+    e.deviceId === file.from.deviceId && 'planterId' in e && e.planterId && e.planterId !== mine));
 }
 
 /** Earlier phones that still count as this planter's own: only while this phone is a planter phone for that same planter. */
@@ -338,5 +395,7 @@ export function restoreSummary(report: RestoreReport, damaged: string[], opts: {
 /** Makes sure every part of a backup would survive being read back, so the person is told before sending it. */
 export function backupProblems(file: BackupFile): string[] {
   // Pictures are not checked, so they are not copied.
-  return parseBackup(serializeBackup({ ...file, blocks: file.blocks.map(({ images: _images, ...b }) => b) })).damaged;
+  return parseBackup(serializeBackup({ ...file, blocks: file.blocks.map(({ images: _images, ...b }) => ({
+    ...b, snapshots: b.snapshots?.map(({ version, block }) => ({ version, block })),
+  })) })).damaged;
 }

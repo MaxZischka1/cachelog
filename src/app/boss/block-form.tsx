@@ -22,7 +22,8 @@ export default function BlockFormScreen() {
         initial={editing ? block ?? null : null}
         submitLabel={editing ? 'Save block' : 'Create block'}
         onSubmit={async (b) => {
-          await store.saveBlock(b);
+          // The details form edits no radio fields. Preserve any pairing on this block.
+          await store.saveBlock(block?.bossRadio ? { ...b, bossRadio: block.bossRadio } : b);
           bump();
           if (editing) {
             router.back();
