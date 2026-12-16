@@ -1,40 +1,39 @@
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex } from '@noble/hashes/utils';
-import { Context } from './accountContext';
 import * as SecureStore from 'expo-secure-store';
+import Storage from 'expo-sqlite/kv-store';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Text, View } from 'react-native';
 import * as api from '../core/account';
+import { workspaceFor, type Membership } from '../core/fieldAccess';
+import { Context } from './accountContext';
 import { useColors } from './appearance';
 import { Button } from './Button';
 import { Login } from './Login';
 import { Organization } from './Organization';
 
-type Directory = api.Directory;
-type Saved = Pick<api.Session, 'id' | 'email' | 'refresh'> & { workspace?: string };
+type Saved = Pick<api.Session, 'id' | 'email' | 'refresh'> & { member?: Membership; checked?: number };
+type Roster = { members: { id: string; name: string }[] };
 const key = 'cachelog.session.v1';
-const read = async () => Platform.OS === 'web' ? sessionStorage.getItem(key) : SecureStore.getItemAsync(key);
-async function write(data: Saved | 'offline' | null) {
-  if (Platform.OS === 'web') {
-    if (data) sessionStorage.setItem(key, JSON.stringify(data));
+const web = Platform.OS === 'web';
+const read = async () => web ? sessionStorage.getItem(key) : SecureStore.getItemAsync(key);
+async function write(data: Saved | null) {
+  if (web) {
+    // Browser storage is mutable. Reauthorize before opening any database on reload.
+    if (data) sessionStorage.setItem(key, JSON.stringify({ id: data.id, email: data.email, refresh: data.refresh }));
     else sessionStorage.removeItem(key);
   } else if (data) {
     await SecureStore.setItemAsync(key, JSON.stringify(data), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
   } else await SecureStore.deleteItemAsync(key);
 }
 
-// SQLite web reserves only 64 bytes for the full path, including journal suffixes.
-function workspaceFor(id: string, d: Directory) {
-  const m = d.membership;
-  const company = m?.status === 'approved' && m.crewId ? m.companyId : d.adminCompanies[0]?.id;
-  return company ? bytesToHex(sha256(id + ':' + company)).slice(0, 32) + '.db' : undefined;
+function workspace(data: Saved | null | undefined) {
+  return data?.member && workspaceFor(data.id, data.member, data.checked ?? 0);
 }
 
-/** Serialize token rotation and directory writes, including when returning from background. */
 export function AccountGate({ children }: { children: (db: string) => React.ReactNode }) {
   const colors = useColors();
-  const [state, setState] = useState<Saved | 'offline' | null>();
-  const [directory, setDirectory] = useState<Directory | null>(null);
+  const [state, setState] = useState<Saved | null>();
+  const [directory, setDirectory] = useState<api.Directory | null>(null);
+  const [roster, setRoster] = useState<Roster & { db: string }>();
   const [error, setError] = useState('');
   const session = useRef<api.Session | null>(null);
   const saved = useRef<Saved | null>(null);
@@ -46,11 +45,12 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   }, []);
 
   const clear = useCallback(async () => {
-    await write(null);
     saved.current = session.current = null;
     setState(null);
     setDirectory(null);
+    setRoster(undefined);
     setError('');
+    await write(null);
   }, []);
   const signOut = useCallback(() => enqueue(async () => {
     const token = session.current?.access;
@@ -61,11 +61,10 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   const connect = useCallback(async () => {
     if (!saved.current) throw new Error('Please sign in again.');
     if (!session.current || session.current.expiresAt < Date.now() + 60000) {
-      const { workspace, refresh, id } = saved.current;
-      const next = await api.renew(refresh);
-      if (next.id !== id) throw new api.InvalidSession();
+      const next = await api.renew(saved.current.refresh);
+      if (next.id !== saved.current.id) throw new api.InvalidSession();
       session.current = next;
-      saved.current = { id, email: next.email, refresh: next.refresh, workspace };
+      saved.current = { ...saved.current, email: next.email, refresh: next.refresh };
       await write(saved.current);
     }
     return session.current.access;
@@ -77,14 +76,21 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
       if (!owner || owner !== saved.current?.id) throw new Error('Account changed.');
       try {
         const result = await api.rpc<T>(await connect(), name, args);
-        if (name === 'directory' && saved.current) {
-          const data = result as Directory;
-          const next = { ...saved.current, workspace: workspaceFor(owner, data) };
-          await write(next);
+        if (name === 'directory') {
+          const data = result as api.Directory;
+          const next = { ...saved.current, member: data.membership ?? undefined, checked: Date.now() };
           saved.current = next;
           setDirectory(data);
           setState(next);
           setError('');
+          await write(next);
+        } else if (name === 'my_crew') {
+          const db = workspace(saved.current);
+          if (db && saved.current.member?.role === 'crew-boss') {
+            const { members } = result as Roster;
+            setRoster({ db, members });
+            if (!web) await Storage.setItem('roster-' + db, JSON.stringify(members));
+          }
         }
         return result;
       } catch (e) {
@@ -93,24 +99,47 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
       }
     });
   }, [clear, connect, enqueue]);
-  const refresh = useCallback(async () => { await rpc<Directory>('directory', {}); }, [rpc]);
+
+  const refresh = useCallback(async () => {
+    const d = await rpc<api.Directory>('directory', {});
+    if (d.membership?.role === 'crew-boss' && workspace(saved.current)) await rpc('my_crew', {});
+  }, [rpc]);
   const check = useCallback(() => {
-    if (saved.current) void refresh().catch(e => setError(e.message));
+    const current = saved.current;
+    if (!current) return;
+    if (!workspace(current) && current.member?.crewId) {
+      setState({ ...current, member: undefined });
+      setDirectory(null);
+    }
+    void refresh().catch(e => setError(e.message));
   }, [refresh]);
 
   useEffect(() => {
     let disposed = false;
-    read().then(raw => {
+    read().then(async raw => {
       if (disposed) return;
       const data: Saved | 'offline' | null = raw ? JSON.parse(raw) : null;
-      if (data && data !== 'offline') saved.current = data;
-      setState(data);
+      if (!data || data === 'offline' || !data.id || !data.refresh) {
+        setState(null);
+        return;
+      }
+      const user: Saved = web ? { id: data.id, email: data.email, refresh: data.refresh } : data;
+      const db = workspace(user);
+      if (db && user.member?.role === 'crew-boss') {
+        const cached = await Storage.getItem('roster-' + db).catch(() => null);
+        if (disposed) return;
+        if (cached) setRoster({ db, members: JSON.parse(cached) });
+      }
+      saved.current = user;
+      if (db && user.member) setDirectory({ membership: user.member, companies: [], adminCompanies: [] });
+      setState(user);
       check();
     }).catch(() => {
       if (!disposed) setError('Unable to open your saved session. Unlock the device and try again.');
     });
     const sub = AppState.addEventListener('change', next => { if (next === 'active') check(); });
-    return () => { disposed = true; sub.remove(); };
+    const timer = setInterval(() => { if (AppState.currentState === 'active') check(); }, 5 * 60_000);
+    return () => { disposed = true; sub.remove(); clearInterval(timer); };
   }, [check]);
 
   if (state === null) return <Login message={error} onLogin={async user => {
@@ -121,18 +150,15 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     setError('');
     setState(next);
     check();
-  }} offline={async () => {
-    await write('offline');
-    setState('offline');
   }} />;
-  const workspace = state === 'offline' ? 'cachelog.db' : state?.workspace;
-  const email = state && state !== 'offline' ? state.email : null;
-  return <Context.Provider value={{ email, directory, refresh, rpc, signOut }}>
-    {workspace ? <React.Fragment key={workspace}>{children(workspace)}</React.Fragment>
-      : directory ? <Organization />
+  const db = workspace(state);
+  const members = db && roster?.db === db ? roster.members : [];
+  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut }}>
+    {db ? <React.Fragment key={db}>{children(db)}</React.Fragment>
+      : directory && !directory.membership?.crewId ? <Organization />
       : <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 18 }}>
-        {error ? <>
-          <Text style={{ color: colors.text }}>{error}</Text>
+        {error || directory ? <>
+          <Text style={{ color: colors.text }}>{error || 'Reconnect to verify your crew and role.'}</Text>
           {state ? <Button title="Retry" onPress={() => { setError(''); check(); }} /> : null}
           <Button title="Return to sign in" variant="secondary" onPress={() => signOut().catch(e => setError(e.message))} />
         </> : <ActivityIndicator color={colors.primaryInk} />}

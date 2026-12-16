@@ -66,14 +66,14 @@ describe('tally prices', () => {
   test('backup carries the saved prices', async () => {
     const maps: BackupMaps = { unpack: async (b) => ({ block: b, dropped: [] }), repair: async () => null };
     const s = new MemoryStore();
-    await s.saveSettings({ deviceId: 'd', userName: 'Boss', role: 'crew-boss' });
+    await s.saveSettings({ deviceId: 'd', userName: 'Boss', role: 'crew-boss', accountId: 'boss', workspaceId: 'crew' });
     await s.saveBlock(sampleBlock());
     await s.addVersion(sampleVersion(1));
     const t = tally(300, { Sx: 17 });
     await s.appendLog([t]);
     const { file } = parseBackup(serializeBackup(await makeBackup(s)));
     const fresh = new MemoryStore();
-    await fresh.saveSettings({ deviceId: 'n', userName: 'Boss', role: 'crew-boss' });
+    await fresh.saveSettings({ deviceId: 'n', userName: 'Boss', role: 'crew-boss', accountId: 'boss', workspaceId: 'crew' });
     await restoreBackup(fresh, file, maps);
     const got = (await fresh.listLog('blk1')).find((e) => e.id === t.id) as TallyEntry;
     expect(got.pricesCents).toEqual({ Sx: 17 });

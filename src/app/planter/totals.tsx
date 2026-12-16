@@ -86,20 +86,11 @@ export function StatsBody() {
     </Screen>
   );
   if (d.loading || !data) return <Screen><ActivityIndicator accessibilityLabel="Loading totals" /></Screen>;
-  if (!d.plan) {
+  if (!d.plan || !d.planter) {
     return (
       <Screen>
         <EmptyState icon="stats-chart-outline" title="Your season starts here" message="Open your plan and log trees to track daily counts and estimated earnings.">
           <Button title="Go to Plans" onPress={() => router.navigate('/planter')} />
-        </EmptyState>
-      </Screen>
-    );
-  }
-  if (!d.planter) {
-    return (
-      <Screen>
-        <EmptyState title="Pick your name first" message="Totals are for one planter.">
-          <Button title="Pick your name" size="big" onPress={() => router.push('/planter/who')} />
         </EmptyState>
       </Screen>
     );

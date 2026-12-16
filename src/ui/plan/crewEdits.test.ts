@@ -1,5 +1,5 @@
 import type { PlanContent } from '../../core/types';
-import { copyCrew, crewByNeed, inheritedPiece, parseNames, addPlanters, togglePlanterOnCache, togglePlanterOnPiece } from './crewEdits';
+import { addMembers, crewByNeed, inheritedPiece, memberLabel, reconcileCrew, requireVerifiedCrew, togglePlanterOnCache, togglePlanterOnPiece } from './crewEdits';
 
 const square = (x: number): [number, number][] => [[x, 0], [x + 0.001, 0], [x + 0.001, 0.001], [x, 0.001]];
 
@@ -51,18 +51,37 @@ describe('togglePlanterOnCache', () => {
   });
 });
 
-describe('adding crew', () => {
-  it('splits a pasted list on commas and new lines', () => {
-    expect(parseNames(' Jess, Kai\nPriya ,\n\n')).toEqual(['Jess', 'Kai', 'Priya']);
+describe('verified crew', () => {
+  const members = [{ id: 'sam', name: 'Sam' }, { id: 'kai', name: 'Sam' }];
+  it('keeps verified ids separate even with matching names', () => {
+    const c = addMembers(members)(plan());
+    expect(c.planters).toEqual(members);
+    expect(memberLabel(members[0], members)).not.toEqual(memberLabel(members[1], members));
+    expect(reconcileCrew(c, members)).toBe(c);
+    expect(() => requireVerifiedCrew(c, members)).not.toThrow();
   });
-  it('skips names already on the roster or repeated in the list', () => {
-    let n = 0;
-    const c = addPlanters(['sam', 'Kai', 'kai'], () => `id${++n}`)(plan());
-    expect(c.planters.map((p) => p.name)).toEqual(['Sam', 'Kai']);
+
+  it('never migrates an assignment to a lookalike account', () => {
+    const legacy = plan({ assignments: [{ planterId: 'sam', pieceId: 'west' }] });
+    const roster = [members[1]];
+    expect(() => requireVerifiedCrew(legacy, roster)).toThrow();
+    const repaired = reconcileCrew(legacy, roster);
+    expect(repaired.planters).toEqual([]);
+    expect(repaired.assignments).toEqual([]);
+    expect(legacy.assignments).toHaveLength(1);
+    expect(repaired.pieces).toBe(legacy.pieces);
   });
-  it('copies another roster keeping ids, so phones and tallies still match', () => {
-    const c = copyCrew([{ id: 'sam', name: 'Sam' }, { id: 'kai', name: 'Kai' }])(plan());
-    expect(c.planters.map((p) => p.id)).toEqual(['sam', 'kai']);
+
+  it('requires cleanup of stale names and orphan assignments', () => {
+    const old = plan({ planters: [{ id: 'sam', name: 'Other' }] });
+    expect(() => requireVerifiedCrew(old, members)).toThrow();
+    expect(reconcileCrew(old, members).planters).toEqual([members[0]]);
+    expect(() => requireVerifiedCrew(plan({ assignments: [{ planterId: 'kai', pieceId: 'east' }] }), members)).toThrow();
+  });
+
+  it('allows a map-only plan even with no crew, blocking legacy members', () => {
+    expect(() => requireVerifiedCrew(plan(), [])).toThrow();
+    expect(() => requireVerifiedCrew(plan({ planters: [] }), [])).not.toThrow();
   });
 });
 

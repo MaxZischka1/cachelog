@@ -1,3 +1,5 @@
+import { useAccount } from '../../../ui/accountContext';
+import { reconcileCrew } from '../../../ui/plan/crewEdits';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { makePlanFile, PLAN_FILE_EXTENSION, serializePlanFile } from '../../../core/plan';
@@ -17,6 +19,7 @@ import { paint, stepStatus, withProgress } from '../../../ui/taskProgress';
 
 /** Export the latest published version as a single file and open the share sheet (AirDrop). */
 export default function ShareScreen() {
+  const { members } = useAccount();
   const { blockId, send } = useLocalSearchParams<{ blockId: string; send?: string }>();
   const { data: block } = useBlock(blockId);
   const { data: latest } = useLatestVersion(blockId);
@@ -26,8 +29,9 @@ export default function ShareScreen() {
   const confirmations = useConfirmations(blockId, latest);
   const importer = useImportFlow();
 
+  const staleCrew = latest && reconcileCrew(latest.content, members) !== latest.content;
   const share = async () => {
-    if (!block || !latest) return;
+    if (!block || !latest || staleCrew) return;
     setBusy(true);
     try {
       await withProgress('Collecting the plan…', async (report) => {
@@ -90,7 +94,10 @@ export default function ShareScreen() {
         <InfoRow label="Caches / pieces" value={`${latest.content.caches.length} / ${latest.content.pieces.length}`} />
       </Card>
       {draft ? <Card tone="warning"><Body>You have an unpublished draft. Only published v{latest.version} is shared.</Body></Card> : null}
-      <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />
+      {staleCrew ? <Card title="Crew update required" tone="warning">
+        <Body>Review this plan against your current crew and publish a new version before sharing.</Body>
+        <Button title="Review crew" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
+      </Card> : <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />}
       <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
       <Body>Send the file to each planter. On their phone they tap the file they receive and it opens in Cachelog.</Body>
       <Muted>If tapping does nothing, they can use Open plan file inside Cachelog. Sharing does not tell you it arrived: a planter shows as confirmed below only once their reply has reached this phone: a Send my day file opened here with Open crew files, or a radio reply.</Muted>

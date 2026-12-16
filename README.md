@@ -8,23 +8,27 @@ See `SPEC.md` for the feature checklist and `CONTRACTS.md` for how the modules f
 
 ## Accounts and field work
 
-Choose **Continue offline** for the existing device workspace, including plans stored before this update. To join a company, use email sign-in on the welcome screen or open the menu on Plans. If the email contains a link, copy the unopened link and choose **Got a link instead?** on the verification screen. Request your company and tap **Refresh status** after approval and crew assignment.
+Sign in with your email. If the message contains a link, copy the unopened link and choose **Got a link instead?** in Cachelog. Choose your company, request access with your crew-list name and refresh after approval and assignment. A verified email alone does not unlock the map or logs.
 
-An administrator opens **Organization** from the menu, selects a company, reviews the request and assigns a crew. Crew bosses can reach the menu through **Settings → Account and organization**. The local role selector changes field tools only. Follow the [company setup guide](supabase/README.md) to provision the first verified admin and configure email delivery.
+An administrator reviews requests under **Organization**, assigns crews and can promote an assigned planter to crew boss. From **My crew**, a boss can add an approved, unassigned planter from that company by exact verified email. A boss cannot grant approvals or promote people. See the [operator guide](supabase/README.md).
 
-Choose **Planter**, open a crew plan and tap **Start planting → Add trees**. Enter a positive whole count and save. Use **Undo** for mistakes and **Finish** for a session summary. Restarting the app resets the session summary. Saved entries remain in Days and Stats. Stats follow the planter ID on the selected roster.
+Open the plan from your boss, tap **Start planting → Add trees** and enter a positive whole count. Use **Undo** for mistakes and **Finish** for a session summary. Days and Stats include saved entries even after restarting. Previous plans open read-only. The account ID identifies the planter even when two people have the same name.
 
-The Plans screen keeps previous versions on this device. Opening an earlier version leaves the active assignment unchanged. A different device needs an imported plan or backup. Signed-in data and the offline workspace use separate SQLite files. Anyone with access to this unlocked device can open the offline workspace.
+### Before leaving coverage
+
+Open Settings and refresh access. The native app remembers approved access for up to seven days for planters and 24 hours for bosses after verification. The web client rechecks access on reload. Server permissions apply immediately. Offline phones learn about access changes on refresh or at expiry. Signing out retains local files.
+
+The field database is separate for each account, company, crew and role. Changing any of these opens a different workspace. Email sign-in restores membership only. Transfer plans or a compatible backup separately. Pilot guest databases remain on disk and cannot be claimed by the first person who signs in. Legacy files without account IDs require a verified reissue. See the [launch review](docs/LAUNCH-REVIEW.md) before upgrading a device with unsent work.
 
 ## Sketch tomorrow’s block
 
 Open a block and choose **Plan tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a piece or cache and choose **Choose planters** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, choose **Publish and send**, and share the full plan file so the crew receives the drawings.
 
-Try the [Cedar 07 practice plan](docs/examples/cedar-day-sketch.cachelog) on an updated pilot build. Sam and Jo start at the west landing, Alex starts at the east landing, and the arrow points uphill to the flagged timber edge.
+The Cedar 07 fixture predates accounts. For a field test, publish a fresh plan using the assigned test accounts.
 
 ## Run it on your iPhone
 
-For a preview with picture maps, run `npm ci` and `npx expo start --go` with a compatible Expo Go version. Try importing [Cedar 07](docs/examples/cedar-day-sketch.cachelog). For native MapLibre maps and Bluetooth radio, use a development build.
+For a preview with picture maps, run `npm ci` and `npx expo start --go` with a compatible Expo Go version. For native MapLibre maps and Bluetooth radio, use a development build.
 
 1. Install the dependencies: `npm install`
 2. Create a free Expo account and log in: `npx eas-cli@latest login`

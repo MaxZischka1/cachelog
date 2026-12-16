@@ -11,7 +11,7 @@ import { Screen } from '../../ui/Screen';
 import { attempt } from '../../ui/alerts';
 import { makeStyles, useColors } from '../../ui/appearance';
 import { useImportFlow } from '../../ui/hooks/useImportFlow';
-import { TopBar } from '../../ui/planter/TopBar';
+import { HistoryHeader } from '../../ui/planter/HistoryHeader';
 import { useBlocks, useLatestVersion, useSettings } from '../../ui/store';
 import { radii, spacing, typo } from '../../ui/theme';
 
@@ -46,7 +46,7 @@ export default function BossHome() {
   return (
     <View style={styles.page}>
       <Stack.Screen options={{ headerShown: false, title: 'Blocks' }} />
-      <TopBar title="Blocks" blockId={emergencyBlock} />
+      <HistoryHeader title="Blocks" blockId={emergencyBlock} />
       <Screen style={styles.content}>
         {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (
           <View style={styles.welcome}>

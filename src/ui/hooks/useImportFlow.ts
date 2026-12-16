@@ -1,8 +1,8 @@
-import { matchPlanter } from '../planterMatch';
+import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../../core/planterAccess';
 import { Alert } from '../Dialog';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
+import { checkBackupOwner, canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
 import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
@@ -49,6 +49,10 @@ export function useImportFlow() {
         report({ label: 'Reading the plan…' });
         await paint();
         const file = parsePlanFile(text);
+        if (!isBoss && !includesPlanter(file.version, settings)) {
+          Alert.alert('Updated plan needed', PLAN_FOR_OTHER_ACCOUNT);
+          return;
+        }
         const local = await store.getLatestVersion(file.block.id);
         const decision = decideImport(file, local);
         // Pins ride along with every plan file; take them even when the plan itself is not newer.
@@ -86,10 +90,7 @@ export function useImportFlow() {
         const { block, dropped } = await extractImages(file, await store.getBlock(file.block.id));
         await store.saveBlock(block);
         await store.addVersion(file.version);
-        if (settings) {
-          const stillListed = !!settings.planterId && file.version.content.planters.some((p) => p.id === settings.planterId);
-          await store.saveSettings({ ...settings, activeBlockId: file.block.id, planterId: isBoss || stillListed ? settings.planterId : matchPlanter(settings.userName, file.version.content.planters)?.id });
-        }
+        if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
         bump();
         const what = local ? `Updated ${file.block.name} from v${local.version} to v${file.version.version}.` : `Imported ${file.block.name} v${file.version.version}.`;
         const msg = file.version.message ? `\n\n“${file.version.message}” — ${file.version.author}` : '';
@@ -105,6 +106,10 @@ export function useImportFlow() {
         return;
       }
 
+      if (kind === 'updates' && !isBoss) {
+        Alert.alert('For the crew boss', 'Only a crew boss can import crew updates.');
+        return;
+      }
       if (kind === 'updates') {
         report({ label: 'Adding the updates…' });
         await paint();
@@ -176,6 +181,7 @@ export function useImportFlow() {
         report({ label: 'Reading the backup…' });
         await paint();
         const { file, damaged } = parseBackup(text);
+        checkBackupOwner(file, settings);
         const n = describeBackup(file);
         const counts = `${n.blocks} block${n.blocks === 1 ? '' : 's'}, ${n.versions} plan version${n.versions === 1 ? '' : 's'}, ${n.entries} log entr${n.entries === 1 ? 'y' : 'ies'}`;
         // Offered only to a planter phone restoring that same planter's own backup, never on a boss phone.
@@ -290,6 +296,10 @@ export function useImportFlow() {
 
   /** For collecting from the crew: any number of update files, one summary. */
   const pickMany = useCallback(async () => {
+    if ((await store.getSettings())?.role !== 'crew-boss') {
+      Alert.alert('For the crew boss', 'Only a crew boss can import crew updates.');
+      return;
+    }
     const files = await pickFiles().catch((e) => {
       pickerFailed(e);
       return [];
@@ -345,7 +355,7 @@ export function useImportFlow() {
         showError('Could not open the file', e);
         return 'other';
       }
-      if (sniffFile(text) === 'updates') {
+      if (sniffFile(text) === 'updates' && (await store.getSettings())?.role === 'crew-boss') {
         try {
           await arrivalsFor(store).receive(store, name, text);
         } finally {

@@ -1,3 +1,4 @@
+import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../core/planterAccess';
 import * as Haptics from 'expo-haptics';
 import { bytesToHex } from '@noble/hashes/utils';
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -99,7 +100,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const { data: queriedBlock } = useBlock(blockId);
   const block = queriedBlock?.id === blockId ? queriedBlock : null;
   const { data: queriedLatest } = useLatestVersion(blockId);
-  const latest = queriedLatest && queriedLatest.blockId === blockId ? queriedLatest : null;
+  const latest = queriedLatest && queriedLatest.blockId === blockId &&
+    (settings?.role === 'crew-boss' || includesPlanter(queriedLatest, settings)) ? queriedLatest : null;
   const isBoss = settings?.role === 'crew-boss';
   const { data: versions = [] } = useVersions(isBoss ? blockId : undefined);
   const { data: log = [] } = useLog(blockId);
@@ -107,7 +109,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const { data: queriedDispatches = [] } = useRadioDispatches(isBoss ? blockId : undefined, latest?.version, latest?.publishedAt);
   const dispatches = queriedDispatches.filter(item =>
     item.blockId === blockId && item.version === latest?.version && item.publishedAt === latest?.publishedAt);
-  const planterId = isBoss ? undefined : settings?.planterId;
+  const planterId = isBoss || !latest ? undefined : settings?.planterId;
   const deviceId = settings?.deviceId;
   const formerKey = formerDeviceIds(settings).join('\n');
   const { data: bagReceipts = [] } = useStoreQuery(
@@ -123,7 +125,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const [selectedPlanterId, setSelectedPlanterId] = useState('');
   const savedPair = settings?.planterRadioPair;
   const pairScope = JSON.stringify([settings?.role, blockId, planterId]);
-  const planterPairMatches = !isBoss && !!savedPair && savedPair.blockId === blockId && savedPair.planterId === planterId;
+  const planterPairMatches = !isBoss && !!planterId && !!savedPair && savedPair.blockId === blockId && savedPair.planterId === planterId;
   const bossPair = isBoss && settings?.bossRadioPair?.blockId === blockId ? settings?.bossRadioPair : undefined;
   const pairMatches = planterPairMatches || !!bossPair;
   const [pairDraft, setPairDraft] = useState<{ scope: string; localId: string; peerId: string; peerKey: string }>();
@@ -204,7 +206,8 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const closingLink = useRef<Promise<void> | undefined>(undefined);
 
   const planters = latest?.content.planters ?? [];
-  const targetPlanterId = planters.some(item => item.id === selectedPlanterId)
+  // Only a crew boss selects another radio's recipient. A planter always uses their own ID.
+  const targetPlanterId = !isBoss ? planterId ?? '' : planters.some(item => item.id === selectedPlanterId)
     ? selectedPlanterId : planters[0]?.id ?? '';
   const crewBindings = settings?.crewRadioPeers ?? [];
   const pinnedRoster = rosterRadios(crewBindings, blockId, new Set(planters.map(item => item.id)));
@@ -320,6 +323,11 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     retryTarget?: VerifiedRadio, opts: { tapped?: boolean; approveBossChange?: boolean } = {},
   ) => {
     if (bindingBusy || connectionOpening.current || session.current) return;
+    if (!isBoss && !planterId) {
+      setMessage(PLAN_FOR_OTHER_ACCOUNT);
+      setState('error');
+      return;
+    }
     const tapped = opts.tapped ?? !retryTarget;
     const radio = retryTarget?.radio ?? chosenRadio;
     const radioFields = retryTarget ?? { localId, peerId, peerKey };

@@ -5,7 +5,6 @@ import { arrivalsFor, summarizeArrivals, type Arrival } from '../ui/arrivals';
 import { batchSummary } from '../ui/batchImport';
 import { Button } from '../ui/Button';
 import { Card } from '../ui/Card';
-import { FirstRun } from '../ui/FirstRun';
 import { fmtTime } from '../ui/format';
 import { useImportFlow } from '../ui/hooks/useImportFlow';
 import { Screen } from '../ui/Screen';
@@ -33,7 +32,7 @@ export default function OpenFile() {
   const styles = useStyles();
   const navigation = useNavigation();
   const { uri } = useLocalSearchParams<{ uri?: string }>();
-  const { settings, loading, save } = useSettings();
+  const { settings, loading } = useSettings();
   const flow = useImportFlow();
   const handled = useRef<string | null>(null);
   const [showing, setShowing] = useState(false);
@@ -74,15 +73,6 @@ export default function OpenFile() {
       router.replace(home);
     }
   };
-
-  if (!loading && !settings && uri) {
-    return (
-      <>
-        <Stack.Screen options={{ headerShown: false }} />
-        <FirstRun openingFile save={save} onSaved={() => {}} />
-      </>
-    );
-  }
 
   if (!showing && arrivals.items.length === 0) {
     return (

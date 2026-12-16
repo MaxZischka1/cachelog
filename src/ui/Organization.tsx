@@ -1,3 +1,4 @@
+import { DataNotice } from './DataNotice';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import { makeStyles, useColors } from './appearance';
 import { radii, spacing, touch, typo } from './theme';
 
 type Entry = { id: string; name: string };
-type Member = Entry & { email: string; status: 'pending' | 'approved' | 'rejected'; crewId: string | null };
+type Member = Entry & { role: 'planter' | 'crew-boss'; email: string; status: 'pending' | 'approved' | 'rejected'; crewId: string | null };
 type Roster = { crews: Entry[]; members: Member[] };
 
 function useTask() {
@@ -49,7 +50,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
   const company = directory?.companies.find(c => c.id === choice);
   const companies = directory?.companies.filter(c => c.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   const managed = directory?.adminCompanies.find(c => c.id === admin?.id);
-  const canApply = directory && !directory.adminCompanies.length && (!membership || membership.status === 'rejected');
+  const canApply = directory && (!membership || membership.status === 'rejected');
   const pending = membership?.status === 'pending';
   const assigned = membership?.status === 'approved' && membership.crewId;
   const close = managed ? () => setAdmin(undefined) : onClose;
@@ -67,13 +68,13 @@ export function Organization({ onClose }: { onClose?: () => void }) {
         {managed && admin ? <RosterPanel company={managed} initial={admin.roster} /> : <>
           <View style={styles.group}>
             <Text accessibilityRole="header" style={styles.heading}>
-              {canApply ? 'Find your company' : directory?.adminCompanies.length ? 'Manage crews' : 'Your company'}
+              {directory?.adminCompanies.length ? 'Manage crews' : canApply ? 'Find your company' : 'Your company'}
             </Text>
             <Muted>{email}</Muted>
           </View>
           {!directory && <Body>Connect to the internet and refresh to load the company directory.</Body>}
           {directory?.adminCompanies.map(c => (
-            <Card key={c.id} onPress={() => run(async () => {
+            <Card key={c.id} title="Company admin" onPress={() => run(async () => {
               const roster = await rpc<Roster>('roster', { p_company: c.id });
               setAdmin({ id: c.id, roster });
             })} chevron>
@@ -81,6 +82,9 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               <Muted>Review requests and assign crews</Muted>
             </Card>
           ))}
+          {canApply && !!directory.adminCompanies.length && <Section title="Join a crew yourself">
+            <Muted>Choose your company below. Then open its admin roster above to approve your request and assign yourself to a crew.</Muted>
+          </Section>}
           {membership && (
             <Card tone={assigned ? 'ok' : 'normal'}>
               <View style={styles.row}>
@@ -90,7 +94,9 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               </View>
               <Text style={styles.title}>{assigned ? membership.crewName : pending ? 'Approval pending' :
                 membership.status === 'approved' ? 'Approved' : 'Request declined'}</Text>
-              <Muted>{assigned ? 'Your company assigned you to this crew.' : pending ?
+              <Muted>{assigned ? (membership.role === 'crew-boss' ? 'Crew boss' : 'Planter') :
+                membership.status !== 'rejected' && directory?.adminCompanies.some(c => c.id === membership.companyId) ?
+                  'Open the company above to approve your request and assign yourself to a crew.' : pending ?
                 'Your company needs to approve your request, then assign you to a crew.' :
                 membership.status === 'approved' ? 'You can start once your company assigns a crew.' :
                 'Check with your company before applying again.'}</Muted>
@@ -124,6 +130,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <Button title="Refresh status" variant={membership && !assigned && !canApply ? 'primary' : 'secondary'}
             disabled={busy} onPress={() => run(refresh)} />
+          <DataNotice />
           <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(signOut)} />
         </>}
       </ScrollView>
@@ -134,11 +141,12 @@ export function Organization({ onClose }: { onClose?: () => void }) {
 function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) {
   const styles = useStyles();
   const colors = useColors();
-  const { rpc } = useAccount();
+  const { rpc, refresh } = useAccount();
   const { busy, error, run } = useTask();
   const [roster, setRoster] = useState<Roster | null>(initial);
   const [name, setName] = useState('');
   const [editing, setEditing] = useState('');
+  const [confirm, setConfirm] = useState<'role' | 'remove' | 'withdraw' | null>(null);
   const [crew, setCrew] = useState('');
   const [query, setQuery] = useState('');
   const members = roster?.members.filter(m => m.status !== 'rejected' &&
@@ -162,6 +170,7 @@ function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) 
       await rpc(operation, { p_company: company.id, ...fields });
       if (operation === 'create_crew') setName('');
       await reload();
+      await refresh();
     });
   }
 
@@ -169,20 +178,42 @@ function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) 
     const current = crews.find(c => c.id === member.crewId);
     const review = member.status === 'pending';
     const active = editing === member.id;
+    const boss = member.role === 'crew-boss';
+    const roleAction = boss ? 'Make planter' : 'Make crew boss';
     return (
       <Card key={member.id}>
         <Body bold>{member.name}</Body>
         <Muted>{member.email}</Muted>
-        {!review && <Text style={styles.crew}>{current?.name ?? 'Awaiting crew'}</Text>}
-        {!active ? <Button size="small" variant="secondary" disabled={busy || (!review && !crews.length)}
-          title={review ? 'Review request' : current ? 'Change crew' : crews.length ? 'Assign crew' : 'Create a crew first'}
-          onPress={() => { setEditing(member.id); setCrew(''); }} /> : <>
+        {!review && <Text style={styles.crew}>{current ? current.name + (boss ? ' · Crew boss' : ' · Planter') : 'Awaiting crew'}</Text>}
+        {!active ? <Button size="small" variant="secondary" disabled={busy}
+          title={review ? 'Review request' : current ? 'Manage assignment' : crews.length ? 'Assign crew' : 'Manage access'}
+          onPress={() => { setEditing(member.id); setCrew(''); setConfirm(null); }} /> : <>
           {review ? (
             <View style={styles.row}>
               <Button style={styles.flex} size="small" title="Decline" variant="danger" disabled={busy}
                 onPress={() => update('review_member', { p_user: member.id, p_approve: false })} />
               <Button style={styles.flex} size="small" title="Approve" disabled={busy}
                 onPress={() => update('review_member', { p_user: member.id, p_approve: true })} />
+            </View>
+          ) : confirm === 'withdraw' ? (
+            <View style={styles.group}>
+              <Body bold>Withdraw field access for {member.name}?</Body>
+              <Muted>This removes the crew assignment and requires new company approval before rejoining. Offline access lasts until the next check or expiry. Separate company administrator rights and copies of files are unaffected.</Muted>
+              <Button title="Confirm withdrawal" variant="danger" disabled={busy}
+                onPress={() => update('withdraw_approval', { p_user: member.id })} />
+            </View>
+          ) : current && confirm ? (
+            <View style={styles.group}>
+              <Body bold>{confirm === 'remove' ? 'Remove ' + member.name + ' from ' + current.name + '?' :
+                roleAction + ' on ' + current.name + '?'}</Body>
+              <Muted>{confirm === 'remove' ?
+                'They will lose access to this crew and return to planter status. They stay approved and can be assigned again.' :
+                boss ? 'They will lose crew management access and stay on this crew as a planter.' :
+                  'They will be able to manage this crew and add approved planters by email.'}</Muted>
+              <Button title={confirm === 'remove' ? 'Confirm removal' : 'Confirm role change'} disabled={busy}
+                variant={confirm === 'remove' || boss ? 'danger' : 'primary'} onPress={() => confirm === 'remove' ?
+                  update('unassign_member', { p_user: member.id }) :
+                  update('set_member_role', { p_user: member.id, p_role: boss ? 'planter' : 'crew-boss' })} />
             </View>
           ) : <>
             {crews.map(c => (
@@ -194,8 +225,14 @@ function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) 
                 <Text style={styles.label}>{c.name}</Text>
               </Pressable>
             ))}
+            {boss && crew && crew !== member.crewId ? <Muted>Saving moves this crew boss to the selected crew with their management permissions.</Muted> : null}
             <Button title="Save assignment" disabled={busy || !crew || crew === member.crewId}
               onPress={() => update('assign_crew', { p_user: member.id, p_crew: crew })} />
+            <Button title="Withdraw approval" variant="danger" disabled={busy} onPress={() => setConfirm('withdraw')} />
+            {current && <>
+              <Button title={roleAction} variant="secondary" disabled={busy} onPress={() => setConfirm('role')} />
+              <Button title="Remove from crew" variant="danger" disabled={busy} onPress={() => setConfirm('remove')} />
+            </>}
           </>}
           {busy && <ActivityIndicator color={colors.primaryInk} />}
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

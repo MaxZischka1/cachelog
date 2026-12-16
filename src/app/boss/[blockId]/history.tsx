@@ -1,3 +1,5 @@
+import { useAccount } from '../../../ui/accountContext';
+import { requireVerifiedCrew } from '../../../ui/plan/crewEdits';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Text } from 'react-native';
@@ -15,6 +17,7 @@ import { font, spacing } from '../../../ui/theme';
 
 /** Published versions, newest first. Tap to see what changed; revert publishes a copy as a new version. */
 export default function HistoryScreen() {
+  const { members } = useAccount();
   const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const store = useStore();
@@ -29,6 +32,12 @@ export default function HistoryScreen() {
 
   const doRevert = async (target: PlanVersion) => {
     if (!latest) return;
+    try {
+      requireVerifiedCrew(target.content, members);
+    } catch (e) {
+      showError('This version has an outdated crew', e);
+      return;
+    }
     if (draft) {
       const go = await confirm(
         'Discard the draft first?',

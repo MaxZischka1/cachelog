@@ -16,13 +16,13 @@ const maps: BackupMaps = {
   repair: async () => null,
 };
 
-const settings = (over: Partial<DeviceSettings> = {}): DeviceSettings => ({ deviceId: 'old-phone', userName: 'Jess', role: 'planter', ...over });
+const settings = (over: Partial<DeviceSettings> = {}): DeviceSettings => ({ deviceId: 'old-phone', userName: 'Jess', role: 'planter', accountId: 'p1', workspaceId: 'crew', ...over });
 const ctx = (deviceId: string) => ({ blockId: 'blk1', day: '2026-05-12', deviceId, author: 'Jess' });
 const bag = (deviceId: string, count = 300) => makeEntry('bagup', { planterId: 'p1', cacheId: 'c1', trees: [{ species: 'Sx', count }] }, ctx(deviceId));
 
 async function oldPhone() {
   const s = new MemoryStore();
-  await s.saveSettings(settings({ activeBlockId: 'blk1', crewRadioPeers: [{ blockId: 'blk1', planterId: 'p1', peerId: 'x', peerPublicKey: 'SECRET' }] }));
+  await s.saveSettings(settings({ role: 'crew-boss', activeBlockId: 'blk1', crewRadioPeers: [{ blockId: 'blk1', planterId: 'p1', peerId: 'x', peerPublicKey: 'SECRET' }] }));
   await s.saveBlock(sampleBlock());
   await s.addVersion(sampleVersion(1));
   await s.addVersion(sampleVersion(2));
@@ -34,7 +34,7 @@ async function oldPhone() {
 
 async function newPhone() {
   const s = new MemoryStore();
-  await s.saveSettings(settings({ deviceId: 'new-phone' }));
+  await s.saveSettings(settings({ deviceId: 'new-phone', role: 'crew-boss' }));
   return s;
 }
 
@@ -77,7 +77,7 @@ describe('restoring', () => {
     expect(await target.listVersions('blk1')).toHaveLength(2);
     expect(await target.getDraft('blk1')).not.toBeNull();
     const after = await target.getSettings();
-    expect(after).toMatchObject({ deviceId: 'new-phone', role: 'planter', activeBlockId: 'blk1' });
+    expect(after).toMatchObject({ deviceId: 'new-phone', role: 'crew-boss', activeBlockId: 'blk1' });
     expect(after?.crewRadioPeers).toBeUndefined();
     // Attribution stays with the phone that logged it.
     expect((await target.listLog('blk1')).every((e) => e.deviceId === 'old-phone')).toBe(true);
@@ -193,6 +193,7 @@ describe('former phone of the same planter', () => {
   };
   const backupFrom = async (over: Partial<DeviceSettings> = {}) => {
     const s = await oldPhone();
+    await s.deleteDraft('blk1');
     await s.saveSettings(settings({ planterId: 'p1', activeBlockId: 'blk1', ...over }));
     return (await roundTrip(s)).file;
   };
@@ -229,7 +230,7 @@ describe('former phone of the same planter', () => {
     const file = await backupFrom();
     const boss = await planterPhone({ role: 'crew-boss', planterId: undefined });
     expect(canAdoptFormerDevice(file, (await boss.getSettings())!)).toBe(false);
-    expect((await restoreBackup(boss, file, maps, { adoptFormerDevice: true })).formerDeviceAdopted).toBe(false);
+    await expect(restoreBackup(boss, file, maps, { adoptFormerDevice: true })).rejects.toThrow(BackupFileError);
     expect((await boss.getSettings())!.formerDevices).toBeUndefined();
   });
 
@@ -241,11 +242,11 @@ describe('former phone of the same planter', () => {
     expect(canAdoptFormerDevice(await backupFrom(), { ...mine, planterId: undefined })).toBe(false);
   });
 
-  test('an older backup without a planter is judged by the entries that phone logged', async () => {
+  test('an older backup without a planter cannot establish ownership', async () => {
     const file = await backupFrom();
     delete file.from.planterId;
     const mine = settings({ deviceId: 'new-phone', planterId: 'p1' });
-    expect(canAdoptFormerDevice(file, mine)).toBe(true);
+    expect(canAdoptFormerDevice(file, mine)).toBe(false);
     expect(canAdoptFormerDevice(file, { ...mine, planterId: 'p2' })).toBe(false);
     file.blocks[0].log = [];
     expect(canAdoptFormerDevice(file, mine)).toBe(false);

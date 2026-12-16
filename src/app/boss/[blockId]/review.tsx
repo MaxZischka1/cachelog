@@ -1,3 +1,5 @@
+import { useAccount } from '../../../ui/accountContext';
+import { reconcileCrew } from '../../../ui/plan/crewEdits';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { assignmentFor, serializeSuggestion, SUGGESTION_FILE_EXTENSION } from '../../../core/plan';
 import { shareTextFile } from '../../../ui/files';
@@ -20,6 +22,7 @@ import { font, radius, spacing } from '../../../ui/theme';
 
 /** Review the draft as a plain-language diff + ghosted map, then publish a numbered version. */
 export default function ReviewScreen() {
+  const { members } = useAccount();
   const styles = useStyles();
   const { blockId } = useLocalSearchParams<{ blockId: string }>();
   const plan = usePlanDraft(blockId);
@@ -90,6 +93,7 @@ export default function ReviewScreen() {
   }
 
   const content = plan.draft.content;
+  const staleCrew = reconcileCrew(content, members) !== content;
   const notesChanged = notes !== undefined && notes.trim() !== (content.notes ?? '');
   const missing = missingEmergency(plan.block.emergency);
   const cacheIds = new Set(content.caches.map(cache => cache.id));
@@ -102,15 +106,20 @@ export default function ReviewScreen() {
     <Screen
       footer={
         <>
-          <Button title={`Publish v${(plan.latest?.version ?? 0) + 1} and send`} subtitle={fmtDay(plan.draft.content.day)} size="big" disabled={!plan.dirty && !notesChanged} busy={busy} onPress={doPublish} />
+          <Button title={`Publish v${(plan.latest?.version ?? 0) + 1} and send`} subtitle={fmtDay(plan.draft.content.day)} size="big" disabled={staleCrew || (!plan.dirty && !notesChanged)} busy={busy} onPress={doPublish} />
           <View style={styles.minor}>
-            <Button style={styles.flex} title="Suggest instead" size="small" variant="ghost" accessibilityLabel="Send as a suggestion to whoever publishes this block's plan" disabled={!plan.dirty || busy} onPress={doSuggest} />
+            <Button style={styles.flex} title="Suggest instead" size="small" variant="ghost" accessibilityLabel="Send as a suggestion to whoever publishes this block's plan" disabled={staleCrew || !plan.dirty || busy} onPress={doSuggest} />
             <Button style={styles.flex} title="Discard draft" size="small" variant="ghost" onPress={doDiscard} />
           </View>
         </>
       }
     >
       <Stack.Screen options={{ title: 'Review changes' }} />
+      {staleCrew && <Card title="Crew update required" tone="warning">
+        <Text style={styles.change}>Check the people and assignments on this plan before publishing.</Text>
+        <Button title="Review crew" variant="secondary"
+          onPress={() => router.dismissTo({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
+      </Card>}
       <View style={styles.mapWrap}>
         <BlockMap
           block={plan.block}

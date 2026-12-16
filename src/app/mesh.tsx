@@ -1,3 +1,4 @@
+import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../core/planterAccess';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect } from 'react';
 import { Pressable, Text, TextInput } from 'react-native';
@@ -35,7 +36,7 @@ export default function MeshScreen() {
     return <Screen><Muted>{switchError || 'Opening block radio…'}</Muted></Screen>;
   }
   const radio = planter ?? boss;
-  return radio ? <RadioPanel radio={radio} /> : <Screen><Muted>Choose your crew role to set up a radio.</Muted></Screen>;
+  return radio ? <RadioPanel radio={radio} /> : <Screen><Muted>Radio unavailable for this account.</Muted></Screen>;
 }
 
 function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
@@ -64,6 +65,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
       const picked = await pickFile();
       if (!picked || !block) return;
       const file = parsePlanFile(await readTextFile(picked.uri));
+      if (!includesPlanter(file.version, await store.getSettings())) throw new Error(PLAN_FOR_OTHER_ACCOUNT);
       if (file.block.id !== block.id) throw new Error('That plan file is for a different block.');
       if (!bossRadioOf(file.block)) throw new Error('That plan file does not name your crew boss’s radio. Ask them to connect their radio, then share the plan again.');
       await store.saveBlock({ ...block, bossRadio: file.block.bossRadio });

@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from './accountContext';
 import { makeStyles, useColors } from './appearance';
 import { showError } from './alerts';
+import { MyCrew } from './MyCrew';
 import { Organization } from './Organization';
 import { useSettings } from './store';
 import { typo } from './theme';
@@ -13,7 +14,7 @@ import { typo } from './theme';
 const Menu = createContext<() => void>(() => {});
 export const useSidebar = () => useContext(Menu);
 export function Sidebar({ children }: React.PropsWithChildren) {
-  const [page, setPage] = useState<'menu' | 'company'>();
+  const [page, setPage] = useState<'menu' | 'company' | 'crew'>();
   const { settings } = useSettings();
   const { email, directory, signOut } = useAccount();
   const styles = useStyles();
@@ -27,7 +28,7 @@ export function Sidebar({ children }: React.PropsWithChildren) {
   return <Menu.Provider value={() => setPage('menu')}>
     {children}
     <Modal visible={!!page} transparent animationType="fade" onRequestClose={close}>
-      {page === 'company' ? <Organization onClose={close} /> :
+      {page === 'crew' && directory?.membership?.role === 'crew-boss' ? <MyCrew onClose={close} /> : page === 'company' ? <Organization onClose={close} /> :
         <View style={styles.overlay}>
           <SafeAreaView style={styles.pane}>
             <ScrollView contentContainerStyle={{ padding: 20, gap: 6 }}>
@@ -37,10 +38,13 @@ export function Sidebar({ children }: React.PropsWithChildren) {
                   <Ionicons name="close" size={26} color={c.text} />
                 </Pressable>
               </View>
-              <Text style={styles.detail}>{email ?? 'Offline workspace'}</Text>
+              <Text style={styles.detail}>{email}</Text>
               {directory?.membership ? <Text style={styles.label}>{[directory.membership.companyName, directory.membership.crewName].filter(Boolean).join(' · ')}</Text> : null}
               <View style={styles.rule} />
-              {settings?.role === 'crew-boss' ? row('layers-outline', 'Blocks', () => go('/boss')) : <>
+              {directory?.membership?.role === 'crew-boss' ? <>
+                {row('layers-outline', 'Blocks', () => go('/boss'))}
+                {row('people-outline', 'My crew', () => setPage('crew'))}
+              </> : <>
                 {row('play-circle-outline', 'Start planting', () => go('/planter/log'))}
                 {row('documents-outline', 'Plans', () => go('/planter'))}
                 {row('calendar-outline', 'Previous days', () => go('/planter/days'))}
@@ -49,7 +53,7 @@ export function Sidebar({ children }: React.PropsWithChildren) {
               <View style={styles.rule} />
               {email ? row('people-outline', 'Organization', () => setPage('company')) : null}
               {row('settings-outline', 'Settings', () => go('/settings'))}
-              {row(email ? 'log-out-outline' : 'log-in-outline', email ? 'Sign out' : 'Sign in with email', () => {
+              {row('log-out-outline', 'Sign out', () => {
                 close();
                 router.dismissTo('/');
                 signOut().catch(e => showError('Could not switch accounts', e));

@@ -1,10 +1,10 @@
 # Enable company accounts
 
-The bundled public configuration targets the Cachelog pilot in Canada Central. The migrations are already applied there. For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. Plans, maps, notes and tree counts stay on the device. Signing in on a second device restores membership only.
+The bundled public configuration targets the Cachelog pilot in Canada Central. Check the migration history before rollout. Crew roles require [the third migration](migrations/20261215000300_crew_roles.sql). For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. Plans, maps, notes and tree counts stay on the device. Signing in on a second device restores membership only.
 
 ## Configure Supabase
 
-1. Run [all migrations](migrations/) once in filename order as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the six RPCs in the migration need client access.
+1. Run [all migrations](migrations/) once in filename order as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the ten public RPC wrappers need client access.
 2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use a code in each email body, for example `<p>Your Cachelog sign-in code is {{ .Token }}</p>`. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
 3. Set these values in the Expo project's local `.env.local` or corresponding build environment, then restart Expo or rebuild. Use the project URL without a path.
 
@@ -41,6 +41,16 @@ $$;
 Refresh the administrator's directory and create a crew. On a second device, sign in with a different email and request the company. Check that the administrator sees the verified email, approves the request and assigns the crew in separate steps. Refresh after each step on the applicant's device. A rejected applicant can apply again. Pending and approved applicants cannot join another company.
 
 To revoke admin rights, delete only the matching row from `cachelog_private.admins` using both IDs in the SQL editor. This takes effect for subsequent server actions. Membership is separate. Revocation cannot withdraw files already shared to a phone.
+
+## Crew roles
+
+An administrator approves a request, assigns a crew and can then promote an assigned member to crew boss. Existing members default to planter. Administrator permissions remain separate. An administrator without a crew assignment can manage the company.
+
+A crew boss can list names and account IDs of approved planters on their own crew. They can enter the exact verified email of an approved, unassigned planter from the same company. Matching ignores case and surrounding spaces. The response omits account details and eligibility. Refresh the crew list to see who joined. Bosses cannot move an assigned planter or grant approval.
+
+Removing a crew assignment also removes boss privileges. The person remains approved by the company and can receive a new assignment, including by email. This action cannot erase previously delivered field data.
+
+For offboarding, use **Withdraw approval**. The [fourth migration](migrations/20261215000400_withdraw_approval.sql) clears the crew and resets the field role. A crew boss cannot add the person again without a new application and company approval. Revoke any separate company administrator grant as well. Offline phones can retain field access until verification expires. Previously exported copies cannot be withdrawn.
 
 ## Local regression test
 

@@ -5,7 +5,10 @@ import type { DaySummary } from './reconcile';
 
 /** RFC 4180 field: quoted when it contains a comma, double quote, CR or LF; quotes doubled. */
 export function csvField(v: string | number): string {
-  const s = String(v);
+  // Spreadsheet programs may evaluate a quoted name as a formula. Keep numbers numeric.
+  const text = String(v);
+  const suspect = typeof v === 'string' && /^\s*[=+@\-＝＋＠－]/u.test(text) && !/^-\d+(?:\.\d+)?$/.test(text);
+  const s = suspect ? "'" + text : text;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

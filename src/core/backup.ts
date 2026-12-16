@@ -7,6 +7,7 @@
  * Restoring only adds. It never replaces or deletes, never takes another phone's ID, and can be run
  * twice with the same result. Pure logic: map pictures are written by `BackupMaps`, passed in.
  */
+import { includesPlanter, signedPlanter } from './planterAccess';
 import type { Store } from './store';
 import { parsePlanFile } from './plan/planFile';
 import { isValidLogEntry } from './tally/logFile';
@@ -34,7 +35,7 @@ export interface BackupFile {
    * (except that a planter may choose to count the old deviceId as their own, see `canAdoptFormerDevice`).
    * `planterId` is absent in older backups.
    */
-  from: { deviceId: string; userName: string; role: Role; planterId?: ID };
+  from: { deviceId: string; userName: string; role: Role; planterId?: ID; accountId?: ID; workspaceId?: ID };
   activeBlockId?: ID;
   blocks: BackupBlock[];
 }
@@ -65,7 +66,9 @@ export async function makeBackup(store: Store): Promise<BackupFile> {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role, ...(settings.role === 'planter' && settings.planterId ? { planterId: settings.planterId } : {}) },
+    from: { deviceId: settings.deviceId, userName: settings.userName, role: settings.role,
+      accountId: settings.accountId, workspaceId: settings.workspaceId,
+      ...(settings.role === 'planter' && settings.planterId ? { planterId: settings.planterId } : {}) },
     ...(settings.activeBlockId ? { activeBlockId: settings.activeBlockId } : {}),
     blocks,
   };
@@ -160,7 +163,10 @@ export function parseBackup(text: string): ParsedBackup {
     format: 'cachelog-backup',
     formatVersion: 1,
     exportedAt: raw.exportedAt,
-    from: { deviceId: from.deviceId, userName: from.userName, role: from.role === 'crew-boss' ? 'crew-boss' : 'planter', ...(typeof from.planterId === 'string' && from.planterId ? { planterId: from.planterId } : {}) },
+    from: { deviceId: from.deviceId, userName: from.userName,
+      accountId: typeof from.accountId === 'string' ? from.accountId : undefined,
+      workspaceId: typeof from.workspaceId === 'string' ? from.workspaceId : undefined,
+      role: from.role === 'crew-boss' ? 'crew-boss' : 'planter', ...(typeof from.planterId === 'string' && from.planterId ? { planterId: from.planterId } : {}) },
     ...(typeof raw.activeBlockId === 'string' ? { activeBlockId: raw.activeBlockId } : {}),
     blocks,
   };
@@ -205,7 +211,27 @@ export interface RestoreOptions {
   onBlock?: (n: number, of: number, name: string) => void;
 }
 
+/** Keep signed-in restores in the same workspace, even when names and device IDs match.
+ * Backup files are portable JSON. These checks prevent accidental mixing, not file tampering. */
+export function checkBackupOwner(file: BackupFile, settings: DeviceSettings | null) {
+  const { from } = file;
+  if (!settings) throw new BackupFileError('Sign in before restoring a backup.');
+  if (!settings.accountId || !settings.workspaceId || settings.accountId !== from.accountId ||
+      settings.workspaceId !== from.workspaceId || settings.role !== from.role) {
+    throw new BackupFileError('Restore a backup made with this account, workspace and role. Older backups without account details cannot be restored here.');
+  }
+  if (settings.role === 'planter') {
+    const id = signedPlanter(settings);
+    if (!id || id !== from.planterId || file.blocks.some(b => b.draft ||
+        b.versions.some(v => !includesPlanter(v, settings)) ||
+        b.log.some(e => (e.type === 'bagup' || e.type === 'tally' || e.type === 'plan-read') && e.planterId !== id))) {
+      throw new BackupFileError('This backup contains records outside your planter account.');
+    }
+  }
+}
+
 export async function restoreBackup(store: Store, file: BackupFile, maps: BackupMaps, opts: RestoreOptions = {}): Promise<RestoreReport> {
+  checkBackupOwner(file, await store.getSettings());
   const report: RestoreReport = { blocksAdded: [], versionsAdded: 0, entriesAdded: 0, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: false, notes: [] };
   let n = 0;
   for (const item of file.blocks) {
@@ -282,22 +308,15 @@ export async function restoreBackup(store: Store, file: BackupFile, maps: Backup
 /**
  * Whether the backup's phone can be counted as this planter's own earlier phone. Only a planter phone
  * restoring a planter backup of the SAME planter qualifies. A crew boss phone never does, so opening a
- * planter's backup cannot turn that planter's entries into the boss's. Backups from before `from.planterId`
- * existed are accepted only if the entries that phone logged name this planter and nobody else.
+ * planter's backup cannot turn that planter's entries into the boss's.
  */
 export function canAdoptFormerDevice(file: BackupFile, settings: DeviceSettings): boolean {
-  const mine = settings.planterId;
-  if (settings.role !== 'planter' || !mine) return false;
+  const mine = signedPlanter(settings);
+  if (!mine || file.from.planterId !== mine || file.from.accountId !== mine ||
+      !settings.workspaceId || settings.workspaceId !== file.from.workspaceId) return false;
   if (file.from.role !== 'planter' || !file.from.deviceId || file.from.deviceId === settings.deviceId) return false;
-  if (file.from.planterId !== undefined && file.from.planterId !== mine) return false;
-  const named = new Set<string>();
-  for (const b of file.blocks) {
-    for (const e of b.log) {
-      if (e.deviceId === file.from.deviceId && 'planterId' in e && e.planterId) named.add(e.planterId);
-    }
-  }
-  if (named.size > 1 || (named.size === 1 && !named.has(mine))) return false;
-  return file.from.planterId === mine || named.has(mine);
+  return !file.blocks.some(b => b.log.some(e =>
+    e.deviceId === file.from.deviceId && 'planterId' in e && e.planterId && e.planterId !== mine));
 }
 
 /** Earlier phones that still count as this planter's own: only while this phone is a planter phone for that same planter. */

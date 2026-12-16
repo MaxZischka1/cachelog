@@ -1,3 +1,4 @@
+import { DataNotice } from './DataNotice';
 import React, { useState } from 'react';
 import { Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,8 +9,8 @@ import { Ridgeline } from './Ridgeline';
 import { Screen } from './Screen';
 import { radii, typo } from './theme';
 
-export function Login({ onLogin, offline, message }: {
-  onLogin: (user: Session) => Promise<void>; offline: () => Promise<void>; message: string;
+export function Login({ onLogin, message }: {
+  onLogin: (user: Session) => Promise<void>; message: string;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -43,7 +44,7 @@ export function Login({ onLogin, offline, message }: {
       <Ridgeline height={short || sent ? 110 : 184} />
       <View style={styles.form}>
         <Text style={styles.brand} accessibilityRole="header">{sent ? 'Check your email' : 'Cachelog'}</Text>
-        <Text style={styles.intro}>{sent ? (link ? 'Copy the link from the email to ' + address + ' and paste it here without opening it.' : 'Enter the sign-in code sent to ' + address + '.') : 'Sign in to join your planting company and crew.'}</Text>
+        <Text style={styles.intro}>{sent ? (link ? 'Copy the link from the email to ' + address + ' and paste it here without opening it.' : 'Enter the sign-in code sent to ' + address + '.') : 'Use your own email to join your company or open your assigned crew.'}</Text>
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}</Text>
           <TextInput key={String(sent) + String(link)} accessibilityLabel={sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}
@@ -55,15 +56,17 @@ export function Login({ onLogin, offline, message }: {
         </View>
         {notice ? <Text accessibilityRole="alert" style={styles.note}>{notice}</Text> : null}
         {configured ? <Button title={sent ? 'Verify and sign in' : 'Email me a code'} busy={busy} disabled={!valid} onPress={submit} />
-          : <Text style={styles.note}>Email sign-in is not configured for this build. You can still use your local plans below.</Text>}
+          : <Text style={styles.note}>This build is missing its sign-in configuration. Contact your company.</Text>}
         {sent ? <View>
           <Button title={link ? 'Enter a code instead' : 'Got a link instead?'} variant="secondary" disabled={busy} onPress={() => { setLink(!link); setCode(''); setNotice(''); }} />
           <Button title="Send another code" variant="ghost" disabled={busy} onPress={() => run(send)} />
           <Button title="Change email" variant="ghost" disabled={busy} onPress={() => { setSent(false); setLink(false); setNotice(''); }} />
         </View> : null}
         <View style={styles.local}>
-          <Button title="Continue offline" variant="secondary" disabled={busy} onPress={() => run(offline)} />
-          <Text style={styles.note}>Offline plans and logs stay on this device, separate from your company workspace.</Text>
+          <Text style={styles.label}>Your field account</Text>
+          <Text style={styles.note}>New members start as planters. Your company approves access and assigns your crew. Only a company administrator can grant crew boss access.</Text>
+          <Text style={styles.note}>Sign in before leaving coverage. On an authorized phone, field access lasts up to seven days for planters and 24 hours for crew bosses between checks.</Text>
+          <DataNotice />
         </View>
       </View>
     </Screen>

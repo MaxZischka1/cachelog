@@ -33,27 +33,37 @@ export const togglePlanterOnCache = (planterId: ID, cacheId: ID) => (c: PlanCont
   return setAssignment(planterId, a?.pieceId, a?.cacheId === cacheId ? undefined : cacheId)(c);
 };
 
-export function parseNames(text: string): string[] {
-  return text.split(/[,\n]/).map((n) => n.trim()).filter(Boolean);
+/** Identity comes from the verified roster. Even two people with identical names stay distinct. */
+export const addMembers = (members: readonly Planter[]) => (content: PlanContent) =>
+  members.reduce((plan, { id, name }) => upsertPlanter({ id, name })(plan), content);
+
+export function memberLabel(member: Planter, members: readonly Planter[]) {
+  const duplicate = members.some(m => m.id !== member.id && m.name.toLowerCase() === member.name.toLowerCase());
+  return duplicate ? `${member.name} · ${member.id.slice(0, 8)}` : member.name;
 }
 
-export const addPlanters = (names: string[], newId: () => ID) => (c: PlanContent): PlanContent => {
-  const taken = new Set(c.planters.map((p) => p.name.toLowerCase()));
-  return names.reduce((plan, name) => {
-    if (taken.has(name.toLowerCase())) return plan;
-    taken.add(name.toLowerCase());
-    return upsertPlanter({ id: newId(), name })(plan);
-  }, c);
-};
+/** Return the original object when valid. Never infer an account from a name or transfer an assignment. */
+export function reconcileCrew(content: PlanContent, members: readonly Planter[]): PlanContent {
+  const roster = new Map(members.map(m => [m.id, m.name]));
+  const included = new Set<ID>();
+  const planters: Planter[] = [];
+  for (const p of content.planters) {
+    const name = roster.get(p.id);
+    if (!name || included.has(p.id)) continue;
+    included.add(p.id);
+    planters.push(name === p.name ? p : { id: p.id, name });
+  }
+  const assignments = content.assignments.filter(a => included.has(a.planterId));
+  if (planters.length === content.planters.length && assignments.length === content.assignments.length &&
+      planters.every((p, i) => p === content.planters[i])) return content;
+  return { ...content, planters, assignments };
+}
 
-/** Bring a roster over from another block. Ids are kept: they identify the same person. */
-export const copyCrew = (planters: Planter[]) => (c: PlanContent): PlanContent => {
-  const ids = new Set(c.planters.map((p) => p.id));
-  const names = new Set(c.planters.map((p) => p.name.toLowerCase()));
-  return planters
-    .filter((p) => !ids.has(p.id) && !names.has(p.name.toLowerCase()))
-    .reduce((plan, p) => upsertPlanter(p)(plan), c);
-};
+export function requireVerifiedCrew(content: PlanContent, members: readonly Planter[]) {
+  if (content !== reconcileCrew(content, members)) {
+    throw new Error('This plan has outdated crew details. Open Crew and review the roster before sending.');
+  }
+}
 
 export interface CrewRow {
   planter: Planter;

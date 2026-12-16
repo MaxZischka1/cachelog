@@ -190,7 +190,6 @@ function PlanContent() {
         </List>
         <List>
           <ListRow icon="folder-open-outline" title={flow.busy ? 'Opening plan…' : 'Open plan file'} disabled={flow.busy} onPress={flow.pick} />
-          <ListRow icon="person-outline" title={d.planter ? 'Change planter' : 'Pick your name'} subtitle={d.planter?.name} onPress={() => router.push('/planter/who')} />
         </List>
         <Text style={styles.meta}>Plan v{d.latest.version} · Published {fmtDateTime(d.latest.publishedAt)} by {d.latest.author}</Text>
       </ScrollView>

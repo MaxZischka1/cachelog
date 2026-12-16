@@ -77,7 +77,7 @@ export default function PlanEditor() {
         <PlanMapEditor block={plan.block} content={content} onEdit={plan.edit} footer={reviewButton} pins={pins.mapPins} />
       ) : tab === 'crew' ? (
         <Screen footer={reviewButton}>
-          <PlantersPanel blockId={blockId} content={content} onEdit={plan.edit} />
+          <PlantersPanel content={content} onEdit={plan.edit} />
         </Screen>
       ) : (
         <Screen footer={reviewButton}>

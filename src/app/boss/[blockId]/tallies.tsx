@@ -5,7 +5,7 @@ import { today } from '../../../core/plan';
 import { formatCents, payrollCsv, piecesCsv, talliesCsv } from '../../../core/tally';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
 import type { PieceStatus } from '../../../core/types';
-import { choose, showError } from '../../../ui/alerts';
+import { choose, confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { List, ListRow } from '../../../ui/List';
@@ -59,6 +59,8 @@ export default function TalliesScreen() {
       { label: 'Piece completion', value: 'pieces' },
     ]);
     if (!which) return;
+    if (which === 'payroll' && !await confirm('Share payroll?',
+      `${block.name} · ${day}\n\nThis CSV includes names, counts and earnings for ${summary.planters.length} people. Share it only with an authorized payroll recipient.`, 'Continue')) return;
     try {
       const content = which === 'tallies' ? talliesCsv(plan, log) : which === 'payroll' ? payrollCsv(summary) : piecesCsv(summary);
       await shareTextFile(`${safeFileName(block.name)}-${day}-${which}.csv`, content, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text' });

@@ -1,3 +1,4 @@
+import { includesPlanter } from '../../core/planterAccess';
 import { assignmentFor } from '../../core/plan';
 import { activeRadioAssignment } from '../meshAssignment';
 import { useBlock, useLatestVersion, useSettings } from '../store';
@@ -10,7 +11,9 @@ export function usePlanterData() {
   const versionQuery = useLatestVersion(blockId);
   // Queries retain their previous result while refreshing. Never use another block’s plan.
   const block = blockQuery.data?.id === blockId ? blockQuery.data : null;
-  const latest = versionQuery.data?.blockId === blockId ? versionQuery.data : null;
+  const candidate = versionQuery.data?.blockId === blockId ? versionQuery.data : null;
+  const unmatched = !!candidate && !includesPlanter(candidate, settings);
+  const latest = unmatched ? null : candidate;
 
   const plan = latest?.content ?? null;
   const planter = plan && settings?.planterId ? plan.planters.find((p) => p.id === settings.planterId) ?? null : null;
@@ -19,6 +22,6 @@ export function usePlanterData() {
   const piece = plan && assignment ? plan.pieces.find((p) => p.id === assignment.pieceId) ?? null : null;
   const cache = plan && assignment?.cacheId ? plan.caches.find((c) => c.id === assignment.cacheId) ?? null : null;
 
-  const loading = settingsLoading || (!!blockId && ((!block && blockQuery.loading) || (!latest && versionQuery.loading)));
-  return { settings, update, blockId, block: block ?? null, latest: latest ?? null, plan, planter, assignment, radioAssignment, piece, cache, loading };
+  const loading = settingsLoading || (!!blockId && ((!block && blockQuery.loading) || (!candidate && versionQuery.loading)));
+  return { settings, update, unmatched, blockId, block: block ?? null, latest: latest ?? null, plan, planter, assignment, radioAssignment, piece, cache, loading };
 }

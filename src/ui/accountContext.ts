@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react';
 import type { Directory } from '../core/account';
 type Account = {
+  rosterReady: boolean;
+  members: {id: string; name: string}[];
+  userId: string;
+  verifiedAt: number;
   email: string | null;
   directory: Directory | null;
   refresh: () => Promise<void>;

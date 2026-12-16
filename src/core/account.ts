@@ -3,7 +3,8 @@ export type Company = { id: string; name: string };
 export type Directory = {
   companies: Company[];
   membership: null | {
-    name?: string;
+    name: string;
+    role: 'planter' | 'crew-boss';
     companyId: string;
     companyName: string;
     status: 'pending' | 'approved' | 'rejected';

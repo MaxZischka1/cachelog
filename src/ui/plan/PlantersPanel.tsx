@@ -3,34 +3,48 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { loadList } from '../../core/plan';
 import type { ID, PlanContent } from '../../core/types';
-import { showError } from '../alerts';
+import { confirm, showError } from '../alerts';
 import { Button } from '../Button';
 import { Card } from '../Card';
 import { fmtCountsInline, fmtInt } from '../format';
-import { useOtherCrew } from '../hooks/useOtherCrew';
+import { useAccount } from '../accountContext';
 import { EmptyState, Section } from '../Section';
 import { makeStyles, useColors } from '../appearance';
 import { font, radii, spacing, touch } from '../theme';
-import { copyCrew, crewByNeed, type CrewRow } from './crewEdits';
+import { memberLabel, reconcileCrew, crewByNeed, type CrewRow } from './crewEdits';
 import { AddPlanters, PlanterSheet } from './CrewSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
 
 /** The crew at a glance, one row each. Tap a row to change that planter. */
-export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; content: PlanContent; onEdit: Edit }) {
+export function PlantersPanel({ content, onEdit }: { content: PlanContent; onEdit: Edit }) {
   const colors = useColors();
   const styles = useStyles();
   const [open, setOpen] = useState<ID | null>(null);
-  const other = useOtherCrew(blockId);
+  const { members, rosterReady, refresh } = useAccount();
+  if (!rosterReady) return <Card title="Checking your crew">
+    <Text style={styles.body}>Connect to load the verified roster before editing assignments.</Text>
+    <Button title="Refresh roster" onPress={() => refresh().catch(e => showError('Could not load crew', e))} />
+  </Card>;
+  const verified = reconcileCrew(content, members);
+  const removed = content.planters.filter(p => !members.some(m => m.id === p.id));
+  const repair = async () => {
+    const message = removed.length
+      ? `Remove ${removed.map(p => p.name).join(', ')} and their assignments from this plan? Previous versions and tallies stay unchanged.`
+      : 'Use current crew names and remove any assignments without a verified planter?';
+    if (await confirm('Update this plan?', message, 'Update')) {
+      await run(c => reconcileCrew(c, members));
+    }
+  };
   const run = (fn: (c: PlanContent) => PlanContent) => onEdit(fn).catch((e) => showError('Could not save the change', e));
 
-  const { needs, placed } = crewByNeed(content);
+  const { needs, placed } = crewByNeed(verified);
   // The warning icon and the words carry the flag, not colour alone.
   const row = ({ planter: p, where }: CrewRow, needsWork: boolean) => (
     <Pressable key={p.id} accessibilityRole="button" onPress={() => setOpen(p.id)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
       {needsWork ? <Ionicons name="alert-circle" size={22} color={colors.warning} /> : null}
       <View style={styles.flex}>
-        <Text style={styles.name}>{p.name}</Text>
+        <Text style={styles.name}>{memberLabel(p, members)}</Text>
         <Text style={[styles.where, needsWork && styles.missing]}>{where}</Text>
       </View>
       <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
@@ -39,20 +53,16 @@ export function PlantersPanel({ blockId, content, onEdit }: { blockId: ID; conte
 
   return (
     <View style={styles.wrap}>
+      {verified !== content && (
+        <Card title="Review crew changes" tone="warning">
+          <Text style={styles.body}>{removed.length
+            ? `These names have no matching crew account: ${removed.map(p => p.name).join(', ')}. Check My crew or remove them before publishing.`
+            : 'Refresh names and remove outdated assignments before publishing.'}</Text>
+          <Button title="Update this plan" variant="secondary" onPress={repair} />
+        </Card>
+      )}
       <AddPlanters content={content} onAdd={(fn) => void run(fn)} />
-      {content.planters.length === 0 ? (
-        <>
-          {other ? (
-            <Button
-              title={`Copy the crew from ${other.blockName}`}
-              subtitle={`${other.planters.length} ${other.planters.length === 1 ? 'planter' : 'planters'}`}
-              size="big"
-              onPress={() => void run(copyCrew(other.planters))}
-            />
-          ) : null}
-          <EmptyState title="No planters yet" message="Type or paste your crew above. Then tap a piece on the map to put people on it." />
-        </>
-      ) : (
+      {verified.planters.length > 0 && (
         <>
           {needs.length ? (
             <Section title={`Needs a piece or cache (${needs.length})`}>

@@ -22,10 +22,9 @@ import { parseTreeCount } from '../../../ui/planter/treeCount';
 import { createBagGuard } from '../../../ui/planter/bagGuard';
 import { speciesForCache } from '../../../ui/planter/loadSelection';
 import { DayStrip } from '../../../ui/planter/DayStrip';
-import { NameList } from '../../../ui/planter/NameList';
+import { PLAN_FOR_OTHER_ACCOUNT } from '../../../core/planterAccess';
 import type { Held } from '../../../ui/planter/notice';
 import { usePins } from '../../../ui/pins';
-import { matchPlanter } from '../../../ui/planterMatch';
 import { BagRow } from '../../../ui/planter/BagRow';
 import { LogPad } from '../../../ui/planter/LogPad';
 import { QuickPinSheet } from '../../../ui/planter/QuickPin';
@@ -112,14 +111,6 @@ function TodayContent() {
   const last = my.data?.last ?? null;
   const recentSpecies = last?.blockId === d.blockId ? last?.trees[0]?.species : undefined;
   const species = current?.species ?? speciesForCache(cache, speciesOptions, recentSpecies);
-  // The name typed at setup usually is the roster name: don't ask twice.
-  const match = !d.planter && d.plan && d.settings ? matchPlanter(d.settings.userName, d.plan.planters) : undefined;
-  const matchId = match?.id;
-  const update = d.update;
-  useEffect(() => {
-    if (matchId) update({ planterId: matchId }).catch((e) => showError('Could not save your name', e));
-  }, [matchId, update]);
-
   const onSpecies = useCallback((species: string) => setSelection((prev) => ({
     ...(prev?.publication === publication ? prev : undefined), publication, species,
   })), [publication]);
@@ -200,7 +191,16 @@ function TodayContent() {
 
   if (d.loading) return <View style={styles.screen} />;
 
-  if (!d.block || !d.plan) {
+  if (!d.block || !d.plan || !d.planter || !planterId) {
+    if (d.unmatched) return (
+      <View style={styles.screen}>
+        <TopBar title="Planting" />
+        <ScrollView contentContainerStyle={styles.content}>
+          <EmptyState title="Updated plan needed" message={PLAN_FOR_OTHER_ACCOUNT} />
+          <Button title="Open plan file" variant="ghost" busy={flow.busy} onPress={flow.pick} />
+        </ScrollView>
+      </View>
+    );
     return (
       <View style={styles.screen}>
         <TopBar title="Today" />
@@ -217,19 +217,6 @@ function TodayContent() {
             <Ionicons name="cloud-offline-outline" size={22} color={colors.textMuted} />
             <Text style={styles.help}>Your entries stay on this phone. Use Send my day to share them with your crew boss.</Text>
           </View>
-        </ScrollView>
-      </View>
-    );
-  }
-
-  if (!d.planter || !planterId) {
-    return (
-      <View style={styles.screen}>
-        <TopBar title="I am…" subtitle={`Tap your name · ${d.block.name}`} blockId={d.blockId} />
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <NameList planters={d.plan.planters} onPick={(id) => d.update({ planterId: id }).catch((e) => showError('Could not save', e))} />
-          {d.plan.planters.length === 0 ? <EmptyState title="No names on this plan" message="Ask your crew boss to add you and send the plan file again." /> : null}
-          <Button title="Open plan file" variant="ghost" busy={flow.busy} onPress={flow.pick} />
         </ScrollView>
       </View>
     );

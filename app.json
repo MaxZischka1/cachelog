@@ -12,7 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.cachelog.app",
       "infoPlist": {
-        "UIFileSharingEnabled": true,
+        "UIFileSharingEnabled": false,
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [
           {

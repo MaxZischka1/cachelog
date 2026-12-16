@@ -1,3 +1,4 @@
+import { includesPlanter } from '../../core/planterAccess';
 import type { Store } from '../../core/store';
 import { activeEntries } from '../../core/tally';
 import type { BagUpEntry, DayString, LogEntry, PlanVersion, TallyEntry } from '../../core/types';
@@ -5,10 +6,10 @@ import type { BagUpEntry, DayString, LogEntry, PlanVersion, TallyEntry } from '.
 export interface SavedPlan { name: string; version: PlanVersion }
 
 export async function savedPlans(store: Store): Promise<SavedPlan[]> {
-  const blocks = await store.listBlocks();
+  const [blocks, settings] = await Promise.all([store.listBlocks(), store.getSettings()]);
   const versions = await Promise.all(blocks.map(async b =>
     (await store.listVersions(b.id)).map(version => ({ name: b.name, version }))));
-  return versions.flat().sort((a, b) =>
+  return versions.flat().filter(({ version }) => includesPlanter(version, settings)).sort((a, b) =>
     b.version.content.day.localeCompare(a.version.content.day) ||
     b.version.publishedAt.localeCompare(a.version.publishedAt) ||
     b.version.version - a.version.version);

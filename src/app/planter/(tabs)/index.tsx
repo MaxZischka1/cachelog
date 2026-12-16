@@ -1,3 +1,4 @@
+import { PLAN_FOR_OTHER_ACCOUNT } from '../../../core/planterAccess';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
@@ -44,7 +45,7 @@ export default function Plans() {
             <Ridgeline height={112} />
             <View style={styles.panel}>
               <Text style={styles.date}>TODAY  ·  {fmtDay(day).toUpperCase()}</Text>
-              <Text style={styles.title}>{d.block && d.plan ? d.block.name : 'Your first plan'}</Text>
+              <Text style={styles.title}>{d.block && d.plan ? d.block.name : d.unmatched ? 'Updated plan needed' : 'Your first plan'}</Text>
               {d.plan ? <>
                 {d.plan.day !== day && <Text style={styles.warning}>Plan for {fmtDay(d.plan.day)}, {d.plan.day.slice(0, 4)}</Text>}
                 {assignment ? <Text style={styles.detail}>{assignment}</Text> : null}
@@ -58,7 +59,7 @@ export default function Plans() {
                   <Text style={styles.action}>Start planting</Text>
                 </Pressable>
               </> : <>
-                <Text style={styles.detail}>Open the plan file from your crew boss to see your piece, cache and map.</Text>
+                <Text style={styles.detail}>{d.unmatched ? PLAN_FOR_OTHER_ACCOUNT : 'Open the plan file from your crew boss to see your piece, cache and map.'}</Text>
                 <Button title="Open plan file" busy={flow.busy} onPress={flow.pick} />
               </>}
             </View>

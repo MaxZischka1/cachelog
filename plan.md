@@ -1,6 +1,6 @@
 # Cachelog • Accounts, crews and the planting day
 
-Implementation plan for the next field pilot, based on the existing Expo SDK 58 app at 429c7c3.
+**Historical pilot plan.** The production access model supersedes guest entry, local role selection and company-only database keys in this document. Follow the [current access rules](README.md#accounts-and-field-work) and [release gates](docs/LAUNCH-REVIEW.md).
 
 ## What success looks like
 
