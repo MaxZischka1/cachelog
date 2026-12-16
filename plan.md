@@ -106,3 +106,16 @@ Future work needs separate product decisions on cross-device plan sync, company 
 - [PostgreSQL row security](https://supabase.com/docs/guides/database/postgres/row-level-security) and [database functions](https://supabase.com/docs/guides/database/functions) guide grants, search paths and caller checks.
 - [Expo SecureStore](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/) and [SQLite](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/) cover credential storage and named databases.
 - [Expo Router native tabs](https://docs.expo.dev/router/advanced/native-tabs/) and [protected routes](https://docs.expo.dev/router/advanced/protected/) describe navigation and client-side gating.
+
+## Account delivery and return counts
+
+A boss publishes to verified planters listed in the plan. Queue publication with the SQLite version write, preserve file sharing as a fallback and retry after reconnect. Deliver only within the authenticated company and crew. Check the roster at the server. Reject conflicting publications and isolate accounts after transfers. An incoming future plan must leave today's assignment usable. Save pictures locally, expose pending work and failures, and allow manual retry. Auto-sync only bag-ups, corrections to those bag-ups and plan acknowledgments. Keep payroll decisions local.
+
+1. Database engineer implements private tables and checked RPCs and tests cross-crew, duplicate and correction cases.
+2. Storage engineer adds a durable local publication queue and per-workspace checkpoints.
+3. Publication engineer wires verified publishing and explicit file fallback into the boss experience.
+4. Integration lead builds plan transport, scheduling, local activation and status.
+5. Counts engineer implements upload, return and idempotent merge.
+6. QA exercises reconnection, plan access, next-day delivery and corrected counts with separate accounts.
+
+Use foreground polling and focus checks. Closed-app push delivery requires additional native work. Test with controlled identities before any real data. Keep the existing offline tools available on failure.
