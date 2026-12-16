@@ -557,7 +557,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
           <BigButton label="Undo" color="#555" disabled={draft.length === 0} onPress={() => setDraft((d) => d.slice(0, -1))} />
           <BigButton
             label="Done"
-            color="#1E8E3E"
+            color="#1E4D40"
             disabled={draft.length < 3}
             onPress={() => {
               const ring = draft;
