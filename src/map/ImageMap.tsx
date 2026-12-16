@@ -861,7 +861,7 @@ const styles = StyleSheet.create({
   cache: { width: CACHE_PX, height: CACHE_PX, borderRadius: CACHE_PX / 2, backgroundColor: COLORS.cache, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   cacheHl: { width: CACHE_HL_PX, height: CACHE_HL_PX, borderRadius: CACHE_HL_PX / 2, backgroundColor: colors.primary, borderWidth: 3 },
   markerLabel: { fontSize: 12, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,255,255,0.88)', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden', textAlign: 'center' },
-  pieceLabel: { fontSize: 12, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,214,10,0.9)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
+  pieceLabel: { fontSize: 12, fontWeight: '800', color: '#10241F', backgroundColor: 'rgba(238,232,218,0.94)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
   pieceLabelHl: { backgroundColor: '#fff', fontSize: 14 },
   dot: { width: HAZARD_PX, height: HAZARD_PX, borderRadius: HAZARD_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   pin: { width: PIN_PX, height: PIN_PX, borderRadius: PIN_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },

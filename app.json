@@ -4,7 +4,7 @@
     "slug": "cachelog",
     "scheme": "cachelog",
     "version": "0.3.0",
-    "backgroundColor": "#0B0B0D",
+    "backgroundColor": "#0E1F1B",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
