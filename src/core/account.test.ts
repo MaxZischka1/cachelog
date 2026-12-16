@@ -111,3 +111,30 @@ it('accepts only this project’s email links and ignores redirects', async () =
     body: JSON.stringify({ type: 'email', token_hash: 'opaque' }),
   }));
 });
+
+it('requests an existing account only during recovery, including resends', async () => {
+  const request = reply(200, {});
+  await api.sendCode(email, 'recover');
+  await api.sendCode(email, 'recover');
+  expect(request.mock.calls.map(([, options]) => JSON.parse(String(options?.body))))
+    .toEqual(Array(2).fill({ email, create_user: false }));
+});
+
+it.each(['123456', 'https://project.supabase.co/auth/v1/verify?token=opaque&type=magiclink'])(
+  'rejects an unexpected identity and closes only the returned session (%#)', async code => {
+    const request = reply(200, valid);
+    await expect(api.verifyCode('different@example.org', code)).rejects.toThrow('different email');
+    expect(request).toHaveBeenLastCalledWith(expect.stringMatching(/logout\?scope=local$/), expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer new-access' }),
+    }));
+  });
+
+it('revokes other devices without revoking the active session', async () => {
+  const request = reply(204);
+  await api.logoutOthers('current');
+  expect(request).toHaveBeenCalledWith('https://project.supabase.co/auth/v1/logout?scope=others', expect.objectContaining({
+    headers: expect.objectContaining({ Authorization: 'Bearer current' }),
+  }));
+  reply(503);
+  await expect(api.logoutOthers('current')).rejects.toThrow('temporarily unavailable');
+});

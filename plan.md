@@ -119,3 +119,7 @@ A boss publishes to verified planters listed in the plan. Queue publication with
 6. QA exercises reconnection, plan access, next-day delivery and corrected counts with separate accounts.
 
 Use foreground polling and focus checks. Closed-app push delivery requires additional native work. Test with controlled identities before any real data. Keep the existing offline tools available on failure.
+
+## Account recovery and first company
+
+Keep ordinary email enrollment. Add a separate recovery flow that never registers a new address, binds the returned session to the entered email and explains which data stays local. Allow a verified user to revoke other sessions with explicit confirmation. Keep a retry path when secure storage is unavailable. Clarify company selection and approval status. Provision the first administrator only after operator verification of email and UUID. Test with isolated identities, then check real mail and two signed devices before release.

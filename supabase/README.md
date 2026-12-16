@@ -5,7 +5,7 @@ The bundled public configuration targets the Cachelog pilot in Canada Central. C
 ## Configure Supabase
 
 1. Run [all migrations](migrations/) once in filename order as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the public RPC wrappers need client access.
-2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use a code in each email body, for example `<p>Your Cachelog sign-in code is {{ .Token }}</p>`. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
+2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use the [email code template](templates/email-code.html) for both bodies with subject **Your Cachelog sign-in code**. The same template covers first enrollment, returning users and recovery. Leave the token placeholder intact. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
 3. Set these values in the Expo project's local `.env.local` or corresponding build environment, then restart Expo or rebuild. Use the project URL without a path.
 
 ```dotenv
@@ -17,28 +17,12 @@ These values are embedded in the app. Never paste a secret key, service role key
 
 ## Provision a company
 
-Have the intended administrator sign in once by email. Verify their authority with the company and check the email and user UUID in Authentication. Being a crew boss on a device does not grant administrative rights. A trusted operator can then run this block in the SQL editor, replacing all three placeholders. It creates a new company and its first administrator together. Existing company names fail rather than granting permissions to an existing organization by mistake.
+1. Confirm with the planting company who should administer it. Have that person sign in once with email. In Authentication, check the confirmed email and copy the matching user UUID.
+2. Open a private copy of [provision-company.sql](provision-company.sql) in the SQL editor. Replace the four initial values with the quoted UUID, confirmed email, company name (1–120 characters) and first crew name (1–80 characters). Double any apostrophe inside a SQL string. Keep the filled copy out of version control.
+3. Run the entire statement as the database owner. It creates the company, first administrator and first crew together. A mismatched identity, unconfirmed email, invalid crew or duplicate company name rolls back the operation. On a duplicate, check the existing organization with the operator before continuing. This script never adds an administrator to an existing company.
+4. Refresh the administrator's directory and confirm that the company and first crew appear. The administrator receives no automatic field assignment or crew boss privileges.
 
-```sql
-do $$
-declare
-  admin_id uuid := 'REPLACE_WITH_VERIFIED_USER_UUID';
-  admin_email text := 'admin@example.org';
-  new_company uuid;
-begin
-  if not exists (select from auth.users where id = admin_id
-                 and email = admin_email and email_confirmed_at is not null) then
-    raise exception 'Check the administrator identity first.';
-  end if;
-  insert into cachelog_private.companies (name)
-    values ('Replace with planting company name') returning id into new_company;
-  insert into cachelog_private.admins (company_id, user_id)
-    values (new_company, admin_id);
-end;
-$$;
-```
-
-Refresh the administrator's directory and create a crew. On a second device, sign in with a different email and request the company. Check that the administrator sees the verified email, approves the request and assigns the crew in separate steps. Refresh after each step on the applicant's device. A rejected applicant can apply again. Pending and approved applicants cannot join another company.
+On a second device, sign in with a different email and request the company. Check that the administrator sees the verified email, approves the request and assigns the crew in separate steps. Refresh after each step on the applicant's device. A rejected applicant can apply again. Pending and approved applicants cannot join another company.
 
 To revoke admin rights, delete only the matching row from `cachelog_private.admins` using both IDs in the SQL editor. This takes effect for subsequent server actions. Membership is separate. Revocation cannot withdraw files already shared to a phone.
 
@@ -69,4 +53,5 @@ Run from the repository root with Node and npm. PGlite runs PostgreSQL in memory
 test_dir=$(mktemp -d)
 npm install --prefix "$test_dir" --no-save @electric-sql/pglite@0.6.3
 NODE_PATH="$test_dir/node_modules" node supabase/tests/organizations.cjs
+NODE_PATH="$test_dir/node_modules" node supabase/tests/provision-company.cjs
 ```

@@ -25,6 +25,7 @@ export default function RootLayout() {
         <AccountGate>{db => <StoreProvider dbName={db}><Sidebar>
           <CloudSync><FieldNavigator /></CloudSync>
         </Sidebar></StoreProvider>}</AccountGate>
+        <DialogHost />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -72,7 +73,6 @@ function FieldNavigator() {
       </Stack>
       <RadioStatus />
       <TaskBanner />
-      <DialogHost />
     </PlanterRadioProvider>
   );
 }

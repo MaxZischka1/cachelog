@@ -14,6 +14,12 @@ An administrator reviews requests under **Organization**, assigns crews and can 
 
 Open the plan from your boss, tap **Start planting → Add trees** and enter a positive whole count. Use **Undo** for mistakes and **Finish** for a session summary. Days and Stats include saved entries even after restarting. Previous plans open read-only. The account ID identifies the planter even when two people have the same name.
 
+### Replacing a phone
+
+On the sign-in screen, select **Recover account** and use your original email. Recovery requires access to that inbox and will never register a new email. Allow a minute before requesting another code. Check your crew and published plans after signing in. Back up unsent work on the old phone before you retire it.
+
+If a phone was lost, open **Organization → Sign out other devices** on the replacement. This revokes other refresh tokens. Existing access tokens and offline grants can last until expiry, and saved files remain on the lost phone. Use the phone’s remote lock feature and tell your company about a lost device.
+
 ### Sending a plan and collecting counts
 
 Publish the plan with verified crew accounts. Everyone listed receives the full plan, including names, assignments, maps and rates. Check that audience before publishing. Cloud delivery excludes crew pins. A successful upload confirms server receipt. Ask planters to open the map before leaving coverage.

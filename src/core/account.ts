@@ -95,15 +95,16 @@ function session(payload: unknown): Session {
   return { access: data.access_token, refresh: data.refresh_token, expiresAt, id: data.user.id, email: data.user.email };
 }
 
-export async function sendCode(email: string): Promise<void> {
+export async function sendCode(email: string, mode: 'join' | 'recover' = 'join'): Promise<void> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Enter a valid email address.');
-  await post(OTP, { email: email.trim(), create_user: true });
+  await post(OTP, { email: email.trim(), create_user: mode === 'join' });
 }
 
 export async function verifyCode(email: string, code: string): Promise<Session> {
   const token = code.trim();
   // New Supabase projects send a confirmation link until the operator enables code templates.
   // Extract only its one-time hash. Never navigate to a pasted URL or use its redirect.
+  let result: Session;
   if (token.startsWith('https://')) {
     const link = new URL(token);
     const hash = link.searchParams.get('token');
@@ -111,15 +112,20 @@ export async function verifyCode(email: string, code: string): Promise<Session> 
     if (link.origin !== base || link.pathname !== VERIFY || !hash || !['signup', 'magiclink'].includes(type ?? '')) {
       throw new Error('Use the sign-in link from your Cachelog email.');
     }
-    const result = session(await post(VERIFY, { type: 'email', token_hash: hash }));
-    if (result.email.toLowerCase() !== email.trim().toLowerCase()) {
-      await logout(result.access).catch(() => undefined);
-      throw new Error('This link belongs to a different email address.');
-    }
-    return result;
+    result = session(await post(VERIFY, { type: 'email', token_hash: hash }));
+  } else {
+    if (!/^\d{6,10}$/.test(token)) throw new Error('Enter the numeric code from your email.');
+    result = session(await post(VERIFY, { type: 'email', email: email.trim(), token }));
   }
-  if (!/^\d{6,10}$/.test(token)) throw new Error('Enter the numeric code from your email.');
-  return session(await post(VERIFY, { type: 'email', email: email.trim(), token }));
+  if (result.email.toLowerCase() !== email.trim().toLowerCase()) {
+    await logout(result.access).catch(() => undefined);
+    throw new Error('This sign-in belongs to a different email address.');
+  }
+  return result;
+}
+
+export async function logoutOthers(access: string): Promise<void> {
+  await post('/auth/v1/logout?scope=others', {}, access);
 }
 
 export async function renew(token: string): Promise<Session> {

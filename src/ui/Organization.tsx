@@ -1,3 +1,5 @@
+import { confirm, showError } from './alerts';
+import { Alert } from './Dialog';
 import { DataNotice } from './DataNotice';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
@@ -7,7 +9,7 @@ import { useAccount } from './accountContext';
 import { Button } from './Button';
 import { Card } from './Card';
 import { TextField } from './NumberField';
-import { Body, Muted, Section } from './Section';
+import { Body, EmptyState, Muted, Section } from './Section';
 import { makeStyles, useColors } from './appearance';
 import { radii, spacing, touch, typo } from './theme';
 
@@ -40,9 +42,13 @@ function useTask() {
 export function Organization({ onClose }: { onClose?: () => void }) {
   const styles = useStyles();
   const colors = useColors();
-  const { email, directory, refresh, rpc, signOut } = useAccount();
+  const { email, directory, refresh, rpc, signOut, signOutOthers, verifiedAt } = useAccount();
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
+  // If submission succeeds but the follow-up refresh fails, keep the form closed
+  // until a new directory arrives, even for a previously declined request.
+  const [submitted, setSubmitted] = useState<{ directory: typeof directory; company: string }>();
+  const awaitingRefresh = submitted && submitted.directory === directory;
   const [choice, setChoice] = useState('');
   const [admin, setAdmin] = useState<{ id: string; roster: Roster }>();
   const { busy, error, run } = useTask();
@@ -50,9 +56,10 @@ export function Organization({ onClose }: { onClose?: () => void }) {
   const company = directory?.companies.find(c => c.id === choice);
   const companies = directory?.companies.filter(c => c.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
   const managed = directory?.adminCompanies.find(c => c.id === admin?.id);
-  const canApply = directory && (!membership || membership.status === 'rejected');
+  const canApply = !awaitingRefresh && directory && (!membership || membership.status === 'rejected');
   const pending = membership?.status === 'pending';
   const assigned = membership?.status === 'approved' && membership.crewId;
+  const selfAdmin = directory?.adminCompanies.some(c => c.id === membership?.companyId);
   const close = managed ? () => setAdmin(undefined) : onClose;
 
   return (
@@ -68,7 +75,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
         {managed && admin ? <RosterPanel company={managed} initial={admin.roster} /> : <>
           <View style={styles.group}>
             <Text accessibilityRole="header" style={styles.heading}>
-              {directory?.adminCompanies.length ? 'Manage crews' : canApply ? 'Find your company' : 'Your company'}
+              {directory?.adminCompanies.length ? 'Manage crews' : canApply ? (company ? 'Join your company' : 'Find your company') : 'Your company'}
             </Text>
             <Muted>{email}</Muted>
           </View>
@@ -85,25 +92,35 @@ export function Organization({ onClose }: { onClose?: () => void }) {
           {canApply && !!directory.adminCompanies.length && <Section title="Join a crew yourself">
             <Muted>Choose your company below. Then open its admin roster above to approve your request and assign yourself to a crew.</Muted>
           </Section>}
-          {membership && (
-            <Card tone={assigned ? 'ok' : 'normal'}>
+          {awaitingRefresh ? (
+            <Card title="Request sent">
+              <Body bold>{submitted.company}</Body>
+              <Muted>Refresh to see your approval status.</Muted>
+            </Card>
+          ) : membership && !company && (
+            <Card tone={assigned ? 'ok' : canApply ? 'warning' : 'normal'}>
               <View style={styles.row}>
-                <Ionicons name={assigned ? 'checkmark-circle' : membership.status === 'rejected' ? 'close-circle-outline' : 'time-outline'}
-                  size={24} color={assigned ? colors.ok : colors.textMuted} />
+                <Ionicons name={assigned ? 'checkmark-circle' : canApply ? 'information-circle-outline' : 'time-outline'}
+                  size={24} color={assigned ? colors.ok : colors.primaryInk} />
                 <Text style={styles.label}>{membership.companyName}</Text>
               </View>
               <Text style={styles.title}>{assigned ? membership.crewName : pending ? 'Approval pending' :
-                membership.status === 'approved' ? 'Approved' : 'Request declined'}</Text>
-              <Muted>{assigned ? (membership.role === 'crew-boss' ? 'Crew boss' : 'Planter') :
-                membership.status !== 'rejected' && directory?.adminCompanies.some(c => c.id === membership.companyId) ?
-                  'Open the company above to approve your request and assign yourself to a crew.' : pending ?
-                'Your company needs to approve your request, then assign you to a crew.' :
-                membership.status === 'approved' ? 'You can start once your company assigns a crew.' :
-                'Check with your company before applying again.'}</Muted>
+                canApply ? 'Access declined or withdrawn' : 'Approved · Awaiting crew'}</Text>
+              <Body>{membership.name}</Body>
+              {assigned ? <Muted>{membership.role === 'crew-boss' ? 'Crew boss' : 'Planter'}</Muted> :
+                canApply ? <Muted>Check your roster name and email with your company. Choose a company below to apply again.</Muted> :
+                <>
+                  <Muted>{selfAdmin ? (pending ? 'Open your company above to approve your request and assign a crew.' :
+                    'Open your company above to assign yourself to a crew.') : pending ?
+                    'Your company reviews your request first. The map and tree log open after crew assignment.' :
+                    'Give your crew boss the email above so they can add you to their crew.'}</Muted>
+                  {!!verifiedAt && <Muted>Last checked {new Date(verifiedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Muted>}
+                </>}
             </Card>
           )}
           {canApply && (directory.companies.length === 0 ?
-            <Body>No companies are listed yet. Ask your crew boss when your company will be available.</Body> :
+            <EmptyState icon="business-outline" title="No companies listed yet"
+              message="Ask your crew boss when your company will be available. Refresh here once it’s listed." /> :
             company ? <>
               <Card title="Planting company">
                 <Body bold>{company.name}</Body>
@@ -111,26 +128,41 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               </Card>
               <TextField label="Name on the crew list" placeholder="Full name" autoCapitalize="words"
                 value={name} onChangeText={setName} editable={!busy} maxLength={80} />
-              <Muted>Your company will see your name and email. Published plans and your logged counts sync with your assigned crew.</Muted>
+              <Muted>Your company will see your name and email. You can have one active request. An administrator must decline it before you can apply elsewhere.</Muted>
               <Button title="Request access" busy={busy} disabled={!name.trim()} onPress={() => run(async () => {
                 await rpc('request_membership', { p_company: company.id, p_name: name.trim() });
+                setSubmitted({ directory, company: company.name });
                 setChoice('');
+                setSearch('');
                 await refresh();
               })} />
             </> : <View style={styles.group}>
+              {!membership && !directory.adminCompanies.length &&
+                <Muted>Choose the company you plant for. Once approved and assigned to a crew, you can open plans and log trees.</Muted>}
               <TextField accessibilityLabel="Search companies" placeholder="Search companies" value={search}
                 onChangeText={setSearch} autoCorrect={false} clearButtonMode="while-editing" />
               {companies.map(c => (
-                <Card key={c.id} onPress={() => { Keyboard.dismiss(); setChoice(c.id); }} chevron>
+                <Card key={c.id} onPress={busy ? undefined : () => { Keyboard.dismiss(); setChoice(c.id); }} chevron>
                   <Body bold>{c.name}</Body>
                 </Card>
               ))}
-              {!companies.length && <Muted>No matches. Try a shorter company name.</Muted>}
+              {!companies.length && <Muted>No matches. Try a shorter name or ask your crew boss how the company is listed.</Muted>}
             </View>)}
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-          <Button title="Refresh status" variant={membership && !assigned && !canApply ? 'primary' : 'secondary'}
+          <Button title="Refresh status" variant={awaitingRefresh || (membership && !assigned && !canApply) ? 'primary' : 'secondary'}
             disabled={busy} onPress={() => run(refresh)} />
           <DataNotice />
+          <Button title="Sign out other devices" variant="secondary" disabled={busy} onPress={() => run(async () => {
+            if (!await confirm('Sign out other devices?',
+              'This device stays signed in. Other devices keep their saved files and may still work until their session tokens and offline access expire.',
+              'Sign out others', true)) return;
+            try {
+              await signOutOthers();
+              Alert.alert('Other sessions revoked', 'Other devices will need to sign in again when their current access expires.');
+            } catch (e) {
+              showError('Could not sign out other devices', e);
+            }
+          })} />
           <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(signOut)} />
         </>}
       </ScrollView>

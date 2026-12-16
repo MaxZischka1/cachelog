@@ -4,6 +4,12 @@
 
 The intended product requires an account, company approval and a crew assignment. Only a company administrator appoints a crew boss. A planter’s identity comes from that assignment. Offline access resumes an already authorized workspace. Guest entry, local changes of role and manual selection of someone else’s roster identity are outside this design.
 
+## Recovery and onboarding
+
+- Recovery requests an existing email identity only. Browser tests with simulated auth covered invalid codes, re-entry, approval and assignment, and cancelling or confirming revocation of other sessions. Revocation leaves the current session active. Previously issued access tokens and cached offline access can survive until expiry.
+- The [operator procedure](../supabase/README.md) requires a confirmed email matching the first administrator’s UUID. Isolated PostgreSQL tests verified wrong identities, duplicate companies and rollback if crew creation fails.
+- [ ] Verify the deployed sender and both email templates with real inboxes. Test a replacement phone, including failed delivery, restoring a compatible backup and revoking the old phone. Confirm the old device loses online access after token expiry and offline access after its grant expires.
+
 ## Field sync pilot
 
 - The five field sync functions are deployed to the pilot. Anonymous execution is denied. Isolated PostgreSQL tests covered crew boundaries, repeat uploads, corrections and paginated retrieval.

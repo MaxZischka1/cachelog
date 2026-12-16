@@ -9,6 +9,7 @@ type Account = {
   directory: Directory | null;
   refresh: () => Promise<void>;
   rpc: <T>(name: string, args: Record<string, unknown>) => Promise<T>;
+  signOutOthers: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 export const Context = createContext<Account | null>(null);

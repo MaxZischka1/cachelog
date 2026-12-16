@@ -34,6 +34,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   const [state, setState] = useState<Saved | null>();
   const [directory, setDirectory] = useState<api.Directory | null>(null);
   const [roster, setRoster] = useState<Roster & { db: string }>();
+  const [readAttempt, setReadAttempt] = useState(0);
   const [error, setError] = useState('');
   const session = useRef<api.Session | null>(null);
   const saved = useRef<Saved | null>(null);
@@ -69,6 +70,22 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     }
     return session.current.access;
   }, []);
+
+  const signOutOthers = useCallback(() => {
+    const owner = saved.current?.id;
+    return enqueue(async () => {
+      if (!owner || owner !== saved.current?.id) throw new Error('Account changed.');
+      try {
+        await api.logoutOthers(await connect());
+      } catch (e) {
+        if (e instanceof api.InvalidSession) {
+          await clear();
+          setError(e.message);
+        }
+        throw e;
+      }
+    });
+  }, [clear, connect, enqueue]);
 
   const rpc = useCallback(<T,>(name: string, args: Record<string, unknown>) => {
     const owner = saved.current?.id;
@@ -140,11 +157,15 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     const sub = AppState.addEventListener('change', next => { if (next === 'active') check(); });
     const timer = setInterval(() => { if (AppState.currentState === 'active') check(); }, 5 * 60_000);
     return () => { disposed = true; sub.remove(); clearInterval(timer); };
-  }, [check]);
+  }, [check, readAttempt]);
 
   if (state === null) return <Login message={error} onLogin={async user => {
     const next = { id: user.id, email: user.email, refresh: user.refresh };
-    await write(next);
+    try { await write(next); }
+    catch {
+      void api.logout(user.access).catch(() => undefined);
+      throw new Error('Could not save this sign-in. Unlock your phone, check storage and request a new code.');
+    }
     saved.current = next;
     session.current = user;
     setError('');
@@ -153,13 +174,17 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   }} />;
   const db = workspace(state);
   const members = db && roster?.db === db ? roster.members : [];
-  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut }}>
+  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut, signOutOthers }}>
     {db ? <React.Fragment key={db}>{children(db)}</React.Fragment>
       : directory && !directory.membership?.crewId ? <Organization />
       : <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 18 }}>
         {error || directory ? <>
           <Text style={{ color: colors.text }}>{error || 'Reconnect to verify your crew and role.'}</Text>
-          {state ? <Button title="Retry" onPress={() => { setError(''); check(); }} /> : null}
+          <Button title="Retry" onPress={() => {
+            setError('');
+            if (state) check();
+            else setReadAttempt(n => n + 1);
+          }} />
           <Button title="Return to sign in" variant="secondary" onPress={() => signOut().catch(e => setError(e.message))} />
         </> : <ActivityIndicator color={colors.primaryInk} />}
       </View>}
