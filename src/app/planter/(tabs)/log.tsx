@@ -208,14 +208,15 @@ function TodayContent() {
           <View style={styles.intro}>
             <Ridgeline height={compact ? 130 : 174} />
             <View style={styles.introBody}>
-              <Text accessibilityRole="header" style={styles.introTitle}>Bring in your plan</Text>
-              <Text style={styles.introText}>Open the .cachelog file from your crew boss to see your piece, find your cache and start logging.</Text>
+              <Text accessibilityRole="header" style={styles.introTitle}>{d.upcoming ? 'Your next shift is saved' : 'Waiting for a plan'}</Text>
+              <Text style={styles.introText}>{d.upcoming ? 'Preview your assignment on Plans. Tree logging opens on the day of the shift.' : 'Connect to download your assignment or open a shared plan from your crew boss.'}</Text>
+              <Button title="View plans" variant="secondary" onPress={() => router.navigate('/planter')} />
               <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} />
             </View>
           </View>
           <View style={styles.offline}>
             <Ionicons name="cloud-offline-outline" size={22} color={colors.textMuted} />
-            <Text style={styles.help}>Your entries stay on this phone. Use Send my day to share them with your crew boss.</Text>
+            <Text style={styles.help}>Counts save on this phone. On synced plans they also go to your crew boss when connected.</Text>
           </View>
         </ScrollView>
       </View>
@@ -397,7 +398,7 @@ function TodayContent() {
           selectTextOnFocus
         />
         {entry?.text && !customCount ? (
-          <Text accessibilityRole="alert" style={styles.invalid}>Enter a whole number greater than zero.</Text>
+          <Text accessibilityRole="alert" style={styles.invalid}>Enter a whole number from 1 to 999,999,999.</Text>
         ) : (
           <Text style={styles.muted}>{formatCount(trees)} trees today{customCount ? `  →  ${formatCount(trees + customCount)} after this load` : ''}</Text>
         )}

@@ -30,7 +30,7 @@ async function test() {
     assert.equal(await sql(`select count(*)::int as value from pg_proc
       where pronamespace = 'public'::regnamespace and not prosecdef
       and has_function_privilege('authenticated', oid, 'execute')
-      and not has_function_privilege('anon', oid, 'execute')`), 11);
+      and not has_function_privilege('anon', oid, 'execute')`), 16);
     await sql(`insert into auth.users values ($1,'admin@example.org',now()), ($2,'other@example.org',now()),
         ($3,'worker@example.org',now()), ($4,'new@example.org',null)`, admin, other, worker, unverified);
     await sql("insert into cachelog_private.companies values ($1,'North'), ($2,'South')", north, south);
@@ -146,6 +146,79 @@ async function test() {
     assert.deepEqual(await add(' PAT@example.org '), {ok:true});
     assert.deepEqual(await add('pat@example.org'), {ok:true});
     assert.deepEqual(await list(), {members:[{id:target,name:'Pat'}]});
+    const blockId = 'block-442';
+    const day = '2026-12-18', publishedAt = day + 'T12:00:00.000Z';
+    const plan = (id, version = 1) => ({
+      format:'cachelog-plan', formatVersion:1, block:{id:blockId}, exportedAt:publishedAt,
+      version:{blockId,version,publishedAt,content:{day,blockId,planters:[{id}]}}
+    });
+    const publish = (file, scope = crew) => rpc('publish_plan', JSON.stringify(file), scope);
+    const pull = (after = 0, scope = crew) => rpc('pull_counts', blockId,after,scope);
+    const send = (entries, scope = crew) => rpc('send_counts', blockId,JSON.stringify(entries),scope);
+    const bag = {id:'bag',type:'bagup',day,createdAt:publishedAt,deviceId:'phone',author:'Pat',
+                 blockId,planterId:target,cacheId:'cache',trees:[{species:'Sx',count:125}]};
+    const {cacheId,trees,planterId,...base} = bag;
+    const cancel = {...base,id:'undo',type:'void',targetId:'bag',reason:'duplicate'};
+    const read = {...base,id:'read',type:'plan-read',version:1,publishedAt,planterId};
+    await denied(sql('select * from cachelog_private.counts'));
+    await denied(publish(plan(assigned)));
+    await denied(publish(plan(target),second));
+    await denied(rpc('plan_inbox'));
+    await invalid(publish({}));
+    assert.deepEqual(await publish(plan(target)), {ok:true});
+    assert.deepEqual(await publish({...plan(target),exportedAt:'changed'}), {ok:true});
+    await assert.rejects(publish({...plan(target),note:'changed'}),{code:'23505'});
+    await as(assigned);
+    assert.deepEqual(await rpc('plan_inbox'),{plans:[]});
+    await denied(rpc('fetch_plan',blockId,1));
+    await denied(send([{...bag,planterId:assigned}],second));
+    await as(target);
+    await denied(publish(plan(target)));
+    await denied(rpc('plan_inbox',second));
+    await denied(rpc('fetch_plan',blockId,1,second));
+    assert.deepEqual(await rpc('plan_inbox',crew),{plans:[{blockId,version:1,publishedAt,day}]});
+    assert.deepEqual(await rpc('fetch_plan',blockId,1,crew),plan(target));
+    await denied(pull());
+    await denied(send([bag],second));
+    await denied(send([cancel]));
+    await denied(send([{...bag,planterId:assigned}]));
+    await invalid(send([bag,{...bag,type:'tally'}]));
+    await invalid(send([{...bag,trees:[{species:'Sx',count:-1}]}]));
+    await invalid(send([{...read,version:2}]));
+    await invalid(send(Array(101).fill(bag)));
+    await as(worker);
+    assert.deepEqual(await pull(), {entries:[],cursor:0});
+    await as(target);
+    assert.deepEqual(await send([bag,read,cancel]),{ok:true});
+    await send([bag,read,cancel]);
+    await assert.rejects(send([{...bag,cacheId:'wrong'}]),{code:'23505'});
+    await as(worker);
+    await denied(pull(0,second));
+    assert.deepEqual(await pull(),{entries:[bag,read,cancel],cursor:3});
+    assert.deepEqual(await pull(2),{entries:[cancel],cursor:3});
+    await as(admin);
+    await promote(assigned);
+    await as(assigned);
+    assert.deepEqual(await pull(0,second),{entries:[],cursor:0});
+    await as(admin);
+    await rpc('set_member_role', north,coBoss,'planter');
+    await as(worker);
+    const shared = plan(target,2);
+    shared.version.content.planters.push({id:coBoss});
+    await publish(shared);
+    await as(coBoss);
+    await denied(send([cancel]));
+    const bulk = Array.from({length:100},(_,i)=>({...bag,planterId:coBoss,id:'bulk'+i}));
+    await send(bulk);
+    await as(worker);
+    assert.equal((await pull()).cursor,100);
+    assert.deepEqual(await pull(100),{entries:bulk.slice(-3),cursor:103});
+    await publish(plan(coBoss,3));
+    await as(target);
+    assert.deepEqual(await rpc('plan_inbox'),{plans:[]});
+    await denied(rpc('fetch_plan',blockId,1));
+    await denied(send([bag]));
+    console.log('Plan delivery, corrections, retries, cursor pages and crew boundaries passed.');
     await as(target);
     assert.equal((await member()).crewId, crew);
     await denied(list());

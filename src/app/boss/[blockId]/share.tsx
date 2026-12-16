@@ -1,7 +1,9 @@
+import { SyncStatus, useCloudSync } from '../../../ui/CloudSync';
+import { deliveryNotice } from '../../../ui/hooks/usePlanDraft';
 import { useAccount } from '../../../ui/accountContext';
 import { reconcileCrew } from '../../../ui/plan/crewEdits';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { makePlanFile, PLAN_FILE_EXTENSION, serializePlanFile } from '../../../core/plan';
 import { confirm, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
@@ -14,13 +16,16 @@ import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { fmtDateTime, fmtDay, safeFileName } from '../../../ui/format';
 import { Screen } from '../../../ui/Screen';
 import { Body, EmptyState, InfoRow, Muted } from '../../../ui/Section';
-import { useBlock, useDraft, useLatestVersion, useStore } from '../../../ui/store';
+import { useBlock, useBump, useDraft, useLatestVersion, useStore } from '../../../ui/store';
 import { paint, stepStatus, withProgress } from '../../../ui/taskProgress';
 
-/** Export the latest published version as a single file and open the share sheet (AirDrop). */
+/** Account delivery and explicit offline sharing for the latest published version. */
 export default function ShareScreen() {
   const { members } = useAccount();
-  const { blockId, send } = useLocalSearchParams<{ blockId: string; send?: string }>();
+  const { blockId } = useLocalSearchParams<{ blockId: string }>();
+  const { retry, pending, delivered } = useCloudSync();
+  const bump = useBump();
+  const [sending, setSending] = useState(false);
   const { data: block } = useBlock(blockId);
   const { data: latest } = useLatestVersion(blockId);
   const { data: draft } = useDraft(blockId);
@@ -56,22 +61,19 @@ export default function ShareScreen() {
     }
   };
 
-  // Arriving from "Publish and send": open the share sheet once, for that version only.
-  const autoSent = useRef(false);
-  const shareRef = useRef<() => Promise<void>>(undefined);
-  useEffect(() => {
-    shareRef.current = block && latest ? share : undefined;
-  });
-  const ready = !!block && !!latest && send === String(latest.version);
-  useEffect(() => {
-    if (!ready || autoSent.current) return;
-    // Let the screen finish arriving; iOS drops a share sheet presented mid-transition.
-    const timer = setTimeout(() => {
-      autoSent.current = true;
-      void shareRef.current?.();
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [ready]);
+  const send = async () => {
+    if (!latest || staleCrew || sending || !latest.content.planters.length) return;
+    setSending(true);
+    try {
+      await store.queuePlan(blockId, latest.version);
+      bump();
+      retry();
+    } catch (e) {
+      showError('Could not queue the plan', e);
+    } finally {
+      setSending(false);
+    }
+  };
 
   if (!block || !latest) {
     return (
@@ -82,6 +84,8 @@ export default function ShareScreen() {
   }
 
   const { roster, awaiting, assignmentOnly, fullPlan } = confirmations;
+  const queued = pending.some(p => p.blockId === blockId && p.version === latest.version);
+  const uploaded = delivered[blockId] === latest.version;
 
 
   return (
@@ -94,13 +98,24 @@ export default function ShareScreen() {
         <InfoRow label="Caches / pieces" value={`${latest.content.caches.length} / ${latest.content.pieces.length}`} />
       </Card>
       {draft ? <Card tone="warning"><Body>You have an unpublished draft. Only published v{latest.version} is shared.</Body></Card> : null}
+      <SyncStatus blockId={blockId} />
       {staleCrew ? <Card title="Crew update required" tone="warning">
         <Body>Review this plan against your current crew and publish a new version before sharing.</Body>
         <Button title="Review crew" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
-      </Card> : <Button title="Share / AirDrop" size="big" busy={busy} onPress={share} />}
+      </Card> : <>
+        <Card title="Account delivery">
+          {uploaded && <Body bold>Server received v{latest.version}</Body>}
+          {queued && <Body bold>Queued for upload · v{latest.version}</Body>}
+          <Muted>{deliveryNotice(latest.content)}</Muted>
+          {latest.content.planters.length > 0 && <>
+            {!uploaded && !queued && <Button title="Send to listed accounts" busy={sending} onPress={send} />}
+            <Muted>Server receipt does not confirm a download. Planters receive the plan when they open Cachelog online.</Muted>
+          </>}
+        </Card>
+        <Button title="Share / AirDrop" variant="secondary" busy={busy} onPress={share} />
+        <Muted>For offline delivery, send the file directly. Each planter can tap it or use Open plan file.</Muted>
+      </>}
       <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
-      <Body>Send the file to each planter. On their phone they tap the file they receive and it opens in Cachelog.</Body>
-      <Muted>If tapping does nothing, they can use Open plan file inside Cachelog. Sharing does not tell you it arrived: a planter shows as confirmed below only once their reply has reached this phone: a Send my day file opened here with Open crew files, or a radio reply.</Muted>
       {roster.length > 0 && confirmations.loaded ? (
         <Card title={`Read confirmations · ${fullPlan.length}/${roster.length}`}>
           {awaiting.length > 0 ? (

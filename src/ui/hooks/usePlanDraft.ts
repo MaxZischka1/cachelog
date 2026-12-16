@@ -1,9 +1,15 @@
 import { useAccount } from '../accountContext';
-import { requireVerifiedCrew } from '../plan/crewEdits';
+import { memberLabel, requireVerifiedCrew } from '../plan/crewEdits';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { diffPlans, hasChanges, makeSuggestion, publish, PublishConflictError, rebaseDraft, startWorkingDraft, updateDraft } from '../../core/plan';
 import type { DayString, Draft, ID, PlanChange, PlanContent, PlanSuggestion, PlanVersion } from '../../core/types';
 import { useBlock, useBump, useDraft, useLatestVersion, useSettings, useStore } from '../store';
+
+export function deliveryNotice({ planters }: PlanContent) {
+  if (!planters.length) return 'No planters listed. This version stays on this device unless you share a file.';
+  return 'Every listed account gets the full plan, including the map and prices, when online. Recipients: ' +
+    planters.map(p => memberLabel(p, planters)).join(', ');
+}
 
 /**
  * Everything the crew boss needs to edit today's draft.
@@ -142,7 +148,7 @@ export function usePlanDraft(blockId: ID | undefined) {
         }
         throw e;
       }
-      await store.addVersion(v);
+      await store.addVersion(v, v.content.planters.length > 0);
       await store.deleteDraft(blockId);
       localRef.current = null;
       setLocal(null);

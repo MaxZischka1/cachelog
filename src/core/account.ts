@@ -34,7 +34,8 @@ const LOGOUT = '/auth/v1/logout?scope=local';
 async function post(path: string, body: object, access?: string): Promise<unknown> {
   if (!configured) throw new Error('Email sign-in is not configured for this build.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const transfer = path.endsWith('/publish_plan') || path.endsWith('/fetch_plan');
+  const timer = setTimeout(() => controller.abort(), transfer ? 60000 : 15000);
   let response: Response;
   let data: string;
   try {
@@ -58,6 +59,8 @@ async function post(path: string, body: object, access?: string): Promise<unknow
   }
   if (!response.ok) {
     const status = response.status;
+    if (status === 413) throw new Error('Map too large for account delivery. Use file sharing.');
+    if (status === 409 && path.endsWith('/publish_plan')) throw new Error('Conflicting plan version. Check the latest publication with your crew.');
     if (status === 429) throw new Error('Too many attempts. Wait a minute and try again.');
     if (status >= 500) throw new Error('The service is temporarily unavailable. Try again later.');
     if (path === VERIFY && [400, 403, 422].includes(status)) {

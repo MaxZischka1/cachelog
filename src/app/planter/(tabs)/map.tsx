@@ -1,4 +1,4 @@
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,7 +45,8 @@ function PlanterMapContent() {
     return (
       <View style={[styles.flex, styles.bg]}>
         <TopBar title="Map" />
-        <EmptyState title="No plan on this phone" message="Your crew boss sends the plan as a file, for example by AirDrop. The map comes with it.">
+        <EmptyState title={d.upcoming ? 'Your next shift is saved' : 'No active map'} message={d.upcoming ? 'Preview your upcoming shift on Plans. The map opens on the day of the shift.' : 'Connect to download your plan and map or open a shared file.'}>
+          <Button title="View plans" variant="secondary" onPress={() => router.navigate('/planter')} />
           <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} />
         </EmptyState>
       </View>

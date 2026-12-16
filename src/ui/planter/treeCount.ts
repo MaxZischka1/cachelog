@@ -3,5 +3,5 @@ export function parseTreeCount(raw: string): number | undefined {
   const text = raw.trim();
   if (!/^\d+$/.test(text)) return undefined;
   const count = Number(text);
-  return Number.isSafeInteger(count) && count > 0 ? count : undefined;
+  return Number.isSafeInteger(count) && count > 0 && count <= 999_999_999 ? count : undefined;
 }

@@ -1,9 +1,10 @@
+import { saveReceivedPlan } from '../../core/fieldSync';
 import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../../core/planterAccess';
 import { Alert } from '../Dialog';
 import { router } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { checkBackupOwner, canAdoptFormerDevice, describeBackup, parseBackup, restoreBackup, restoreSummary } from '../../core/backup';
-import { decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
+import { today, decideImport, diffPlans, mergePlans, parsePlanFile, parseSuggestion, rebaseDraft, sniffFile, startDraft } from '../../core/plan';
 import { parseLogFile } from '../../core/tally';
 import type { Draft } from '../../core/types';
 import { choose, confirm, showError } from '../alerts';
@@ -68,14 +69,15 @@ export function useImportFlow() {
             const saved = await store.getBlock(file.block.id);
             const repair = saved && await restoreMissingMaps(file, saved);
             if (repair) {
-              await store.saveBlock(repair.block);
-              if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+              if (isBoss) await store.saveBlock(repair.block);
+              else await saveReceivedPlan(store, repair.block, file.version);
+              if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
               bump();
               Alert.alert('Offline maps restored', `Restored ${repair.count} map(s) for ${file.block.name} v${local.version}.`);
               return;
             }
           }
-          if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+          if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
           bump();
           Alert.alert(
             'Plan not imported',
@@ -88,9 +90,13 @@ export function useImportFlow() {
         report({ label: 'Saving the plan and its maps…' });
         await paint();
         const { block, dropped } = await extractImages(file, await store.getBlock(file.block.id));
-        await store.saveBlock(block);
-        await store.addVersion(file.version);
-        if (settings) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
+        if (isBoss) {
+          await store.saveBlock(block);
+          await store.addVersion(file.version);
+        } else {
+          await saveReceivedPlan(store, block, file.version);
+        }
+        if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
         bump();
         const what = local ? `Updated ${file.block.name} from v${local.version} to v${file.version.version}.` : `Imported ${file.block.name} v${file.version.version}.`;
         const msg = file.version.message ? `\n\n“${file.version.message}” — ${file.version.author}` : '';

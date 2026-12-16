@@ -134,7 +134,7 @@ export function useStoreQuery<T>(fn: (store: Store) => Promise<T>, deps: React.D
     fn(store)
       .then((d) => {
         if (cancelled) return;
-        setData(d);
+        setData(() => d);
         setError(null);
       })
       .catch((e: unknown) => {

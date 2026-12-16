@@ -1,3 +1,4 @@
+import { SyncStatus } from '../../ui/CloudSync';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
 import React, { useState } from 'react';
@@ -48,6 +49,7 @@ export default function BossHome() {
       <Stack.Screen options={{ headerShown: false, title: 'Blocks' }} />
       <HistoryHeader title="Blocks" blockId={emergencyBlock} />
       <Screen style={styles.content}>
+        <SyncStatus />
         {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (
           <View style={styles.welcome}>
             <Ridgeline height={152} />

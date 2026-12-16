@@ -1,3 +1,5 @@
+import { SyncStatus } from '../../../ui/CloudSync';
+import { showError } from '../../../ui/alerts';
 import { PLAN_FOR_OTHER_ACCOUNT } from '../../../core/planterAccess';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -32,20 +34,33 @@ export default function Plans() {
   const [limit, setLimit] = useState(8);
   const day = today();
   const { data } = useMyDay(d.planter?.id);
-  const previous = history.data?.filter(({ version: v }) =>
-    v.content.day < day || v.blockId !== d.blockId || v.version !== d.latest?.version);
+  const saved = history.data ?? [];
+  const future = saved.filter(p => p.version.content.day > day)
+    .sort((a, b) => a.version.content.day.localeCompare(b.version.content.day) || b.version.version - a.version.version);
+  const blocks = new Map<string, SavedPlan>();
+  for (const plan of saved) {
+    const v = plan.version;
+    if (v.content.day > day || v.blockId === d.blockId) continue;
+    const before = blocks.get(v.blockId)?.version;
+    if (!before || v.content.day > before.content.day || (v.content.day === before.content.day && v.version > before.version)) {
+      blocks.set(v.blockId, plan);
+    }
+  }
+  const previous = saved.filter(({ version: v }) => v.content.day < day ||
+    (v.content.day === day && v.version !== (v.blockId === d.blockId ? d.latest?.version : blocks.get(v.blockId)?.version)));
   const assignment = [d.piece?.name, d.cache?.name].filter(Boolean).join(' · ');
 
   return (
     <TabContent>
       <HistoryHeader title="Plans" blockId={d.blockId} />
       <Screen style={styles.content}>
+        <SyncStatus />
         {d.loading ? <ActivityIndicator /> : <>
           <View style={styles.hero}>
             <Ridgeline height={112} />
             <View style={styles.panel}>
               <Text style={styles.date}>TODAY  ·  {fmtDay(day).toUpperCase()}</Text>
-              <Text style={styles.title}>{d.block && d.plan ? d.block.name : d.unmatched ? 'Updated plan needed' : 'Your first plan'}</Text>
+              <Text style={styles.title}>{d.block && d.plan ? d.block.name : d.unmatched ? 'Updated plan needed' : future.length ? 'Next shift saved' : 'Waiting for a plan'}</Text>
               {d.plan ? <>
                 {d.plan.day !== day && <Text style={styles.warning}>Plan for {fmtDay(d.plan.day)}, {d.plan.day.slice(0, 4)}</Text>}
                 {assignment ? <Text style={styles.detail}>{assignment}</Text> : null}
@@ -59,7 +74,7 @@ export default function Plans() {
                   <Text style={styles.action}>Start planting</Text>
                 </Pressable>
               </> : <>
-                <Text style={styles.detail}>{d.unmatched ? PLAN_FOR_OTHER_ACCOUNT : 'Open the plan file from your crew boss to see your piece, cache and map.'}</Text>
+                <Text style={styles.detail}>{d.unmatched ? PLAN_FOR_OTHER_ACCOUNT : future.length ? 'Preview your upcoming plans below. Planting opens on the day of the shift.' : 'Plans from your crew boss download automatically when connected. You can also open a shared file.'}</Text>
                 <Button title="Open plan file" busy={flow.busy} onPress={flow.pick} />
               </>}
             </View>
@@ -69,6 +84,21 @@ export default function Plans() {
             <ListRow icon="folder-open-outline" title="Open plan file" onPress={flow.pick} disabled={flow.busy} />
           </List>}
         </>}
+        {blocks.size > 0 && <Section title="Switch block">
+          <List>{[...blocks.values()].map(p =>
+            <ListRow key={p.version.blockId} title={p.name} icon="swap-horizontal-outline"
+              subtitle={`${p.version.content.day === day ? 'Today' : 'Last plan · ' + fmtDay(p.version.content.day)} · v${p.version.version}`}
+              onPress={() => d.update({ activeBlockId: p.version.blockId }).catch(e => showError('Could not switch block', e))} />
+          )}</List>
+        </Section>}
+        {future.length > 0 && <Section title="Upcoming plans">
+          <List>{future.map(p =>
+            <ListRow key={JSON.stringify([p.version.blockId, p.version.version])} title={p.name}
+              subtitle={`${fmtDay(p.version.content.day)} · v${p.version.version} · Preview`}
+              icon="calendar-outline" onPress={() => select(p)} />
+          )}</List>
+          <Muted>Saved for offline use. Previewing a shift keeps today’s assignment active.</Muted>
+        </Section>}
         <Section title="Previous plans">
           {history.error ? <Button title="Retry" subtitle={history.error} onPress={history.reload} /> :
             history.loading ? <ActivityIndicator /> : previous?.length ? <>
@@ -82,7 +112,7 @@ export default function Plans() {
             </> : <Muted>Past plans and earlier versions will appear here on this device.</Muted>}
         </Section>
       </Screen>
-      {selected && <Sheet visible title="Saved plan" onClose={() => select(undefined)}><PlanSnapshot plan={selected} /></Sheet>}
+      {selected && <Sheet visible title={selected.version.content.day > day ? 'Upcoming plan' : 'Saved plan'} onClose={() => select(undefined)}><PlanSnapshot plan={selected} /></Sheet>}
     </TabContent>
   );
 }

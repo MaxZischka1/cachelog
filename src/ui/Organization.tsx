@@ -111,7 +111,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               </Card>
               <TextField label="Name on the crew list" placeholder="Full name" autoCapitalize="words"
                 value={name} onChangeText={setName} editable={!busy} maxLength={80} />
-              <Muted>Your company will see your name and email. Your plans and tree counts stay on this device.</Muted>
+              <Muted>Your company will see your name and email. Published plans and your logged counts sync with your assigned crew.</Muted>
               <Button title="Request access" busy={busy} disabled={!name.trim()} onPress={() => run(async () => {
                 await rpc('request_membership', { p_company: company.id, p_name: name.trim() });
                 setChoice('');

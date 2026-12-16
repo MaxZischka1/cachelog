@@ -44,7 +44,7 @@ function PlanContent() {
   const pins = usePins(d.blockId);
   const flow = useImportFlow();
   const { data: versions } = useVersions(d.blockId);
-  const previous = versions?.filter((v) => v.blockId === d.blockId && v.version < (d.latest?.version ?? 0)).at(-1);
+  const previous = versions?.filter((v) => v.blockId === d.blockId && v.version < (d.latest?.version ?? 0) && v.content.day <= (d.plan?.day ?? today())).at(-1);
   const changes = useMemo(() => previous && d.plan && d.planter
     ? planterChanges(previous.content, d.plan, d.planter.id) : [], [previous, d.plan, d.planter]);
   const updates = useSendUpdates(d.blockId);
@@ -58,7 +58,7 @@ function PlanContent() {
     return (
       <View style={styles.screen}>
         <TopBar back title="Plan" />
-        <EmptyState title="No plan yet" message="Your crew boss sends the plan as a file, for example by AirDrop. Open it from there, or tap below.">
+        <EmptyState title="No plan yet" message="Connect to download your assignment, or open a shared plan from your crew boss.">
           <Button title="Open plan file" size="big" busy={flow.busy} onPress={flow.pick} style={styles.wide} />
         </EmptyState>
       </View>

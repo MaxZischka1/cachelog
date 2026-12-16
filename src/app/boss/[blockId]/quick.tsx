@@ -1,3 +1,4 @@
+import { deliveryNotice } from '../../../ui/hooks/usePlanDraft';
 import { useAccount } from '../../../ui/accountContext';
 import { reconcileCrew, requireVerifiedCrew } from '../../../ui/plan/crewEdits';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -53,20 +54,19 @@ export default function QuickChange() {
     if (!latest || !working) return;
     setBusy(true);
     try {
-      const v = await withProgress('Publishing the change…', async () => {
+      await withProgress('Publishing the change…', async () => {
         const current = await store.getLatestVersion(blockId);
         if (!current || current.version !== latest.version) {
           throw new Error(`v${current?.version} was published while you were editing. Close this screen and make the change again.`);
         }
         requireVerifiedCrew(working, members);
         const made = quickPublish(latest, () => working, settings?.userName ?? 'Crew boss', message.trim() || changes.map((c) => c.text).join('; '));
-        await store.addVersion(made);
-        return made;
+        await store.addVersion(made, made.content.planters.length > 0);
       });
       bump();
       setConfirmOpen(false);
       router.dismissTo(`/boss/${blockId}`);
-      router.push({ pathname: '/boss/[blockId]/share', params: { blockId, send: String(v.version) } });
+      router.push({ pathname: '/boss/[blockId]/share', params: { blockId } });
     } catch (e) {
       showError('Could not publish', e);
     } finally {
@@ -114,8 +114,9 @@ export default function QuickChange() {
         visible={confirmOpen}
         title={`Publish v${latest.version + 1}?`}
         onClose={() => setConfirmOpen(false)}
-        actions={<Button title="Publish and send" size="big" busy={busy} onPress={doPublish} />}
+        actions={<Button title={working.planters.length ? 'Publish and send' : 'Publish on device'} size="big" busy={busy} onPress={doPublish} />}
       >
+        <Text style={styles.notice}>{deliveryNotice(working)}</Text>
         {changes.map((c, i) => (
           <Text key={i} style={styles.change}>
             • {c.text}
@@ -130,5 +131,6 @@ export default function QuickChange() {
 const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm },
+  notice: { fontSize: font.body, color: colors.textMuted },
   change: { fontSize: font.large, fontWeight: '700', color: colors.text },
 }));

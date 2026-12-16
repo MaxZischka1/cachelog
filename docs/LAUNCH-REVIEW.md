@@ -4,6 +4,13 @@
 
 The intended product requires an account, company approval and a crew assignment. Only a company administrator appoints a crew boss. A planter’s identity comes from that assignment. Offline access resumes an already authorized workspace. Guest entry, local changes of role and manual selection of someone else’s roster identity are outside this design.
 
+## Field sync pilot
+
+- The five field sync functions are deployed to the pilot. Anonymous execution is denied. Isolated PostgreSQL tests covered crew boundaries, repeat uploads, corrections and paginated retrieval.
+- Browser QA used simulated accounts and HTTP responses. A planter logged 247 trees, undid that entry, then saved 184 offline. After retry the boss saw 184. An advance plan with a different price left today's earnings unchanged.
+- [ ] Configure email delivery, onboard the first company administrator and repeat with two verified accounts on physical devices. Check downloads before airplane mode, restart offline, log and undo, reconnect and confirm the boss receives each change once. Repeat after reassignment.
+- [ ] Approve the full-plan audience, including other assignments and rates. Establish retention and deletion for server copies and test recovery from a lost phone. There is no automatic purge.
+
 ## Evidence from the account-only revision
 
 - Browser tests with simulated authentication covered pending and unassigned accounts, direct boss and planter links, no settings role control, a verified plan, 278 trees logged, role change, sign-out, withdrawal of access on refresh and rejection of a same-name legacy plan. Tests did not use real email.

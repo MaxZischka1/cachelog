@@ -1,3 +1,4 @@
+import { SyncStatus } from '../../../ui/CloudSync';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -98,6 +99,7 @@ export default function BlockHome() {
       </View>
 
       {next ? <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} /> : null}
+      {latest && <SyncStatus blockId={blockId} />}
       {draftingAnotherDay ? <Button variant="secondary" title={`Change the published plan (v${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
       {/* The daytime jobs, biggest and first. */}
@@ -122,7 +124,7 @@ export default function BlockHome() {
         ) : null}
         {latest ? <Tile
           icon="share"
-          title="Send plan"
+          title="Plan delivery"
           detail={confirmations.awaiting.length ? `${n(confirmations.awaiting.length, 'planter')} not confirmed` : undefined}
           onPress={() => router.push(`${base}/share`)}
         /> : null}

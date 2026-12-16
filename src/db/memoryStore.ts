@@ -1,5 +1,5 @@
 import type { Store } from '../core/store';
-import { compareBlocks, DuplicateVersionError } from './shared';
+import { checkIncoming, compareBlocks, DuplicateVersionError } from './shared';
 import type { Block, DayString, DeviceSettings, Draft, ID, LogEntry, PlanVersion, RadioBagReceipt, RadioDispatch, RadioDeliveryStatus } from '../core/types';
 
 /** All stored data is plain JSON, so a JSON round-trip is a faithful deep copy. */
@@ -19,6 +19,8 @@ export class MemoryStore implements Store {
   private blocks = new Map<ID, Block>();
   private drafts = new Map<ID, Draft>();
   private versions = new Map<ID, Map<number, PlanVersion>>();
+  private pending = new Map<string, { blockId: ID; version: number }>();
+  private checkpoints = new Map<string, string>();
   private log: LogEntry[] = [];
   private logIds = new Set<ID>();
   private radioDispatches = new Map<string, RadioDispatch>();
@@ -39,6 +41,8 @@ export class MemoryStore implements Store {
     this.blocks.delete(id);
     this.drafts.delete(id);
     this.versions.delete(id);
+    for (const [key, item] of this.pending) if (item.blockId === id) this.pending.delete(key);
+    for (const key of this.checkpoints.keys()) if (key.startsWith(`block:${id}:`)) this.checkpoints.delete(key);
     for (const [key, dispatch] of this.radioDispatches) {
       if (dispatch.blockId === id) this.radioDispatches.delete(key);
     }
@@ -79,11 +83,58 @@ export class MemoryStore implements Store {
     for (const v of m.values()) if (!latest || v.version > latest.version) latest = v;
     return latest ? copy(latest) : null;
   }
-  async addVersion(v: PlanVersion): Promise<void> {
+  async addVersion(v: PlanVersion, queue = false): Promise<void> {
     let m = this.versions.get(v.blockId);
     if (!m) this.versions.set(v.blockId, (m = new Map()));
     if (m.has(v.version)) throw new DuplicateVersionError(v.blockId, v.version);
+    if (queue && !this.blocks.has(v.blockId)) throw new Error('The block no longer exists.');
     m.set(v.version, copy(v));
+    if (queue) this.enqueue(v.blockId, v.version);
+  }
+
+  async receivePlan(block: Block, v: PlanVersion): Promise<void> {
+    const versions = this.versions.get(block.id) ?? new Map<number, PlanVersion>();
+    const existing = versions.get(v.version);
+    checkIncoming(block, v, existing);
+    const refresh = ![...versions.keys()].some(n => n > v.version);
+    const metadata = refresh ? copy(block) : undefined;
+    if (!existing) versions.set(v.version, copy(v));
+    this.versions.set(block.id, versions);
+    if (metadata) this.blocks.set(block.id, metadata);
+  }
+
+  async queuePlan(blockId: ID, version: number): Promise<void> {
+    if (!this.versions.get(blockId)?.has(version)) throw new Error('The plan version no longer exists.');
+    this.enqueue(blockId, version);
+  }
+
+  private enqueue(blockId: ID, version: number) {
+    const block = this.blocks.get(blockId);
+    if (!block) throw new Error('The block no longer exists.');
+    const key = `block:${blockId}:publish:${version}`;
+    if (!this.checkpoints.has(key)) this.checkpoints.set(key, JSON.stringify(block));
+    this.pending.set(JSON.stringify([blockId, version]), { blockId, version });
+  }
+
+  async pendingPlans() {
+    return [...this.pending.values()].sort((a, b) =>
+      a.blockId === b.blockId ? a.version - b.version : a.blockId < b.blockId ? -1 : 1).map(copy);
+  }
+
+  async finishPlan(blockId: ID, version: number): Promise<void> {
+    this.pending.delete(JSON.stringify([blockId, version]));
+  }
+
+  async syncKeys(prefix: string) {
+    return [...this.checkpoints.keys()].filter(key => key.startsWith(prefix)).sort();
+  }
+
+  async syncGet(key: string) {
+    return this.checkpoints.get(key) ?? null;
+  }
+
+  async syncSet(key: string, value: string): Promise<void> {
+    this.checkpoints.set(key, value);
   }
 
   async appendLog(entries: LogEntry[]): Promise<void> {

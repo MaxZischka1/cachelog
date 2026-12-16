@@ -1,6 +1,6 @@
 # Cachelog
 
-Crew planning for tree planting: the crew boss plans caches, pieces and assignments, reviews a plain-language list of changes, publishes a numbered plan, and AirDrops it to planters. Planters get a morning brief and an offline map, and log bag-ups. At the end of the day, tallies are checked against cache drops and bag-ups, and payroll is exported as CSV.
+Crew planning for tree planting: the crew boss plans caches, pieces and assignments, reviews a plain-language list of changes, publishes a numbered plan, and sends it to assigned accounts. Planters get a morning brief and an offline map, and log bag-ups. At the end of the day, tallies are checked against cache drops and bag-ups, and payroll is exported as CSV.
 
 Expo SDK 58 · React Native · TypeScript · MapLibre · SQLite. Field work runs offline. Email sign-in, approval and crew changes need a connection.
 
@@ -14,15 +14,23 @@ An administrator reviews requests under **Organization**, assigns crews and can 
 
 Open the plan from your boss, tap **Start planting → Add trees** and enter a positive whole count. Use **Undo** for mistakes and **Finish** for a session summary. Days and Stats include saved entries even after restarting. Previous plans open read-only. The account ID identifies the planter even when two people have the same name.
 
+### Sending a plan and collecting counts
+
+Publish the plan with verified crew accounts. Everyone listed receives the full plan, including names, assignments, maps and rates. Check that audience before publishing. Cloud delivery excludes crew pins. A successful upload confirms server receipt. Ask planters to open the map before leaving coverage.
+
+Cachelog checks on opening or returning to the app, after edits and about every 45 seconds while active. Tomorrow’s plan can download early without replacing today’s map and rates. Counts and undo entries stay on the phone offline. Reopen Cachelog with coverage to send them and use **Retry** if sync pauses. The boss collects updates in the publishing workspace.
+
+The cloud limit is 12 MiB per encoded plan. Use files for larger maps or when both phones are offline. For file-only blocks, send crew updates as files too. Cloud sync does not restore a whole phone.
+
 ### Before leaving coverage
 
 Open Settings and refresh access. The native app remembers approved access for up to seven days for planters and 24 hours for bosses after verification. The web client rechecks access on reload. Server permissions apply immediately. Offline phones learn about access changes on refresh or at expiry. Signing out retains local files.
 
-The field database is separate for each account, company, crew and role. Changing any of these opens a different workspace. Email sign-in restores membership only. Transfer plans or a compatible backup separately. Pilot guest databases remain on disk and cannot be claimed by the first person who signs in. Legacy files without account IDs require a verified reissue. See the [launch review](docs/LAUNCH-REVIEW.md) before upgrading a device with unsent work.
+The field database is separate for each account, company, crew and role. Changing any of these opens a different workspace. Signing in can retrieve eligible published plans. Keep a compatible backup for drafts, personal log history and unsent work. Pilot guest databases remain on disk and cannot be claimed by the first person who signs in. Legacy files without account IDs require a verified reissue. See the [launch review](docs/LAUNCH-REVIEW.md) before upgrading a device with unsent work.
 
 ## Sketch tomorrow’s block
 
-Open a block and choose **Plan tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a piece or cache and choose **Choose planters** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, choose **Publish and send**, and share the full plan file so the crew receives the drawings.
+Open a block and choose **Plan tomorrow**. The draft starts with the last published layout. Use **Draw area** to trace a piece, **Sketch** for a labeled tree line, arrow or freehand mark, and **+ Cache** to place a landing. Tap a piece or cache and choose **Choose planters** to put several planters there, including anyone who has yet to receive a piece. Review the date and changes, choose **Publish and send**, and check the upload status. You can also share the full plan file.
 
 The Cedar 07 fixture predates accounts. For a field test, publish a fresh plan using the assigned test accounts.
 
@@ -47,7 +55,7 @@ npm run typecheck
 npx expo export --platform ios   # confirms the app bundles
 ```
 
-## How data moves
+## File sharing
 
 Every file ends in `.cachelog`. Tap one that was AirDropped to you and it opens in the app, or use any Import button; the app works out which kind it is.
 

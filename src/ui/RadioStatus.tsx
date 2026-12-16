@@ -31,7 +31,7 @@ export function useRadioBarShown(): boolean {
   const radio = planter ?? boss;
   if (!radio) return false;
   const s = stateOf(planter, radio);
-  return s.connected || s.reconnecting || s.paired || (!s.boss && s.pending + s.fileOnly > 0);
+  return s.connected || s.reconnecting || s.paired;
 }
 
 /** Local link state and application-level upload receipts have different meanings. */

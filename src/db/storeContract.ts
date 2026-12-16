@@ -57,6 +57,56 @@ export function runStoreContract(name: string, makeStore: () => Promise<Store>):
       store = await makeStore();
     });
 
+    describe('account delivery', () => {
+      test('snapshots the block once, retries in version order and isolates cleanup', async () => {
+        const b = block('b1');
+        await store.saveBlock(b);
+        await store.addVersion(version('b1', 1));
+        expect(await store.pendingPlans()).toEqual([]);
+        await store.addVersion(version('b1', 2), true);
+        await store.queuePlan('b1', 1);
+        await store.saveBlock({ ...b, name: 'Later rename' });
+        await store.queuePlan('b1', 2);
+        expect(await store.syncGet('block:b1:publish:2')).toBe(JSON.stringify(b));
+        expect(await store.pendingPlans()).toEqual([{ blockId: 'b1', version: 1 }, { blockId: 'b1', version: 2 }]);
+        await store.finishPlan('b1', 1);
+        await store.finishPlan('b1', 1);
+        expect(await store.pendingPlans()).toEqual([{ blockId: 'b1', version: 2 }]);
+        await store.syncSet('block:b1:cursor', '100');
+        await store.syncSet('block:b10:cursor', '200');
+        expect(await store.syncKeys('block:b1:')).toEqual(['block:b1:cursor', 'block:b1:publish:1', 'block:b1:publish:2']);
+        await store.deleteBlock('b1');
+        expect(await store.pendingPlans()).toEqual([]);
+        expect(await store.syncGet('block:b1:cursor')).toBeNull();
+        expect(await store.syncGet('block:b10:cursor')).toBe('200');
+        await expect(store.queuePlan('b1', 1)).rejects.toThrow();
+      });
+
+      test('an incomplete publication rolls back without swallowing later writes', async () => {
+        await expect(store.addVersion(version('b1', 1), true)).rejects.toThrow();
+        expect(await store.getLatestVersion('b1')).toBeNull();
+        await store.saveBlock(block('b1'));
+        await Promise.all([store.addVersion(version('b1', 1), true), store.appendLog([entry('e', 'b1', '2026-05-12', 'now')])]);
+        expect(await store.getLogEntry('e')).toBeTruthy();
+        expect(await store.pendingPlans()).toHaveLength(1);
+      });
+
+      test('received versions are idempotent, conflict-safe and never queued', async () => {
+        const b = block('b1');
+        const v = version('b1', 2);
+        await store.receivePlan(b, v);
+        await store.receivePlan(b, JSON.parse(JSON.stringify(v)));
+        await store.receivePlan({ ...b, name: 'Older' }, version('b1', 1));
+        await expect(store.receivePlan({ ...b, name: 'Conflict' }, { ...v, author: 'Other' })).rejects.toThrow();
+        await expect(store.receivePlan(block('b2'), v)).rejects.toThrow();
+        expect(await store.getBlock('b1')).toEqual(b);
+        expect(await store.getBlock('b2')).toBeNull();
+        expect(await store.listVersions('b1')).toHaveLength(2);
+        expect(await store.getLatestVersion('b1')).toEqual(v);
+        expect(await store.pendingPlans()).toEqual([]);
+      });
+    });
+
     describe('radio dispatches', () => {
       const dispatch: RadioDispatch = {
         blockId: 'b1', planterId: 'p1', version: 2, publishedAt: version('b1', 2).publishedAt,

@@ -1,3 +1,5 @@
+import { fieldPlan } from '../core/fieldSync';
+import { today } from '../core/plan/ids';
 import { includesPlanter, PLAN_FOR_OTHER_ACCOUNT } from '../core/planterAccess';
 import * as Haptics from 'expo-haptics';
 import { bytesToHex } from '@noble/hashes/utils';
@@ -18,7 +20,7 @@ import { bindCrewRadio, rosterRadios } from './crewRadioRoster';
 import { formerDeviceIds } from '../core/backup';
 import { nextRadioBag, receiveRadioBag, recordRadioBagAck, radioBagOutbox, type BagAttempt } from './radioBagLog';
 import { connectRadio, scanRadios, type RadioConnection, type ScannedRadio } from './meshBle';
-import { useBlock, useBump, useLatestVersion, useLog, useRadioDispatches, useSettings, useStore, useStoreQuery, useVersions } from './store';
+import { useBlock, useBump, useLog, useRadioDispatches, useSettings, useStore, useStoreQuery, useVersions } from './store';
 
 const BAG_SEND_INTERVAL_MS = 6000;
 const RECONNECT_DELAYS_MS = [1000, 3000, 8000] as const;
@@ -99,7 +101,11 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
   const refreshStore = useBump();
   const { data: queriedBlock } = useBlock(blockId);
   const block = queriedBlock?.id === blockId ? queriedBlock : null;
-  const { data: queriedLatest } = useLatestVersion(blockId);
+  const day = today();
+  const { data: queriedLatest } = useStoreQuery(async s => {
+    if (!blockId) return null;
+    return settings?.role === 'crew-boss' ? s.getLatestVersion(blockId) : fieldPlan(s, blockId, day);
+  }, [blockId, settings?.role, day], { ignoreLog: true });
   const latest = queriedLatest && queriedLatest.blockId === blockId &&
     (settings?.role === 'crew-boss' || includesPlanter(queriedLatest, settings)) ? queriedLatest : null;
   const isBoss = settings?.role === 'crew-boss';
@@ -471,7 +477,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
             }
           } else if (frame.kind === 'plan') {
             if (isBoss || !blockId || !planterId) return;
-            const [current, device] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
+            const [current, device] = await Promise.all([fieldPlan(store, blockId), store.getSettings()]);
             if (connectionAttempt.current !== attempt || device?.role !== 'planter' ||
                 device.activeBlockId !== blockId || device.planterId !== planterId) return;
             if (!current || !canAcceptAssignmentFrame(frame, current, planterId)) {
@@ -878,7 +884,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     setConfirming(true);
     let savedOnPhone = false;
     try {
-      const [current, currentSettings] = await Promise.all([store.getLatestVersion(blockId), store.getSettings()]);
+      const [current, currentSettings] = await Promise.all([fieldPlan(store, blockId), store.getSettings()]);
       if (session.current !== radioSession || !current || currentSettings?.role !== 'planter' ||
           currentSettings.activeBlockId !== blockId || currentSettings.planterId !== planterId ||
           !canAcceptAssignmentFrame(frame, current, planterId)) {

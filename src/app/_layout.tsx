@@ -1,3 +1,4 @@
+import { CloudSync } from '../ui/CloudSync';
 import { useAccount } from '../ui/accountContext';
 import { AccountGate } from '../ui/Account';
 import { Sidebar } from '../ui/Sidebar';
@@ -22,7 +23,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>
         <AccountGate>{db => <StoreProvider dbName={db}><Sidebar>
-          <FieldNavigator />
+          <CloudSync><FieldNavigator /></CloudSync>
         </Sidebar></StoreProvider>}</AccountGate>
       </SafeAreaProvider>
     </GestureHandlerRootView>
