@@ -186,6 +186,21 @@ export function buildDraftFeatures(points: LngLat[]): { shape: FC; vertices: FC 
   return { shape, vertices };
 }
 
+/** A shape being reshaped: its outline, its corners (the picked one marked) and a "+" on each edge. */
+export function buildEditFeatures(ring: LngLat[], sel: number | null): { shape: FC; corners: FC; mids: FC } {
+  const { shape } = buildDraftFeatures(ring);
+  const corners = emptyFC();
+  const mids = emptyFC();
+  ring.forEach((p, i) => corners.features.push(feature({ type: 'Point', coordinates: p }, { index: i, picked: i === sel })));
+  if (ring.length >= 2) {
+    ring.forEach((a, i) => {
+      const b = ring[(i + 1) % ring.length];
+      mids.features.push(feature({ type: 'Point', coordinates: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, { after: i }));
+    });
+  }
+  return { shape, corners, mids };
+}
+
 const KIND_PRIORITY: Record<SelectableKind, number> = { pin: 0, cache: 1, hazard: 2, sketch: 3, piece: 4 };
 
 /**
