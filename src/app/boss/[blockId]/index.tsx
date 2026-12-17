@@ -8,6 +8,7 @@ import { dayProgress } from '../../../core/tally';
 import { blockHomeAction, canPlanTomorrow } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
 import { List, ListRow } from '../../../ui/List';
+import { MapPreview } from '../../../ui/MapPreview';
 import { fmtDateTime, fmtDay, shiftDay } from '../../../ui/format';
 import { useConfirmations } from '../../../ui/hooks/useConfirmations';
 import { useImportFlow } from '../../../ui/hooks/useImportFlow';
@@ -99,6 +100,12 @@ export default function BlockHome() {
           </>
         ) : <Text style={styles.meta}>{block.layers.length ? n(block.layers.length, 'map layer') : 'Add a map in Map layers or start with a blank plan.'}</Text>}
       </View>
+
+      {/* Which block this is, at a glance, before the jobs. */}
+      {latest || draft || block.layers.length ? (
+        <MapPreview block={block} plan={draft?.content ?? latest?.content ?? null} pins={pins.mapPins}
+          openLabel={latest || draft ? 'Open plan map' : 'Open map'} onOpen={() => router.push(`${base}/plan`)} />
+      ) : null}
 
       <Button size="big" title={next.title} subtitle={next.subtitle} onPress={next.go} />
       {latest && <SyncStatus blockId={blockId} />}
