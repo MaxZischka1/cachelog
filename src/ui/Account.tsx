@@ -88,7 +88,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
       } else {
         await write(current);
         throw new Error(result === 'last_admin'
-          ? 'You are the last administrator. Ask your Cachelog operator to appoint another administrator before deleting your account.'
+          ? 'You are the last administrator. Ask your Flagline operator to appoint another administrator before deleting your account.'
           : 'Verification expired. Request a new code and try again.');
       }
     });

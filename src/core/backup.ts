@@ -127,9 +127,9 @@ export function parseBackup(text: string): ParsedBackup {
   } catch {
     throw new BackupFileError("This backup file couldn't be read. It may be damaged or only partly received.");
   }
-  if (!isObj(raw) || raw.format !== 'cachelog-backup') throw new BackupFileError("This file isn't a Cachelog backup.");
+  if (!isObj(raw) || raw.format !== 'cachelog-backup') throw new BackupFileError("This file isn't a Flagline backup.");
   if (typeof raw.formatVersion !== 'number' || raw.formatVersion > 1) {
-    throw new BackupFileError('This backup was made with a newer version of Cachelog. Update the app, then open it again.');
+    throw new BackupFileError('This backup was made with a newer version of Flagline. Update the app, then open it again.');
   }
   const from = raw.from;
   if (!Array.isArray(raw.blocks) || typeof raw.exportedAt !== 'string' || !isObj(from) || typeof from.userName !== 'string' || typeof from.deviceId !== 'string') {

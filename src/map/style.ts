@@ -105,3 +105,50 @@ export const BASEMAP_TILES: TileSource = {
   maxZoom: 16,
   attribution: 'USGS The National Map',
 };
+
+/**
+ * Raster basemap for the picture map in Canada: Natural Resources Canada's Canada Base Map,
+ * Transportation (CBMT), Web Mercator, geometry layer (roads incl. resource roads, water, built-up
+ * areas). Open Government Licence – Canada, which allows copying and use, commercial included, with
+ * attribution; caching tiles on the phone for offline use is copying under that licence. The
+ * service's finest cached scale is about 1:18,000 (zoom 15); closer views stretch that level, which is
+ * still three levels finer than USGS gives in Canada. Source:
+ * https://open.canada.ca/data/en/dataset/296de17c-001c-4435-8f9a-f5acab632e85
+ */
+export const CANADA_BASEMAP_TILES: TileSource = {
+  id: 'nrcan-cbmt',
+  url: 'https://maps-cartes.services.geo.ca/server2_serveur2/rest/services/BaseMaps/CBMT_CBCT_GEOM_3857/MapServer/tile/{z}/{y}/{x}',
+  minZoom: 2,
+  maxZoom: 15,
+  attribution: 'Natural Resources Canada, Open Government Licence – Canada',
+};
+
+/**
+ * Southern edge of Canada as [longitude, lowest latitude], west to east. Coarse on purpose: it only
+ * picks a basemap, and a block within a few km of the border gets a usable map either way.
+ */
+const CANADA_SOUTH_EDGE: [number, number][] = [
+  [-141, 48.3], [-123.3, 48.3], [-123, 49], [-95.2, 49], [-89.5, 48], [-84.5, 46.3], [-82.4, 42], [-79, 42.7],
+  [-76.2, 43.6], [-74.7, 45], [-71.5, 45], [-70.2, 45.6], [-69.2, 47.4], [-67.8, 47], [-67.8, 45.1], [-66.9, 44.6], [-52, 44.6],
+];
+
+/** True for a point inside Canada, roughly (see CANADA_SOUTH_EDGE). Alaska is left out by longitude. */
+export function inCanada([lng, lat]: [number, number]): boolean {
+  if (lng < -141 || lng > -52 || lat > 84) return false;
+  // The Alaska panhandle, roughly: west of a line from Portland Inlet (-130, 54.6) up past Juneau.
+  if (lat >= 54.6 && lat < 60 && lng < -130 - (lat - 54.6) * 0.9) return false;
+  for (let i = 1; i < CANADA_SOUTH_EDGE.length; i++) {
+    const [x0, y0] = CANADA_SOUTH_EDGE[i - 1];
+    const [x1, y1] = CANADA_SOUTH_EDGE[i];
+    if (lng >= x0 && lng <= x1) {
+      const t = x1 === x0 ? 0 : (lng - x0) / (x1 - x0);
+      return lat >= y0 + t * (y1 - y0);
+    }
+  }
+  return false;
+}
+
+/** The picture map's basemap for a block centred here: NRCan in Canada, USGS elsewhere. */
+export function basemapFor(at: [number, number] | null | undefined): TileSource {
+  return at && inCanada(at) ? CANADA_BASEMAP_TILES : BASEMAP_TILES;
+}

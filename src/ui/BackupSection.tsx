@@ -57,7 +57,7 @@ export function BackupSection() {
       <Muted>Save a copy away from this phone. Backups exclude sign-in credentials, radio keys, background tiles and sync status.</Muted>
       {creating ? <>
         <Body bold>Protect your backup</Body>
-        <Muted>Use at least {MIN_PASSPHRASE} characters. Keep the passphrase in a password manager. Cachelog cannot recover it.</Muted>
+        <Muted>Use at least {MIN_PASSPHRASE} characters. Keep the passphrase in a password manager. Flagline cannot recover it.</Muted>
         <Muted>Encrypted backups can hold up to 32 MiB of data. Large map pictures may need to travel separately.</Muted>
         <TextField label="Backup passphrase" secureTextEntry autoCorrect={false} autoComplete="off" autoCapitalize="none"
           editable={!busy} value={password} onChangeText={setPassword} />

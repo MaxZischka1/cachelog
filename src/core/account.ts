@@ -53,7 +53,7 @@ async function post(path: string, body: object, access?: string): Promise<unknow
   } catch {
     throw new Error(controller.signal.aborted
       ? 'The request timed out. Check your connection and try again.'
-      : 'Could not reach Cachelog. Check your connection and try again.');
+      : 'Could not reach Flagline. Check your connection and try again.');
   } finally {
     clearTimeout(timer);
   }
@@ -110,7 +110,7 @@ export async function verifyCode(email: string, code: string): Promise<Session> 
     const hash = link.searchParams.get('token');
     const type = link.searchParams.get('type');
     if (link.origin !== base || link.pathname !== VERIFY || !hash || !['signup', 'magiclink'].includes(type ?? '')) {
-      throw new Error('Use the sign-in link from your Cachelog email.');
+      throw new Error('Use the sign-in link from your Flagline email.');
     }
     result = session(await post(VERIFY, { type: 'email', token_hash: hash }));
   } else {

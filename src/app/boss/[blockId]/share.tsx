@@ -109,7 +109,7 @@ export default function ShareScreen() {
           <Muted>{deliveryNotice(latest.content)}</Muted>
           {latest.content.planters.length > 0 && <>
             {!uploaded && !queued && <Button title="Send to listed accounts" busy={sending} onPress={send} />}
-            <Muted>Server receipt does not confirm a download. Planters receive the plan when they open Cachelog online.</Muted>
+            <Muted>Server receipt does not confirm a download. Planters receive the plan when they open Flagline online.</Muted>
           </>}
         </Card>
         <Button title="Share / AirDrop" variant="secondary" busy={busy} onPress={share} />
