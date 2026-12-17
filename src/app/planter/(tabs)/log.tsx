@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { NumberPad } from '../../../ui/planter/NumberPad';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
 import { formatCount } from '../../../core/tally';
@@ -36,7 +37,7 @@ import { EmptyState } from '../../../ui/Section';
 import type { Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, touch, typo } from '../../../ui/theme';
+import { font, radii, spacing, tabular, touch, typo } from '../../../ui/theme';
 
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
@@ -323,7 +324,7 @@ function TodayContent() {
           </View>
           <View style={styles.log}>
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
-              <Text style={styles.muted}>Tap Add trees to type a count, or choose a preset for repeat loads.</Text>
+              <Text style={styles.muted}>Tap Add trees to enter a count, or choose a preset for repeat loads.</Text>
             ) : null}
             {rows.map(({ e, voided }) => (
               <BagRow key={e.id} entry={e} voided={voided} cacheName={voided ? '' : cacheNames.get(e.cacheId) ?? ''} onVoid={onVoidRow} />
@@ -387,20 +388,11 @@ function TodayContent() {
         }
       >
         <Text style={styles.introText}>{species} · {cache?.name}</Text>
-        <TextInput
-          accessibilityLabel="Tree count"
-          style={styles.countInput}
-          value={entry?.text ?? ''}
-          onChangeText={(text) => setEntry((prev) => prev && { ...prev, text })}
-          keyboardType="number-pad"
-          inputMode="numeric"
-          returnKeyType="done"
-          onSubmitEditing={submitTrees}
-          placeholder="0"
-          placeholderTextColor={colors.textFaint}
-          autoFocus
-          selectTextOnFocus
-        />
+        <Text accessibilityLabel="Tree count" accessibilityValue={{ text: entry?.text || '0' }}
+          style={[styles.countInput, !entry?.text && { color: colors.textFaint }]}>
+          {entry?.text ? formatCount(Number(entry.text)) : '0'}
+        </Text>
+        <NumberPad value={entry?.text ?? ''} onChange={(text) => setEntry((prev) => prev && { ...prev, text })} />
         {entry?.text && !customCount ? (
           <Text accessibilityRole="alert" style={styles.invalid}>Enter a whole number from 1 to 999,999,999.</Text>
         ) : (
@@ -449,7 +441,7 @@ function TodayContent() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  countInput: { fontSize: font.huge, fontWeight: '800', color: colors.text, borderWidth: 2, borderColor: colors.primaryInk, borderRadius: radii.control, backgroundColor: colors.surface, padding: spacing.lg },
+  countInput: { ...tabular, fontSize: font.huge, fontWeight: '800', color: colors.text, textAlign: 'center', borderWidth: 2, borderColor: colors.primaryInk, borderRadius: radii.control, backgroundColor: colors.surface, padding: spacing.md },
   invalid: { ...typo.label, color: colors.danger },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
