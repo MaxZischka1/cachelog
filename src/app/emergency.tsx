@@ -3,12 +3,14 @@ import React from 'react';
 import { Linking, Share, Text, View } from 'react-native';
 import { bearingDeg, compass, distanceM } from '../core/plan';
 import type { LngLat } from '../core/types';
+import type { MapPin } from '../map';
 import { useUserLocation } from '../map';
 import { showError } from '../ui/alerts';
 import { Button } from '../ui/Button';
 import { fmtDistance, fmtLngLat, phoneIn } from '../ui/format';
 import { openDirections, openDirectionsTo } from '../ui/directions';
 import { positionMessage } from '../ui/safety';
+import { MapPreview } from '../ui/MapPreview';
 import { Screen } from '../ui/Screen';
 import { EmptyState } from '../ui/Section';
 import { fieldPlan, blockForVersion } from '../core/fieldSync';
@@ -53,6 +55,11 @@ export default function EmergencyScreen() {
     Share.share({ message: `${block.name} ${label}: ${fmtLngLat(p)}` }).catch((err) => showError('Could not share', err));
   const go = (label: string, p: LngLat) => openDirections({ position: p, label }).catch((err) => showError('Could not open Maps', err));
 
+  // Where the muster point and helipad sit on the block, for anyone who reads maps faster than numbers.
+  const places: MapPin[] = [];
+  if (e.musterPoint) places.push({ id: 'muster', position: e.musterPoint, label: 'Muster point', tone: 'info' });
+  if (e.helipad) places.push({ id: 'helipad', position: e.helipad, label: 'Helipad', tone: 'danger' });
+
   return (
     <Screen>
       <Stack.Screen options={{ title: `Emergency · ${block.name}` }} />
@@ -76,6 +83,7 @@ export default function EmergencyScreen() {
         ) : null}
       </View>
 
+      {places.length ? <MapPreview block={block} plan={null} pins={places} /> : null}
       <Place label="Muster point" where={e.musterPoint} distance={where(e.musterPoint)} onGo={go} onShare={sharePlace} />
       <Place label="Helipad" where={e.helipad} distance={where(e.helipad)} onGo={go} onShare={sharePlace} />
       <Item label="Nearest hospital" value={e.nearestHospital || 'Not set'}>

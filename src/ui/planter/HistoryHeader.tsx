@@ -7,7 +7,7 @@ import { EmergencyButton } from '../EmergencyButton';
 import { useSidebar } from '../Sidebar';
 import { radii, spacing, touch, typo } from '../theme';
 
-export function HistoryHeader({ title, blockId }: { title: string; blockId?: string }) {
+export function HistoryHeader({ title, blockId, showEmergency = true }: { title: string; blockId?: string; showEmergency?: boolean }) {
   const styles = useStyles();
   const colors = useColors();
   const openMenu = useSidebar();
@@ -18,7 +18,7 @@ export function HistoryHeader({ title, blockId }: { title: string; blockId?: str
         <Ionicons name="menu" size={26} color={colors.text} />
       </Pressable>
       <Text style={styles.title} accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
-      <EmergencyButton blockId={blockId} />
+      {showEmergency ? <EmergencyButton blockId={blockId} /> : null}
     </View>
   );
 }

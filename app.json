@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Flagline",
-    "slug": "cachelog",
+    "slug": "flagline",
     "scheme": "cachelog",
     "version": "0.3.0",
     "backgroundColor": "#0E1F1B",
@@ -148,9 +148,8 @@
         }
       },
       "eas": {
-        "projectId": "800fd43e-7bca-49d9-b469-85868bd49a4f"
+        "projectId": "dea8f2f4-301a-4fe9-890a-dd114de52137"
       }
-    },
-    "owner": "mzeee"
+    }
   }
 }

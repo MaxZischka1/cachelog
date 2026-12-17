@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { NumberPad } from '../../../ui/planter/NumberPad';
 import { today } from '../../../core/plan';
 import { readersFor } from '../../../core/tally/receipts';
 import { formatCount } from '../../../core/tally';
@@ -36,7 +37,7 @@ import { EmptyState } from '../../../ui/Section';
 import type { Undoable } from '../../../ui/UndoToast';
 import { Sheet, TextPromptSheet } from '../../../ui/Sheet';
 import { makeStyles, useColors } from '../../../ui/appearance';
-import { font, radii, spacing, touch, typo } from '../../../ui/theme';
+import { font, radii, spacing, tabular, touch, typo } from '../../../ui/theme';
 
 const VOID_REASONS = ['Logged twice', 'Wrong amount', 'Wrong species or cache'];
 
@@ -305,7 +306,18 @@ function TodayContent() {
             </View>
             <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primaryInk} />
           </Pressable>
-          {unread && !cardConfirms ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={openPlan} /> : null}
+          {/* A new plan is news, so it reads as a banner under the assignment, not another grey button. */}
+          {unread && !cardConfirms ? (
+            <Pressable accessibilityRole="button" accessibilityHint="Opens the plan and its map" onPress={openPlan}
+              style={({ pressed }) => [styles.planBanner, pressed && styles.pressed]}>
+              <Ionicons name="document-text" size={22} color={colors.warning} />
+              <View style={styles.flex}>
+                <Text style={styles.hazardText}>New plan, version {d.latest?.version}</Text>
+                <Text style={styles.assignmentMeta}>Read it and confirm</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
           {compact ? radioReview : null}
 
           <View style={styles.logHead}>
@@ -323,7 +335,7 @@ function TodayContent() {
           </View>
           <View style={styles.log}>
             {my.data && my.data.bagups.length === 0 && my.data.voided.length === 0 ? (
-              <Text style={styles.muted}>Tap Add trees to type a count, or choose a preset for repeat loads.</Text>
+              <Text style={styles.muted}>Tap Add trees to enter a count, or choose a preset for repeat loads.</Text>
             ) : null}
             {rows.map(({ e, voided }) => (
               <BagRow key={e.id} entry={e} voided={voided} cacheName={voided ? '' : cacheNames.get(e.cacheId) ?? ''} onVoid={onVoidRow} />
@@ -387,20 +399,11 @@ function TodayContent() {
         }
       >
         <Text style={styles.introText}>{species} · {cache?.name}</Text>
-        <TextInput
-          accessibilityLabel="Tree count"
-          style={styles.countInput}
-          value={entry?.text ?? ''}
-          onChangeText={(text) => setEntry((prev) => prev && { ...prev, text })}
-          keyboardType="number-pad"
-          inputMode="numeric"
-          returnKeyType="done"
-          onSubmitEditing={submitTrees}
-          placeholder="0"
-          placeholderTextColor={colors.textFaint}
-          autoFocus
-          selectTextOnFocus
-        />
+        <Text accessibilityLabel="Tree count" accessibilityValue={{ text: entry?.text || '0' }}
+          style={[styles.countInput, !entry?.text && { color: colors.textFaint }]}>
+          {entry?.text ? formatCount(Number(entry.text)) : '0'}
+        </Text>
+        <NumberPad value={entry?.text ?? ''} onChange={(text) => setEntry((prev) => prev && { ...prev, text })} />
         {entry?.text && !customCount ? (
           <Text accessibilityRole="alert" style={styles.invalid}>Enter a whole number from 1 to 999,999,999.</Text>
         ) : (
@@ -423,6 +426,7 @@ function TodayContent() {
           <View style={styles.introBody}>
             <Text style={styles.assignmentMeta}>{d.block.name} · {fmtDay(day)}</Text>
             <Text style={styles.introTitle}>{formatCount(trees)} trees today</Text>
+            {trees > 0 ? <Text style={styles.introText}>Thanks for the hard work out there.</Text> : null}
             <Text style={styles.introText}>${dollars} estimated{sessionTrees > 0 && sessionTrees < trees ? ` · ${formatCount(sessionTrees)} since you opened Today` : ''}</Text>
           </View>
         </View>
@@ -449,7 +453,7 @@ function TodayContent() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  countInput: { fontSize: font.huge, fontWeight: '800', color: colors.text, borderWidth: 2, borderColor: colors.primaryInk, borderRadius: radii.control, backgroundColor: colors.surface, padding: spacing.lg },
+  countInput: { ...tabular, fontSize: font.huge, fontWeight: '800', color: colors.text, textAlign: 'center', borderWidth: 2, borderColor: colors.primaryInk, borderRadius: radii.control, backgroundColor: colors.surface, padding: spacing.md },
   invalid: { ...typo.label, color: colors.danger },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
@@ -463,6 +467,7 @@ const useStyles = makeStyles((colors) => ({
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
 
   hazard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.dangerBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.danger, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  planBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.warningBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.warning, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   hazardText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
   hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },

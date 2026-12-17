@@ -1,4 +1,4 @@
-import { hazardLines, missingEmergency, positionMessage } from './safety';
+import { hasEmergencyInfo, hazardLines, missingEmergency, positionMessage } from './safety';
 
 describe('missingEmergency', () => {
   test('lists what a crew would need and does not have', () => {
@@ -31,5 +31,17 @@ describe('positionMessage', () => {
   test('block, coordinates and accuracy', () => {
     expect(positionMessage('Cedar 07', [-122.5, 54.25], 6.4)).toBe('My position on Cedar 07: 54.25000, -122.50000 (±6 m)');
     expect(positionMessage('Cedar 07', [-122.5, 54.25], null)).toBe('My position on Cedar 07: 54.25000, -122.50000');
+  });
+});
+
+describe('hasEmergencyInfo', () => {
+  it('is false for a new block and blank text', () => {
+    expect(hasEmergencyInfo(undefined)).toBe(false);
+    expect(hasEmergencyInfo({})).toBe(false);
+    expect(hasEmergencyInfo({ radioChannel: '  ', notes: '' })).toBe(false);
+  });
+  it('is true once any detail is set', () => {
+    expect(hasEmergencyInfo({ radioChannel: '4' })).toBe(true);
+    expect(hasEmergencyInfo({ helipad: [-115, 55] })).toBe(true);
   });
 });

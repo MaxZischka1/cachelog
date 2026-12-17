@@ -59,12 +59,12 @@ export function chooseSheet<T extends string>(title: string, message: string | u
 }
 
 /** Prompt for one line of free-form input on iPhone. */
-export function promptText(title: string, message: string, value: string): Promise<string | undefined> {
+export function promptText(title: string, message: string, value: string, okLabel = 'Place map'): Promise<string | undefined> {
   if (Platform.OS !== 'ios') throw new Error('Manual map placement is available on iPhone. Use a GeoPDF or GeoTIFF on this device.');
   return new Promise((resolve) => {
     Alert.prompt(title, message, [
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(undefined) },
-      { text: 'Place map', onPress: (text?: string) => resolve(text ?? '') },
+      { text: okLabel, onPress: (text?: string) => resolve(text ?? '') },
     ], 'plain-text', value);
   });
 }

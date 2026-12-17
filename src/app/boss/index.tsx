@@ -15,6 +15,7 @@ import { useImportFlow } from '../../ui/hooks/useImportFlow';
 import { HistoryHeader } from '../../ui/planter/HistoryHeader';
 import { useBlocks, useLatestVersion, useSettings } from '../../ui/store';
 import { radii, spacing, typo } from '../../ui/theme';
+import { hasEmergencyInfo } from '../../ui/safety';
 
 function details(b: Block) {
   const prices = Object.entries(b.pricesCents).map(([species, cents]) => `${species} ${cents}¢`).join('  ·  ');
@@ -42,12 +43,14 @@ export default function BossHome() {
   });
 
   const emergencyBlock = active?.id ?? (blocks?.length === 1 ? blocks[0].id : undefined);
+  // A red alarm over an empty account frightens more than it helps: show it once a block has details.
+  const emergencyReady = (blocks ?? []).some((b) => b.id === emergencyBlock && hasEmergencyInfo(b.emergency));
   const empty = !blocks?.length;
 
   return (
     <View style={styles.page}>
       <Stack.Screen options={{ headerShown: false, title: 'Blocks' }} />
-      <HistoryHeader title="Blocks" blockId={emergencyBlock} />
+      <HistoryHeader title="Blocks" blockId={emergencyBlock} showEmergency={emergencyReady} />
       <Screen style={styles.content}>
         <SyncStatus />
         {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (

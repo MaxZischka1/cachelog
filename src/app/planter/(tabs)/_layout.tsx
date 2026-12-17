@@ -15,7 +15,7 @@ const icon = (on: IconName, off: IconName) =>
     return <Ionicons name={focused ? on : off} size={26} color={color as string} />;
   };
 
-/** Keep the primary planting action in the middle on every platform. "Today" and "Bag up" never read alike. */
+/** Four tabs: Today, Bag up, Map, History. "Today" and "Bag up" never read alike; days and totals share History. */
 export default function PlanterTabs() {
   const colors = useColors();
   const radio = usePlanterRadio();
@@ -30,10 +30,6 @@ export default function PlanterTabs() {
           <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
           <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="days" disableAutomaticContentInsets>
-          <NativeTabs.Trigger.Icon sf='calendar' />
-          <NativeTabs.Trigger.Label>Days</NativeTabs.Trigger.Label>
-        </NativeTabs.Trigger>
         <NativeTabs.Trigger name="log" disableAutomaticContentInsets>
           <NativeTabs.Trigger.Icon sf={{ default: 'leaf', selected: 'leaf.fill' }} />
           <NativeTabs.Trigger.Label>Bag up</NativeTabs.Trigger.Label>
@@ -43,9 +39,9 @@ export default function PlanterTabs() {
           <NativeTabs.Trigger.Icon sf={{ default: 'map', selected: 'map.fill' }} />
           <NativeTabs.Trigger.Label>Map</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="stats" disableAutomaticContentInsets>
+        <NativeTabs.Trigger name="days" disableAutomaticContentInsets>
           <NativeTabs.Trigger.Icon sf={{ default: 'chart.bar', selected: 'chart.bar.fill' }} />
-          <NativeTabs.Trigger.Label>Stats</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>History</NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
       </NativeTabs>
     );
@@ -63,10 +59,9 @@ export default function PlanterTabs() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('documents', 'documents-outline') }} />
-      <Tabs.Screen name="days" options={{ title: 'Days', tabBarIcon: icon('calendar', 'calendar-outline') }} />
       <Tabs.Screen name="log" options={{ title: 'Bag up', tabBarIcon: icon('leaf', 'leaf-outline'), tabBarBadge: radio?.canReviewIncoming ? '!' : undefined }} />
       <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: icon('map', 'map-outline') }} />
-      <Tabs.Screen name="stats" options={{ title: 'Stats', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }} />
+      <Tabs.Screen name="days" options={{ title: 'History', tabBarIcon: icon('stats-chart', 'stats-chart-outline') }} />
     </Tabs>
   );
 }

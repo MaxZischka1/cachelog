@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { today } from '../../../core/plan';
 import { Button } from '../../../ui/Button';
+import { Segmented } from '../../../ui/Pickers';
+import { spacing } from '../../../ui/theme';
+import { StatsBody } from '../totals';
 import { fmtCountsInline, fmtDay, fmtInt, fmtTime } from '../../../ui/format';
 import { List, ListRow } from '../../../ui/List';
 import { historyDays, savedPlans } from '../../../ui/planter/history';
@@ -13,7 +16,24 @@ import { EmptyState, Muted, Section } from '../../../ui/Section';
 import { Sheet } from '../../../ui/Sheet';
 import { useSettings, useStoreQuery } from '../../../ui/store';
 
-export default function Days() {
+type HistoryView = 'totals' | 'days';
+
+/** One History tab: season and today's totals, and each planting day. Both answer "what have I planted?". */
+export default function History() {
+  const { settings } = useSettings();
+  const [view, setView] = useState<HistoryView>('totals');
+  return (
+    <TabContent>
+      <HistoryHeader title="History" blockId={settings?.activeBlockId} />
+      <View style={{ width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm }}>
+        <Segmented options={[{ value: 'totals', label: 'Totals' }, { value: 'days', label: 'Days' }]} value={view} onChange={setView} />
+      </View>
+      {view === 'totals' ? <StatsBody /> : <DayList />}
+    </TabContent>
+  );
+}
+
+function DayList() {
   const { settings } = useSettings();
   const planterId = settings?.planterId;
   const day = today();
@@ -29,8 +49,7 @@ export default function Days() {
   }, [planterId, day]);
   const current = data?.days.find(d => d.day === selected);
   return (
-    <TabContent>
-      <HistoryHeader title="Days" blockId={settings?.activeBlockId} />
+    <>
       <Screen style={{ maxWidth: 700, width: '100%', alignSelf: 'center' }}>
         {error ? <Button title="Retry" subtitle={error} onPress={reload} /> : loading ? <ActivityIndicator /> :
           data?.days.length ? <>
@@ -60,6 +79,6 @@ export default function Days() {
         </Section> : <Muted>No tree counts recorded for this day.</Muted>}
         {current.plans.map(p => <PlanSnapshot key={JSON.stringify([p.version.blockId, p.version.version])} plan={p} />)}
       </Sheet>}
-    </TabContent>
+    </>
   );
 }

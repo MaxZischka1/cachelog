@@ -93,7 +93,7 @@ export function StatsBody() {
     return (
       <Screen>
         <EmptyState icon="stats-chart-outline" title="Your season starts here" message="Open your plan and log trees to track daily counts and estimated earnings.">
-          <Button title="Go to Plans" onPress={() => router.navigate('/planter')} />
+          <Button title="Go to Today" onPress={() => router.navigate('/planter')} />
         </EmptyState>
       </Screen>
     );

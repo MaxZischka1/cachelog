@@ -3,8 +3,8 @@ import { activeEntries, compareFieldEntries } from './log';
 
 export const PIN_KINDS: { kind: PinKind; label: string; hint: string }[] = [
   { kind: 'hazard', label: 'Hazard', hint: 'Wasps, cliff, bear sign, danger tree' },
-  { kind: 'cache-low', label: 'Cache low', hint: 'Running out of trees here' },
-  { kind: 'need-trees', label: 'Need trees', hint: 'Bring trees to this spot' },
+  { kind: 'cache-low', label: 'Cache low', hint: 'The cache here is nearly empty' },
+  { kind: 'need-trees', label: 'Need trees', hint: 'Bring trees to where I am' },
   { kind: 'unplantable', label: "Can't plant", hint: 'Slash, rock, water, already planted' },
   { kind: 'access', label: 'Access', hint: 'Trail, crossing, quad track' },
   { kind: 'done', label: 'Done here', hint: 'This area is finished' },

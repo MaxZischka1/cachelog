@@ -2,6 +2,12 @@ import type { PinState } from '../core/tally';
 import type { EmergencyInfo, Hazard, LngLat } from '../core/types';
 import { fmtLngLat } from './format';
 
+/** Whether a block has any emergency details to show yet. */
+export function hasEmergencyInfo(e: EmergencyInfo | undefined): boolean {
+  if (!e) return false;
+  return !!(e.musterPoint || e.helipad || e.radioChannel?.trim() || e.evacRoute?.trim() || e.nearestHospital?.trim() || e.notes?.trim());
+}
+
 /** What the emergency card would show as "Not set" and a crew would need. */
 export function missingEmergency(e: EmergencyInfo): string[] {
   return [
