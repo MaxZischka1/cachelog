@@ -11,6 +11,8 @@ import type { TileRef, TileSource } from './tiles';
 
 /** More than this is not a block; refuse rather than fill the phone. */
 export const MAX_PREFETCH_TILES = 3000;
+/** Tile downloads in flight at once. */
+export const PREFETCH_CONCURRENCY = 6;
 
 function tileX(lng: number, z: number): number {
   return Math.floor(((lng + 180) / 360) * 2 ** z);
@@ -61,14 +63,24 @@ export async function prefetchBasemap(
   let done = 0;
   let saved = 0;
   onProgress?.(0);
-  await Promise.all(
-    tiles.map(async (t) => {
-      const uri = await fetchTile(source, t);
+  // A few downloads at a time: thousands at once stall a phone on weak signal and look like abuse
+  // to free tile servers. One failed tile is counted as skipped rather than ending the download.
+  let next = 0;
+  const worker = async () => {
+    while (next < tiles.length) {
+      const t = tiles[next++];
+      let uri: string | null = null;
+      try {
+        uri = await fetchTile(source, t);
+      } catch {
+        uri = null;
+      }
       if (uri) saved += 1;
       done += 1;
       onProgress?.(Math.round((done / tiles.length) * 100));
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PREFETCH_CONCURRENCY, tiles.length) }, worker));
   if (saved === 0) throw new Error('No basemap could be downloaded. Check your connection and try again.');
   return { saved, skipped: tiles.length - saved };
 }
