@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useColors } from './appearance';
-import { font, radii, spacing, touch, typo, type Colors } from './theme';
+import { type Colors, font, radii, spacing, touch, typo } from './theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
   },
   big: { minHeight: touch.big, paddingVertical: spacing.md },
   withSubtitle: { paddingVertical: spacing.md },
-  small: { minHeight: 48, paddingHorizontal: spacing.md },
+  small: { minHeight: touch.min, paddingHorizontal: spacing.md },
   inner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   texts: { alignItems: 'center', flexShrink: 1 },
   title: { ...typo.label, textAlign: 'center' },

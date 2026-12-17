@@ -51,7 +51,7 @@ export function UndoToast({ item, held = null, inline, line, onDone }: { item: U
               item?.undo?.();
               done.current();
             }}
-            // 40 pt drawn, 56 pt to the finger.
+            // 56 pt drawn, more to the finger.
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={({ pressed }) => [styles.lineBtn, pressed && styles.linePressed]}
           >
@@ -111,9 +111,9 @@ const useStyles = makeStyles((colors) => ({
   btn: { height: touch.min, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   btnInline: { height: undefined, alignSelf: 'stretch', minWidth: 64, alignItems: 'center', paddingHorizontal: spacing.md },
   undo: { fontSize: font.body, fontWeight: '800', color: colors.primaryInk },
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min },
   lineHeld: { backgroundColor: colors.warningBg, borderRadius: radii.control, paddingLeft: spacing.sm },
   lineText: { flex: 1, fontSize: font.small, lineHeight: 19, fontWeight: '600', color: colors.text },
-  lineBtn: { height: 40, minWidth: 72, paddingHorizontal: spacing.md, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  lineBtn: { minHeight: touch.min, minWidth: 80, paddingHorizontal: spacing.md, borderRadius: radii.pill, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   linePressed: { backgroundColor: colors.primaryMuted },
 }));

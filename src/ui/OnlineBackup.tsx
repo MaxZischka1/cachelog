@@ -9,6 +9,7 @@ import { fmtDateTime } from './format';
 import { useImportFlow } from './hooks/useImportFlow';
 import { Body, Muted, Section } from './Section';
 import { useSettings, useStore } from './store';
+import { showToast } from './Toast';
 
 /** Crew boss only: the phone's records are copied online by sync; this shows when and restores them. */
 export function OnlineBackup() {
@@ -38,7 +39,7 @@ export function OnlineBackup() {
     try {
       await backupToCloud(store, call, { force: true });
       setSaved((await readCloudBackupState(store)).savedAt);
-      Alert.alert('Online backup saved', 'Your tallies, plans and drafts on this phone are backed up online.');
+      showToast('Online backup saved');
     } catch (e) {
       showError('Could not back up online', e, 'Your records stay on this phone. Try again when you have signal.');
     } finally {

@@ -13,6 +13,7 @@ import { TextField } from './NumberField';
 import { Body, EmptyState, Muted, Section } from './Section';
 import { makeStyles, useColors } from './appearance';
 import { radii, spacing, touch, typo } from './theme';
+import { fmtDateTime } from './format';
 
 type Entry = { id: string; name: string };
 type Member = Entry & { role: 'planter' | 'crew-boss'; email: string; status: 'pending' | 'approved' | 'rejected'; crewId: string | null };
@@ -117,7 +118,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
                     'Open your company above to assign yourself to a crew.') : pending ?
                     'Your company reviews your request first. The map and tree log open after crew assignment.' :
                     'Give your crew boss the email above so they can add you to their crew.'}</Muted>
-                  {!!verifiedAt && <Muted>Last checked {new Date(verifiedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</Muted>}
+                  {!!verifiedAt && <Muted>Last checked {fmtDateTime(new Date(verifiedAt).toISOString())}</Muted>}
                 </>}
             </Card>
           )}

@@ -131,7 +131,7 @@ const useStyles = makeStyles((colors) => ({
   },
   quickText: { color: colors.primaryText, fontSize: font.large, fontWeight: '800' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  chip: { minHeight: 48, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: 24, borderWidth: 1, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: touch.min, minWidth: 64, paddingHorizontal: spacing.md, borderRadius: radius * 3, borderWidth: 1, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center' },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.primaryInk },
   total: { fontSize: font.large, fontWeight: '800', color: colors.text, textAlign: 'right' },
   pressed: { opacity: 0.6 },

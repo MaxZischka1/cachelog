@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColors } from '../appearance';
 import { useSidebar } from '../Sidebar';
-import { radii, spacing, typo } from '../theme';
+import { radii, spacing, touch, typo } from '../theme';
 
 export function HistoryHeader({ title, blockId }: { title: string; blockId?: string }) {
   const styles = useStyles();
@@ -30,8 +30,8 @@ export function HistoryHeader({ title, blockId }: { title: string; blockId?: str
 const useStyles = makeStyles(c => ({
   row: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm,
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: c.bg },
-  menu: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: c.surfaceRaised },
+  menu: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, backgroundColor: c.surfaceRaised },
   title: { ...typo.largeTitle, color: c.text, flex: 1 },
-  sos: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, backgroundColor: c.dangerBg, borderRadius: radii.pill },
+  sos: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, backgroundColor: c.dangerBg, borderRadius: radii.pill },
   red: { ...typo.subhead, color: c.danger, fontWeight: '800' },
 }));

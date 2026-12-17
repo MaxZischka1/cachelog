@@ -18,6 +18,7 @@ import { StoreProvider } from '../ui/store';
 import { useColors } from '../ui/appearance';
 import { typo } from '../ui/theme';
 import { ErrorScreen } from '../ui/ErrorScreen';
+import { ToastHost } from '../ui/Toast';
 
 /** A drawing error shows a recovery screen instead of closing the app. */
 export { ErrorScreen as ErrorBoundary };
@@ -31,6 +32,7 @@ export default function RootLayout() {
           <CloudSync><FieldNavigator /></CloudSync>
         </Sidebar></BackupUnlockHost></StoreProvider>}</AccountGate>
         <DialogHost />
+        <ToastHost />
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

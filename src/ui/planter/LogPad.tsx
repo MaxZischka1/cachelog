@@ -115,7 +115,7 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
 });
 
 const useStyles = makeStyles((colors) => ({
-  action: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  action: { flex: 1, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   actionText: { flexShrink: 1, color: colors.text, fontSize: font.small, fontWeight: '700' },
   divider: { width: 1, backgroundColor: colors.separator, height: 22 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
@@ -131,15 +131,16 @@ const useStyles = makeStyles((colors) => ({
   single: { flexGrow: 0, flexShrink: 1, maxWidth: '38%' },
   wideCache: { flex: 1, maxWidth: '100%' },
   chipRow: { gap: spacing.sm, alignItems: 'center' },
-  chip: { minHeight: 48, minWidth: 56, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: touch.min, minWidth: 64, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   chipTall: { minHeight: touch.min },
-  chipOn: { backgroundColor: colors.text },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primaryInk },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  chipTextOn: { color: colors.bg },
-  cacheLink: { flexShrink: 0, maxWidth: '47%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: 48 },
+  chipTextOn: { color: colors.primaryText },
+  cacheLink: { flexShrink: 0, maxWidth: '47%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: touch.min },
   cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
   amounts: { flexDirection: 'row', gap: spacing.sm },
   amount: { flex: 1, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  selected: { backgroundColor: colors.text, borderColor: colors.text },
+  // The app's one selected style: the primary fill with its pale edge.
+  selected: { backgroundColor: colors.primary, borderColor: colors.primaryInk, borderWidth: 2 },
   amountText: { fontSize: font.large, fontWeight: '800', color: colors.text, ...tabular },
 }));

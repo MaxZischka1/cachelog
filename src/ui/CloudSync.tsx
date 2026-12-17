@@ -7,7 +7,8 @@ import { useAccount } from './accountContext';
 import { makeStyles, useColors } from './appearance';
 import { attachImages, extractImages } from './planFileImages';
 import { useStoreContext } from './store';
-import { spacing, typo } from './theme';
+import { spacing, touch, typo } from './theme';
+import { fmtDateTime, fmtTime } from './format';
 
 const media = { attach: attachImages, extract: extractImages };
 type Status = Progress & { busy: boolean; retry: () => void; error: string; last: string };
@@ -51,7 +52,7 @@ export function CloudSync({ children }: React.PropsWithChildren) {
         if (closed) return;
         setProgress(result);
         setError(result.errors[0] ?? '');
-        if (!result.errors.length) setLast(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+        if (!result.errors.length) setLast(fmtTime(new Date().toISOString()));
       } catch (e) {
         if (!closed) setError(e instanceof Error ? e.message : 'Sync interrupted.');
       } finally {
@@ -91,7 +92,7 @@ export function SyncStatus({ blockId }: { blockId?: string }) {
   const reminder = signInNeeded
     ? 'Your counts and plans stay on this phone. When you have signal, sign out from the menu and sign in with the same email.'
     : !accessFresh && verifiedAt ? 'Crew not checked with your company since ' +
-      new Date(verifiedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) + '. Connect to refresh.' : '';
+      fmtDateTime(new Date(verifiedAt).toISOString()) + '. Connect to refresh.' : '';
   return <Pressable accessibilityRole="button" accessibilityLabel={busy ? 'Sync in progress' : 'Sync now'}
     disabled={busy} onPress={retry} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
     {busy ? <ActivityIndicator color={colors.primaryInk} /> :
@@ -106,7 +107,7 @@ export function SyncStatus({ blockId }: { blockId?: string }) {
   </Pressable>;
 }
 const useStyles = makeStyles(c => ({
-  row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
+  row: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
   text: { flex: 1, gap: spacing.xs },
   title: { ...typo.subhead, color: c.textMuted },
   detail: { ...typo.caption, color: c.textMuted },

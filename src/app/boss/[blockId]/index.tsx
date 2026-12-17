@@ -165,7 +165,7 @@ function Tile({ icon, title, detail, large, disabled, onPress }: { icon: IconNam
 
 const useStyles = makeStyles((colors) => ({
   content: { maxWidth: 700, width: '100%', alignSelf: 'center', gap: spacing.md },
-  sos: { minHeight: 44, marginLeft: spacing.sm, paddingHorizontal: spacing.sm, justifyContent: 'center' },
+  sos: { minHeight: touch.min, marginLeft: spacing.sm, paddingHorizontal: spacing.sm, justifyContent: 'center' },
   sosText: { ...typo.label, color: colors.danger },
   overview: { gap: spacing.xs },
   label: { ...typo.caption, color: colors.textMuted, letterSpacing: 1.2 },
@@ -175,7 +175,7 @@ const useStyles = makeStyles((colors) => ({
   track: { backgroundColor: colors.borderLight, height: 7, borderRadius: 4, overflow: 'hidden' },
   fill: { height: 7, backgroundColor: colors.ok },
 
-  back: { width: 44, height: 44, justifyContent: 'center' },
+  back: { width: touch.min, height: touch.min, justifyContent: 'center' },
   big: { ...typo.display, color: colors.text },
   meta: { ...typo.subhead, color: colors.textMuted },
   stale: { color: colors.warning, fontWeight: '700' },

@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import type { PlanContent } from '../core/types';
-import { buildDraftFeatures, buildGhostFeatures, buildPlanFeatures, cacheLabelText, selectionFromFeatures } from './features';
+import { buildDraftFeatures, buildGhostFeatures, buildPlanFeatures, cacheLabelText, pieceLabelText, selectionFromFeatures } from './features';
 import { CACHE_RADIUS, CACHE_RADIUS_HIGHLIGHT, COLORS, pieceStyle } from './style';
 
 const plan: PlanContent = {
@@ -138,5 +138,13 @@ describe('buildEditFeatures', () => {
     expect(f.corners.features.map((x) => x.properties?.picked)).toEqual([false, true, false]);
     expect(f.mids.features.map((x) => (x.geometry as { coordinates: number[] }).coordinates)).toEqual([[0.5, 0], [1, 0.5], [0.5, 0.5]]);
     expect(f.shape.features[0].geometry.type).toBe('Polygon');
+  });
+});
+
+describe('piece labels', () => {
+  it('show the head count under the name', () => {
+    expect(pieceLabelText('Piece 2', 0)).toBe('Piece 2');
+    expect(pieceLabelText('Piece 2', 1)).toBe('Piece 2\n1 planter');
+    expect(pieceLabelText('Piece 2', 4)).toBe('Piece 2\n4 planters');
   });
 });
