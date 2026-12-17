@@ -50,6 +50,17 @@ const night = {
   disabledBg: '#15291F',
   disabledText: '#7F9088',
   disabledBorder: '#34514A',
+  /**
+   * Flagging-tape pink, the brand mark and the cache flags, as on the website. Never a button or a
+   * status: in the bush pink tape means "here", and that is all it means in the app.
+   */
+  tape: '#FF3E8A',
+  /** Text printed on tape: 4.9:1 on the pink, so bold short labels only (tree counts). */
+  tapeText: '#10241F',
+  /** The page behind a big photo or the brand band: the website's spruce band. */
+  band: '#0E1F1B',
+  bandText: '#EEE8DA',
+  bandMuted: '#A9B8AE',
 };
 
 export type Colors = typeof night;
@@ -82,6 +93,11 @@ const day: Colors = {
   disabledBg: '#E6E2D7',
   disabledText: '#5E6863',
   disabledBorder: '#C6C1B3',
+  tape: '#FF3E8A',
+  tapeText: '#10241F',
+  band: '#0E1F1B',
+  bandText: '#EEE8DA',
+  bandMuted: '#A9B8AE',
 };
 
 export const palettes = { night, day } as const;
@@ -112,26 +128,42 @@ export const font = {
 } as const;
 
 /**
+ * Typefaces, the same two as the Flagline website. Big Shoulders Display is a tall condensed face
+ * for titles and big numbers: it fits long piece names and counts on a narrow screen and stays
+ * readable at arm's length. Barlow is a plain, sturdy face for everything people read in lines.
+ * Both are embedded by the expo-font config plugin (app.json) and loaded at runtime on web and in
+ * Expo Go (`useAppFonts`). Until they load the system font stands in, so nothing waits on them.
+ * Condensed text keeps the same point size as before: narrowing and shrinking together would close
+ * up the letters in glare.
+ */
+export const fonts = {
+  body: 'Barlow',
+  display: 'Big Shoulders Display',
+} as const;
+
+/**
  * Text roles. Spread one into a style (`{ ...typo.headline, color: colors.text }`) instead of
  * picking a size and weight by hand. Sizes follow the iOS text styles; weights sit one step heavier
  * than iOS because thin strokes vanish in sun glare. 800 is kept for big numbers and titles.
  */
 export const typo = {
   /** Tab titles ("Today"). */
-  largeTitle: { fontSize: font.largeTitle, fontWeight: '800', letterSpacing: -0.5 },
+  largeTitle: { fontFamily: fonts.display, fontSize: font.largeTitle, fontWeight: '800', letterSpacing: 0.2 },
   /** Big readouts: a total, a version, a piece name on the plan. Add `...tabular` for counts. */
-  display: { fontSize: font.title, fontWeight: '800', letterSpacing: -0.3 },
+  display: { fontFamily: fonts.display, fontSize: font.title, fontWeight: '800', letterSpacing: 0.2 },
   /** Sheet titles and card headings. */
-  title3: { fontSize: font.title3, fontWeight: '700' },
+  title3: { fontFamily: fonts.display, fontSize: font.title3, fontWeight: '800', letterSpacing: 0.2 },
   /** Section titles and the names of things in lists (blocks, planters, caches). */
-  headline: { fontSize: font.large, fontWeight: '700' },
+  headline: { fontFamily: fonts.body, fontSize: font.large, fontWeight: '700' },
   /** Button labels and emphasised body text. */
-  label: { fontSize: font.body, fontWeight: '700' },
-  body: { fontSize: font.body, fontWeight: '500' },
+  label: { fontFamily: fonts.body, fontSize: font.body, fontWeight: '700' },
+  body: { fontFamily: fonts.body, fontSize: font.body, fontWeight: '500' },
   /** Secondary lines: metadata, hints, the line under a title. */
-  subhead: { fontSize: font.small, fontWeight: '500' },
+  subhead: { fontFamily: fonts.body, fontSize: font.small, fontWeight: '500' },
   /** Small labels that must still read in glare (flags, tab labels). */
-  caption: { fontSize: font.caption, fontWeight: '700', letterSpacing: 0.2 },
+  caption: { fontFamily: fonts.body, fontSize: font.caption, fontWeight: '700', letterSpacing: 0.2 },
+  /** The small line above a title that says where you are ("Step 2 of 4", "Block 14"). */
+  eyebrow: { fontFamily: fonts.body, fontSize: font.caption, fontWeight: '600', letterSpacing: 0.6, textTransform: 'uppercase' },
 } as const;
 
 /** Minimum touch target height (points). HIG says 44; gloves need more. */

@@ -7,7 +7,7 @@ import type { Block } from '../../core/types';
 import { Button } from '../../ui/Button';
 import { List, ListRow } from '../../ui/List';
 import { TextField } from '../../ui/NumberField';
-import { Ridgeline } from '../../ui/Ridgeline';
+import { PhotoHero } from '../../ui/PhotoHero';
 import { Screen } from '../../ui/Screen';
 import { attempt } from '../../ui/alerts';
 import { makeStyles, useColors } from '../../ui/appearance';
@@ -52,10 +52,12 @@ export default function BossHome() {
         <SyncStatus />
         {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (
           <View style={styles.welcome}>
-            <Ridgeline height={152} />
+            <PhotoHero height={200}>
+              <Text style={styles.heroEyebrow}>Welcome to Flagline</Text>
+              <Text accessibilityRole="header" style={styles.heroTitle}>Set up your first block</Text>
+            </PhotoHero>
             <View style={styles.intro}>
-              <Text accessibilityRole="header" style={styles.name}>Set up your first block</Text>
-              <Text style={styles.body}>Import a map or a shared plan. You can also start with a name and add prices and a map later.</Text>
+              <Text style={styles.body}>Import a map or a shared plan. Then draw the pieces, drop caches, assign the crew and send. You can also start with a name and add prices and a map later.</Text>
             </View>
           </View>
         ) : null}
@@ -121,7 +123,9 @@ const useStyles = makeStyles((colors) => ({
   link: { flex: 1, paddingHorizontal: spacing.xs },
   divider: { width: 1, height: 28, backgroundColor: colors.separator },
   copy: { flex: 1, gap: spacing.xs },
-  tag: { ...typo.caption, letterSpacing: 1.5, color: colors.textMuted },
+  tag: { ...typo.eyebrow, color: colors.textMuted },
+  heroEyebrow: { ...typo.eyebrow, color: colors.bandMuted },
+  heroTitle: { ...typo.display, color: colors.bandText },
   heading: { ...typo.headline, color: colors.text },
   results: { gap: spacing.sm },
   pressed: { backgroundColor: colors.surfaceRaised },

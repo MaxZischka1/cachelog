@@ -18,7 +18,11 @@ export const BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
  */
 export const SATELLITE_STYLE_URL: string | null = null;
 
-/** Font used for labels. Must exist in the basemap style's glyph server (OpenFreeMap serves Noto Sans). */
+/**
+ * Font used for labels. Must exist in the basemap style's glyph server (OpenFreeMap serves Noto Sans).
+ * The app's own faces (Barlow, Big Shoulders) aren't on that server, so the vector map keeps Noto Sans
+ * Bold; the picture map (web, Expo Go) draws its words with the app's faces.
+ */
 export const LABEL_FONT = ['Noto Sans Bold'];
 
 /**
@@ -38,30 +42,52 @@ export const OFFLINE_MIN_ZOOM = 10;
 export const OFFLINE_MAX_ZOOM = 16;
 
 export const COLORS = {
-  /** Spruce and Bone: not started is a dark ink outline (no yellow), in progress a spruce outline
-   * with a light fill, complete solid blue. Blue against vermillion hazards stays readable with
-   * red-green colour blindness. */
-  notStartedLine: '#10241F',
+  /**
+   * Pieces, as on the Flagline website's demo map: a piece nobody has started wears its own pale
+   * tint, so neighbouring pieces read apart at a glance; in progress turns a deeper spruce; complete
+   * is solid blue. Light, then mid, then dark: status reads by lightness as well as hue, and blue
+   * against vermillion hazards stays readable with red-green colour blindness.
+   */
+  pieceLine: '#1E4D40',
   inProgressFill: '#4F8C78',
   inProgressLine: '#1E4D40',
   completeFill: '#1D5A86',
   completeLine: '#0F3A5A',
+  /** The selected piece or cache: a flagging-tape edge over a white halo, "this one". */
+  highlightLine: '#FF3E8A',
   highlightHalo: '#FFFFFF',
-  cache: '#10241F',
-  cacheStroke: '#FFFFFF',
+  /** Caches are flagging-tape flags on a dark pole, the way they are marked in the bush. */
+  cache: '#FF3E8A',
+  cacheStroke: '#10241F',
+  cachePole: '#10241F',
   /** Vermillion is reserved for hazards and danger pins, nothing else on the map. */
   hazardPoint: '#D84315',
   hazardAreaFill: '#D84315',
   hazardAreaLine: '#B8301B',
-  vector: '#00B8D4',
+  /** Imported shapes (the block line): a dashed ink line, like the block boundary on a paper map. */
+  vector: '#10241F',
   ghost: '#6B6B6B',
   draft: '#E040FB',
   pinDanger: '#B8301B',
   pinRequest: '#9A5B00',
   pinInfo: '#3F4D47',
   labelText: '#10241F',
-  labelHalo: '#FFFFFF',
+  /** Bone halo behind map words, the paper colour of the website's map, so words lift off any ground. */
+  labelHalo: '#EEEADF',
 } as const;
+
+/**
+ * Pale tints for pieces nobody has started, from the website's demo map. They differ by hue, not by
+ * lightness, so status (which goes by lightness) still reads first; the dark piece line between them
+ * does the separating, at 5.8:1 or better on every tint.
+ */
+export const PIECE_TINTS = ['#BFD8C8', '#D8CFA6', '#B3D0BE', '#D4D7B0', '#C6D9A9', '#DCCAA9', '#B9D1CE'] as const;
+
+/** A piece's tint by its place in the plan, cycling through the list. */
+export function pieceTint(index: number): string {
+  const n = PIECE_TINTS.length;
+  return PIECE_TINTS[((Math.floor(index) % n) + n) % n];
+}
 
 export interface PieceStyle {
   fillColor: string;
@@ -71,23 +97,24 @@ export interface PieceStyle {
 }
 
 /**
- * not-started: ink outline only; in-progress: spruce outline, light fill; complete: solid blue.
- * Not-started keeps a near-invisible fill so taps inside the piece still hit it.
+ * not-started: the piece's own pale tint; in-progress: deeper spruce; complete: solid blue.
+ * `index` is the piece's place in the plan and only picks the tint.
  */
-export function pieceStyle(status: PieceStatus | undefined, highlighted: boolean): PieceStyle {
+export function pieceStyle(status: PieceStatus | undefined, highlighted: boolean, index = 0): PieceStyle {
   const lineWidth = highlighted ? 6 : 3;
+  const hl = (s: PieceStyle): PieceStyle => (highlighted ? { ...s, lineColor: COLORS.highlightLine } : s);
   switch (status) {
     case 'complete':
-      return { fillColor: COLORS.completeFill, fillOpacity: 0.6, lineColor: COLORS.completeLine, lineWidth };
+      return hl({ fillColor: COLORS.completeFill, fillOpacity: 0.6, lineColor: COLORS.completeLine, lineWidth });
     case 'in-progress':
-      return { fillColor: COLORS.inProgressFill, fillOpacity: 0.3, lineColor: COLORS.inProgressLine, lineWidth };
+      return hl({ fillColor: COLORS.inProgressFill, fillOpacity: 0.5, lineColor: COLORS.inProgressLine, lineWidth });
     default:
-      return { fillColor: COLORS.notStartedLine, fillOpacity: 0.01, lineColor: COLORS.notStartedLine, lineWidth };
+      return hl({ fillColor: pieceTint(index), fillOpacity: 0.55, lineColor: COLORS.pieceLine, lineWidth });
   }
 }
 
-export const CACHE_RADIUS = 11;
-export const CACHE_RADIUS_HIGHLIGHT = 16;
+export const CACHE_RADIUS = 10;
+export const CACHE_RADIUS_HIGHLIGHT = 14;
 export const HAZARD_RADIUS = 9;
 export const HAZARD_RADIUS_HIGHLIGHT = 14;
 

@@ -308,7 +308,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
             ) : null,
           )}
 
-          {/* Imported vector reference data (boundary, roads, streams) */}
+          {/* Imported vector reference data (boundary, roads, streams): a dashed ink line, like the block line on a paper map */}
           {block.layers.map((l) =>
             l.kind === 'vector' ? (
               <GeoJSONSource key={l.id} id={`cl-vector-src-${l.id}`} data={l.geojson as any}>
@@ -316,19 +316,19 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
                   id={`cl-vector-fill-${l.id}`}
                   type="fill"
                   filter={polygonGeom}
-                  paint={{ 'fill-color': COLORS.vector, 'fill-opacity': 0.08 }}
+                  paint={{ 'fill-color': COLORS.vector, 'fill-opacity': 0.04 }}
                 />
                 <Layer
                   id={`cl-vector-line-${l.id}`}
                   type="line"
-                  paint={{ 'line-color': COLORS.vector, 'line-width': 2 }}
-                  layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+                  paint={{ 'line-color': COLORS.vector, 'line-width': 2, 'line-opacity': 0.75, 'line-dasharray': [3, 2] }}
+                  layout={{ 'line-join': 'round' }}
                 />
                 <Layer
                   id={`cl-vector-point-${l.id}`}
                   type="circle"
                   filter={pointGeom}
-                  paint={{ 'circle-color': COLORS.vector, 'circle-radius': 5, 'circle-stroke-color': '#fff', 'circle-stroke-width': 1 }}
+                  paint={{ 'circle-color': COLORS.vector, 'circle-radius': 5, 'circle-stroke-color': COLORS.labelHalo, 'circle-stroke-width': 1.5 }}
                 />
               </GeoJSONSource>
             ) : null,
@@ -367,7 +367,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
             />
           </GeoJSONSource>
 
-          {/* Pieces, coloured by status */}
+          {/* Pieces: a pale tint each until started, then spruce, then blue when complete */}
           <GeoJSONSource id="cl-piece-src" data={planFc.pieces}>
             <Layer
               id="cl-piece-fill"
@@ -389,7 +389,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
             />
           </GeoJSONSource>
           <GeoJSONSource id="cl-piece-label-src" data={planFc.pieceLabels}>
-            <Layer id="cl-piece-label" type="symbol" layout={labelLayout(15)} paint={labelPaint} />
+            <Layer id="cl-piece-label" type="symbol" layout={{ ...labelLayout(16), 'text-line-height': 1.15 }} paint={{ ...labelPaint, 'text-halo-width': 2.5 }} />
           </GeoJSONSource>
 
           <GeoJSONSource id="cl-sketch-line-src" data={planFc.sketchLines}>
@@ -403,7 +403,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
               paint={{ ...labelPaint, 'text-color': ['get', 'color'], 'text-halo-width': ['case', ['get', 'highlight'], 3, 2] }} />
           </GeoJSONSource>
 
-          {/* Caches */}
+          {/* Caches: flagging-tape pink with a dark edge, the way a cache is flagged in the bush */}
           <GeoJSONSource id="cl-cache-src" data={planFc.caches}>
             <Layer
               id="cl-cache-halo"
@@ -418,7 +418,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
                 'circle-radius': ['get', 'radius'],
                 'circle-color': COLORS.cache,
                 'circle-stroke-color': COLORS.cacheStroke,
-                'circle-stroke-width': 3,
+                'circle-stroke-width': 2.5,
               }}
             />
             {/* The highlighted cache is always named; the others give way when they would collide. */}
