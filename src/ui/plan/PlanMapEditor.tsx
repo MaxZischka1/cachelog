@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 import { centroid, newId, polygonAreaHa } from '../../core/plan';
 import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
-import { chooseSheet, confirm, showError } from '../alerts';
+import { chooseSheet, showError } from '../alerts';
 import { Button } from '../Button';
 import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
 import { Sheet, TextPromptSheet } from '../Sheet';
@@ -16,6 +16,8 @@ import { font, radius, spacing, typo } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, NoteSheet, PieceSheet } from './FeatureSheets';
+import { emptyHistory, recordChange, redoStep, undoStep, type EditHistory } from './editHistory';
+import { UndoToast, type Undoable } from '../UndoToast';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
 
@@ -27,7 +29,9 @@ type Tool =
   | { kind: 'draw-hazard-area' }
   | { kind: 'lasso' }
   | { kind: 'sketch'; markKind: SketchMark['kind'] }
-  | { kind: 'move'; type: 'cache' | 'hazard'; id: ID };
+  | { kind: 'move'; type: 'cache' | 'hazard'; id: ID }
+  /** Move, add or delete the corners of a piece or hazard area. */
+  | { kind: 'reshape'; type: 'piece' | 'hazard'; id: ID };
 
 type Selection = { type: 'cache' | 'piece' | 'hazard' | 'sketch'; id: ID } | null;
 
@@ -76,11 +80,71 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   const [noteFor, setNoteFor] = useState<{ type: 'piece' | 'cache'; id: ID; title: string; note?: string; isNew?: boolean } | null>(null);
   const speciesOptions = useMemo(() => speciesFromBlock(block, content), [block, content]);
 
-  const run = async (fn: (c: PlanContent) => PlanContent) => {
+  // ---- undo and redo ----
+  // Every change made here is recorded with the plan as it was just before, so Undo puts it back
+  // exactly. Deletes don't ask first: Undo is the safety net, as in any good editor.
+  const [history, setHistory] = useState<EditHistory<PlanContent>>(emptyHistory);
+  const [toast, setToast] = useState<Undoable | null>(null);
+  const toastSeq = useRef(0);
+  const say = (text: string, undo?: () => void) => setToast({ id: `t${++toastSeq.current}`, text, undo });
+  useEffect(() => {
+    // A different block has its own history.
+    setHistory(emptyHistory());
+    setToast(null);
+  }, [block.id]);
+
+  const contentRef = useRef(content);
+  contentRef.current = content;
+  const run = async (fn: (c: PlanContent) => PlanContent, label?: string) => {
+    const seen: { before?: PlanContent; after?: PlanContent } = {};
+    const shown = contentRef.current;
     try {
-      await onEdit(fn);
+      await onEdit((c) => {
+        const next = fn(c);
+        seen.before = c;
+        seen.after = next;
+        return next;
+      });
     } catch (e) {
       showError('Could not save the change', e);
+      return;
+    }
+    // Some screens apply the change later, inside a state update; fall back to what was on screen.
+    const before = seen.before ?? shown;
+    const changed = seen.before ? seen.after !== seen.before : fn(shown) !== shown;
+    if (label && changed) {
+      setHistory((h) => recordChange(h, label, before));
+      say(cap(label), () => void undo());
+    }
+  };
+  /** For sheets that edit the plan themselves, so their changes can be undone too. */
+  const tracked = (label: string) => (fn: (c: PlanContent) => PlanContent) => run(fn, label);
+
+  // Read through a ref so the toast's Undo, made a few seconds earlier, still sees the latest history.
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const undo = async () => {
+    const step = undoStep(historyRef.current, contentRef.current);
+    if (!step) return;
+    setHistory(step.history);
+    historyRef.current = step.history;
+    try {
+      await onEdit(() => step.restore);
+      say(`Undid: ${step.label}`, () => void redo());
+    } catch (e) {
+      showError('Could not undo', e);
+    }
+  };
+  const redo = async () => {
+    const step = redoStep(historyRef.current, contentRef.current);
+    if (!step) return;
+    setHistory(step.history);
+    historyRef.current = step.history;
+    try {
+      await onEdit(() => step.restore);
+      say(`Redid: ${step.label}`, () => void undo());
+    } catch (e) {
+      showError('Could not redo', e);
     }
   };
 
@@ -98,7 +162,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     const cache = freshCache(position);
     if (!cache.trees.length) return setSheet({ type: 'cache', isNew: true, value: cache });
     setSelection({ type: 'cache', id: cache.id });
-    void run(upsertCache(cache));
+    void run(upsertCache(cache), `added ${cache.name}`);
   };
 
   const addPiece = (ring: LngLat[], withCache: boolean) => {
@@ -119,13 +183,13 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
       }
       const k = c.caches.find((x) => x.id === target.id);
       return k ? upsertCache({ ...k, notes: note })(c) : c;
-    });
+    }, `note on ${target.title}`);
   };
 
-  const savePiece = (piece: Piece, withCache: boolean) => {
-    if (!withCache) return void run(upsertPiece(piece));
+  const savePiece = (piece: Piece, withCache: boolean, label = `added ${piece.name}`) => {
+    if (!withCache) return void run(upsertPiece(piece), label);
     const cache = freshCache(centroid(piece.polygon));
-    void run((c) => upsertCache(cache)(upsertPiece(piece)(c)));
+    void run((c) => upsertCache(cache)(upsertPiece(piece)(c)), `${label} and ${cache.name}`);
   };
 
   const mode: MapMode = (() => {
@@ -159,7 +223,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             }
             const existing = redrawId ? content.pieces.find((p) => p.id === redrawId) : undefined;
             if (existing) {
-              void run(upsertPiece({ ...existing, polygon: ring }));
+              void run(upsertPiece({ ...existing, polygon: ring }), `redrew ${existing.name}`);
             } else {
               addPiece(ring, false);
             }
@@ -207,11 +271,28 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             toView();
             if (type === 'cache') {
               const c = content.caches.find((x) => x.id === id);
-              if (c) void run(upsertCache({ ...c, position: p }));
+              if (c) void run(upsertCache({ ...c, position: p }), `moved ${c.name}`);
             } else {
               const h = content.hazards.find((x) => x.id === id);
-              if (h) void run(upsertHazard({ ...h, geometry: [p] }));
+              if (h) void run(upsertHazard({ ...h, geometry: [p] }), 'moved a hazard');
             }
+          },
+        };
+      }
+      case 'reshape': {
+        const { type, id } = tool;
+        const piece = type === 'piece' ? content.pieces.find((x) => x.id === id) : undefined;
+        const hazard = type === 'hazard' ? content.hazards.find((x) => x.id === id && x.kind === 'area') : undefined;
+        const ring = piece?.polygon ?? hazard?.geometry;
+        if (!ring) return { kind: 'view' };
+        return {
+          kind: 'edit-polygon',
+          ring,
+          onCancel: toView,
+          onDone: (next: LngLat[]) => {
+            toView();
+            if (piece) void run(upsertPiece({ ...piece, polygon: next }), `reshaped ${piece.name}`);
+            else if (hazard) void run(upsertHazard({ ...hazard, geometry: next }), 'reshaped a hazard area');
           },
         };
       }
@@ -229,6 +310,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     lasso: 'Drag a finger around the piece.',
     sketch: 'Tap where the text should go.',
     move: 'Tap the new spot on the map.',
+    reshape: 'Tap a corner, then tap where it goes.',
   };
 
   /** After a lasso: what is this area? */
@@ -273,13 +355,21 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     }
   };
 
+  // No "Are you sure?": the change shows with an Undo button, and Undo also brings back the
+  // planters that were assigned to a deleted piece.
   const deleteFeature = async (sel: NonNullable<Selection>, label: string) => {
-    const extra = sel.type === 'piece' ? ' Planters assigned to it will be unassigned.' : '';
-    if (!(await confirm(`Delete ${label}?`, `This only changes the draft until you publish.${extra}`, 'Delete', true))) return;
     setSheet(null);
     setSelection(null);
-    await run(sel.type === 'cache' ? removeCache(sel.id) : sel.type === 'piece' ? removePiece(sel.id) : sel.type === 'sketch' ? removeSketchMark(sel.id) : removeHazard(sel.id));
+    await run(
+      sel.type === 'cache' ? removeCache(sel.id) : sel.type === 'piece' ? removePiece(sel.id) : sel.type === 'sketch' ? removeSketchMark(sel.id) : removeHazard(sel.id),
+      `deleted ${label}`,
+    );
   };
+
+  // A selection whose feature was undone away has nothing to show.
+  useEffect(() => {
+    if (selection && !describe(selection, content)) setSelection(null);
+  }, [selection, content]);
 
   const selectedInfo = describe(selection, content);
   return (
@@ -311,9 +401,21 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             <ToolItem icon="ellipsis-horizontal" label="More" accessibilityLabel="More: add a piece or hazard" onPress={more} />
           </View>
         ) : null}
+        {mapReady && tool.kind === 'view' && (history.past.length > 0 || history.future.length > 0) ? (
+          <View style={styles.historyBar}>
+            <HistoryButton icon="arrow-undo" label="Undo" disabled={history.past.length === 0} hint={history.past.at(-1)?.label} onPress={() => void undo()} />
+            <View style={styles.historyDivider} />
+            <HistoryButton icon="arrow-redo" label="Redo" disabled={history.future.length === 0} hint={history.future[0]?.label} onPress={() => void redo()} />
+          </View>
+        ) : null}
       </View>
 
       <View style={[styles.bottom, { bottom: edge }]} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
+        {toast && tool.kind === 'view' ? (
+          <View style={styles.toast}>
+            <UndoToast line item={toast} onDone={() => setToast(null)} />
+          </View>
+        ) : null}
         {selection && selectedInfo && tool.kind === 'view' ? (
           <View style={styles.selPanel}>
             <View style={styles.selButtons}>
@@ -332,8 +434,15 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
             ) : null}
             <View style={styles.selButtons}>
               <Button style={styles.flex} size="small" variant="secondary" title="Edit" onPress={openSelected} />
-              {selection.type === 'piece' ? (
-                <Button style={styles.flex} size="small" variant="secondary" title="Redraw" onPress={() => setTool({ kind: 'draw-piece', redrawId: selection.id })} />
+              {selection.type === 'piece' || selectedInfo.area ? (
+                <Button
+                  style={styles.flex}
+                  size="small"
+                  variant="secondary"
+                  title="Corners"
+                  accessibilityLabel="Move, add or delete corners"
+                  onPress={() => { setToast(null); setTool({ kind: 'reshape', type: selection.type === 'piece' ? 'piece' : 'hazard', id: selection.id }); }}
+                />
               ) : selectedInfo.movable ? (
                 <Button
                   style={styles.flex}
@@ -374,7 +483,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         onSubmit={(label) => {
           if (mark) {
             setSelection({ type: 'sketch', id: mark.id });
-            void run(upsertSketchMark({ ...mark, label }));
+            void run(upsertSketchMark({ ...mark, label }), `labelled ${label || 'a mark'}`);
           }
           setMark(null);
         }}
@@ -387,7 +496,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           setNoteFor(null);
         }}
       />
-      <AssignSheet target={crew} content={content} onEdit={onEdit} onClose={() => setCrew(null)} />
+      <AssignSheet target={crew} content={content} onEdit={tracked('changed planters')} onClose={() => setCrew(null)} />
       <CacheSheet
         value={sheet?.type === 'cache' ? sheet.value : null}
         isNew={!!sheet?.isNew}
@@ -396,7 +505,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         onSave={(c) => {
           setSheet(null);
           setSelection({ type: 'cache', id: c.id });
-          void run(upsertCache(c));
+          void run(upsertCache(c), `${sheet?.isNew ? 'added' : 'edited'} ${c.name}`);
         }}
         onDelete={() => sheet?.type === 'cache' && deleteFeature({ type: 'cache', id: sheet.value.id }, sheet.value.name)}
       />
@@ -408,8 +517,9 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         onSave={(p) => {
           const withCache = sheet?.type === 'piece' && sheet.withCache;
           setSheet(null);
+          const isNew = !!sheet?.isNew;
           setSelection({ type: 'piece', id: p.id });
-          savePiece(p, !!withCache);
+          savePiece(p, !!withCache, `${isNew ? 'added' : 'edited'} ${p.name}`);
         }}
         onDelete={() => sheet?.type === 'piece' && deleteFeature({ type: 'piece', id: sheet.value.id }, sheet.value.name)}
       />
@@ -418,8 +528,9 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         isNew={!!sheet?.isNew}
         onClose={() => setSheet(null)}
         onSave={(h) => {
+          const isNew = !!sheet?.isNew;
           setSheet(null);
-          void run(upsertHazard(h));
+          void run(upsertHazard(h), isNew ? 'added a hazard' : 'edited a hazard');
         }}
         onDelete={() => sheet?.type === 'hazard' && deleteFeature({ type: 'hazard', id: sheet.value.id }, 'this hazard')}
       />
@@ -446,6 +557,31 @@ function NoteLine({ note, onPress }: { note?: string; onPress: () => void }) {
   );
 }
 
+/** Capital first letter, for a label shown on its own. */
+function cap(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+/** Undo or Redo on the floating pill under the tools. Says what it would undo, for VoiceOver. */
+function HistoryButton({ icon, label, hint, disabled, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; hint?: string; disabled: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint ? `${label}: ${hint}` : label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.historyBtn, disabled && { opacity: 0.35 }, pressed && { backgroundColor: colors.primaryMuted }]}
+    >
+      <Ionicons name={icon} size={20} color={colors.text} />
+      <Text style={styles.historyText} maxFontSizeMultiplier={1.2}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** One compact item of the floating tool pill. */
 function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; main?: boolean; onPress: () => void; accessibilityLabel?: string }) {
   const styles = useStyles();
@@ -458,7 +594,7 @@ function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: Re
   );
 }
 
-function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; note?: string; movable: boolean } | null {
+function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; note?: string; movable: boolean; area?: boolean } | null {
   if (!sel) return null;
   if (sel.type === 'sketch') {
     const mark = c.sketch?.find((item) => item.id === sel.id);
@@ -479,7 +615,7 @@ function describe(sel: Selection, c: PlanContent): { title: string; detail?: str
     return { title: x.name, detail: [fmtHa(polygonAreaHa(x.polygon)), spec, who.join(', ') || 'nobody yet'].filter(Boolean).join(' · '), note: x.notes, movable: false };
   }
   const x = c.hazards.find((v) => v.id === sel.id);
-  return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? 'Area' : undefined, movable: x.kind === 'point' } : null;
+  return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? `Area · ${fmtHa(polygonAreaHa(x.geometry))}` : undefined, movable: x.kind === 'point', area: x.kind === 'area' } : null;
 }
 
 const useStyles = makeStyles((colors) => ({
@@ -520,4 +656,9 @@ const useStyles = makeStyles((colors) => ({
   noteLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: spacing.xs },
   noteText: { flex: 1, fontSize: font.body, color: colors.text },
   noteAdd: { color: colors.primary, fontWeight: '700' },
+  historyBar: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', borderRadius: 22, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
+  historyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.md, borderRadius: 22 },
+  historyText: { fontSize: 15, fontWeight: '700', color: colors.text },
+  historyDivider: { width: 1, height: 24, backgroundColor: colors.border },
+  toast: { backgroundColor: colors.bg, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingLeft: spacing.md, paddingRight: spacing.xs, paddingVertical: 2 },
 }));

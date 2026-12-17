@@ -16,16 +16,20 @@ import {
 import type { Block, ID, LngLat, PieceStatus, PlanContent } from '../core/types';
 import type { Insets } from './fit';
 import { useColors } from '../ui/appearance';
-import { buildDraftFeatures, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin, type Selection } from './features';
+import { buildDraftFeatures, buildEditFeatures, emptyFC, buildGhostFeatures, buildPinFeatures, buildPlanFeatures, selectionFromFeatures, type MapPin, type Selection } from './features';
 import { blockBounds, ensureMinSize, isValidLngLat, padBounds, toLngLatBounds } from './geo';
 import { BASEMAP_STYLE_URL, COLORS, FALLBACK_STYLE, LABEL_FONT } from './style';
 import { lassoToRing, strokeToLine } from './simplify';
 import { useUserLocationInternal, type UserLocationState } from './useUserLocation';
+import { edgeMidpoints, pickHandle, ringCrossesItself, tapAction } from './ringEdit';
+import { drawHint, useRingEdit } from './useRingEdit';
 
 export type MapMode =
   | { kind: 'view' }
   | { kind: 'place-point'; onPlace: (p: LngLat) => void }
   | { kind: 'draw-polygon'; onDone: (ring: LngLat[]) => void; onCancel: () => void }
+  /** Move, add and delete the corners of an existing shape. */
+  | { kind: 'edit-polygon'; ring: LngLat[]; onDone: (ring: LngLat[]) => void; onCancel: () => void }
   /** Drag a finger around an area (lasso). Two fingers still pan and zoom. */
   | { kind: 'draw-freehand'; open?: boolean; onDone: (ring: LngLat[]) => void; onCancel: () => void }
   | { kind: 'move-point'; id: ID; onMove: (p: LngLat) => void };
@@ -59,6 +63,7 @@ export interface BlockMapProps {
 const SELECTABLE_LAYERS = ['cl-pin-circle', 'cl-cache-circle', 'cl-hazard-point', 'cl-hazard-area-fill', 'cl-piece-fill'];
 /** Half-size of the tap box in px: 44 px square, generous for gloves. */
 const TAP_RADIUS = 22;
+const EMPTY_FC = emptyFC();
 
 const RECENTER_ZOOM = 16;
 
@@ -97,6 +102,9 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
   const cameraRef = useRef<CameraRef>(null);
   const [mapStyle, setMapStyle] = useState<string | StyleSpecification>(BASEMAP_STYLE_URL);
   const [draft, setDraft] = useState<LngLat[]>([]);
+  const ringEdit = useRingEdit(mode);
+  const editRing = ringEdit.state.ring;
+  const editFc = useMemo(() => buildEditFeatures(editRing, ringEdit.state.sel), [editRing, ringEdit.state.sel]);
   const [stroke, setStroke] = useState<[number, number][]>([]);
   const [strokeHint, setStrokeHint] = useState('');
   const [projecting, setProjecting] = useState(false);
@@ -208,6 +216,22 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
         case 'draw-polygon':
           setDraft((d) => [...d, lngLat]);
           return;
+        case 'edit-polygon': {
+          const map = mapRef.current;
+          if (!map) return;
+          try {
+            const [corners, mids] = await Promise.all([
+              Promise.all(editRing.map((p) => map.project(p))),
+              Promise.all(edgeMidpoints(editRing).map((p) => map.project(p))),
+            ]);
+            const hit = pickHandle(point, corners as [number, number][], mids as [number, number][], TAP_RADIUS + 4);
+            const action = tapAction(ringEdit.state, hit, lngLat);
+            if (action) ringEdit.dispatch(action);
+          } catch {
+            // A tap that could not be placed changes nothing.
+          }
+          return;
+        }
         case 'view': {
           if (!onSelect && !onSelectSketch) return;
           try {
@@ -229,7 +253,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
         }
       }
     },
-    [mode, onSelect, onSelectSketch],
+    [mode, onSelect, onSelectSketch, editRing, ringEdit],
   );
 
   const recenter = useCallback(() => {
@@ -246,6 +270,7 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
   // because MapLibre appends newly mounted layers on top.
   const overlaysKey = block.layers.map((l) => l.id).join('|');
   const drawing = mode.kind === 'draw-polygon';
+  const editing = mode.kind === 'edit-polygon';
 
   return (
     <View style={[styles.container, style]}>
@@ -486,6 +511,28 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
               }}
             />
           </GeoJSONSource>
+
+          {/* A shape being reshaped: outline, a "+" on each edge, and its corners on top */}
+          <GeoJSONSource id="cl-edit-shape-src" data={editing ? editFc.shape : EMPTY_FC}>
+            <Layer id="cl-edit-fill" type="fill" filter={polygonGeom} paint={{ 'fill-color': COLORS.draft, 'fill-opacity': 0.2 }} />
+            <Layer id="cl-edit-line" type="line" paint={{ 'line-color': ringEdit.crosses ? COLORS.hazardAreaLine : COLORS.draft, 'line-width': 3 }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="cl-edit-mid-src" data={editing ? editFc.mids : EMPTY_FC}>
+            <Layer id="cl-edit-mid" type="circle" paint={{ 'circle-radius': 7, 'circle-color': '#fff', 'circle-opacity': 0.9, 'circle-stroke-color': COLORS.draft, 'circle-stroke-width': 1.5 }} />
+            <Layer id="cl-edit-mid-plus" type="symbol" layout={{ 'text-field': '+', 'text-size': 14, 'text-font': LABEL_FONT, 'text-allow-overlap': true, 'text-ignore-placement': true }} paint={{ 'text-color': COLORS.draft }} />
+          </GeoJSONSource>
+          <GeoJSONSource id="cl-edit-corner-src" data={editing ? editFc.corners : EMPTY_FC}>
+            <Layer
+              id="cl-edit-corner"
+              type="circle"
+              paint={{
+                'circle-radius': ['case', ['==', ['get', 'picked'], true], 14, 10],
+                'circle-color': ['case', ['==', ['get', 'picked'], true], COLORS.draft, '#fff'],
+                'circle-stroke-color': ['case', ['==', ['get', 'picked'], true], '#fff', COLORS.draft],
+                'circle-stroke-width': 3,
+              }}
+            />
+          </GeoJSONSource>
         </Overlays>
 
         {showUserLocation && loc.permission === 'granted' ? <NativeUserLocation mode="heading" /> : null}
@@ -513,14 +560,14 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
       ) : null}
 
       {/* Mode hint banner */}
-      {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' ? (
+      {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' || mode.kind === 'edit-polygon' ? (
         <View style={[styles.banner, { top: top + 48 }]} pointerEvents="none">
           <Text style={styles.bannerText}>
             {mode.kind === 'draw-freehand'
               ? strokeHint || (mode.open ? 'Drag a finger to draw a line' : 'Drag a finger around the area')
-              : draft.length < 3
-                ? `Tap to add corners (${draft.length}/3 minimum)`
-                : `${draft.length} corners. Tap Done when finished`}
+              : mode.kind === 'edit-polygon'
+                ? ringEdit.hint
+                : drawHint(draft)}
           </Text>
         </View>
       ) : null}
@@ -566,13 +613,27 @@ export function BlockMap(props: BlockMapProps): JSX.Element {
           <BigButton
             label="Done"
             primary
-            disabled={draft.length < 3}
+            disabled={draft.length < 3 || ringCrossesItself(draft)}
             onPress={() => {
               const ring = draft;
               setDraft([]);
               mode.onDone(ring);
             }}
           />
+        </View>
+      ) : null}
+
+      {/* Reshaping controls */}
+      {editing ? (
+        <View style={[styles.drawBar, { bottom: bottom + 32 }]} pointerEvents="box-none">
+          <BigButton label="Cancel" onPress={mode.onCancel} />
+          <BigButton label="Undo" disabled={ringEdit.state.past.length === 0} onPress={() => ringEdit.dispatch({ type: 'undo' })} />
+          {ringEdit.state.sel !== null ? (
+            <BigButton label="Delete" disabled={!ringEdit.canDelete} onPress={() => ringEdit.dispatch({ type: 'delete' })} />
+          ) : (
+            <BigButton label="Redo" disabled={ringEdit.state.future.length === 0} onPress={() => ringEdit.dispatch({ type: 'redo' })} />
+          )}
+          <BigButton label="Done" primary disabled={!ringEdit.canDone} onPress={() => mode.onDone(editRing)} />
         </View>
       ) : null}
     </View>
