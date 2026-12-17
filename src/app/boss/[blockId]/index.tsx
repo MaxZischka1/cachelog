@@ -1,4 +1,4 @@
-import { SyncStatus } from '../../../ui/CloudSync';
+import { SyncStatus, useCloudSync } from '../../../ui/CloudSync';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -33,6 +33,9 @@ export default function BlockHome() {
   const { settings } = useSettings();
   const base = `/boss/${blockId}`;
   const now = today();
+  const sync = useCloudSync();
+  // Published online at least once: planter phones send counts, pins and piece status here.
+  const online = sync.delivered[blockId] !== undefined;
   const progress = useMemo(
     () => (versions && !pins.loading ? dayProgress(versions, pins.log, blockId, now, settings?.deviceId) : null),
     [versions, pins.loading, pins.log, blockId, now, settings?.deviceId],
@@ -109,7 +112,7 @@ export default function BlockHome() {
         <Tile large icon="download-outline" title="Open crew files" detail="Select one or more" disabled={flow.busy} onPress={flow.pickMany} />
       </View>
 
-      {progress ? <TodayCard day={now} progress={progress} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
+      {progress ? <TodayCard day={now} progress={progress} online={online} lastSync={sync.last} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
 
       <View style={styles.tiles}>
         {action !== 'plan-first' ? (

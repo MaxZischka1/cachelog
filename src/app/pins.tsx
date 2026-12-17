@@ -201,7 +201,7 @@ export default function PinsScreen() {
             isBoss ? (
               <Muted>Pins go out to the whole crew with the next plan you share.</Muted>
             ) : (
-              <Button title="Send my day" size="big" busy={updates.sending} onPress={updates.send} />
+              <Button title="Share my day as a file" variant="secondary" busy={updates.sending} onPress={updates.send} />
             )
           }
         >

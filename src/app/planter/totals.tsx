@@ -132,7 +132,7 @@ export function StatsBody() {
           {t.dayTally.trees.length ? <InfoRow label="Tallied" value={`${fmtInt(t.dayTally.count)} · ${formatCents(t.dayTally.cents)}`} /> : null}
         </Card>
         {d.planter && <>
-        <Button title="Send my day" subtitle={d.block?.name} size="big" busy={updates.sending} onPress={updates.send} />
+        <Button title="Share my day as a file" subtitle={d.block?.name} variant="secondary" busy={updates.sending} onPress={updates.send} />
         <Muted>Use a file if your crew boss needs a copy. Sending it twice is safe.</Muted>
         </>}
       </Section>

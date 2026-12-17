@@ -120,3 +120,46 @@ test('a racing file import with a conflicting ID cannot silently advance the cur
   expect(await db.getLogEntry('void')).toBeNull();
   expect(await db.getLogEntry('bag')).toMatchObject({ planterId: 'another' });
 });
+
+const pin: LogEntry = { ...base, type: 'pin', id: 'pin', planterId: 'sam', kind: 'cache-low', position: [-115.2, 54.1], note: 'Half a box', cacheId: 'cache' };
+const fixed: LogEntry = { ...base, type: 'pin-resolved', id: 'fixed', planterId: 'sam', pinId: 'pin' };
+const status: LogEntry = { ...base, type: 'piece-status', id: 'status', planterId: 'sam', pieceId: 'a', status: 'in-progress' };
+const deleted: VoidEntry = { ...base, day: '2026-12-11', type: 'void', id: 'deleted', targetId: 'pin', reason: 'Deleted' };
+
+test('planter pins, resolutions and piece status go online after the counts', async () => {
+  const db = await phone('planter', [
+    pin, fixed, status, deleted, bag,
+    { ...pin, id: 'jo-pin', planterId: 'jo' }, { ...pin, id: 'boss-pin', planterId: undefined },
+    { ...deleted, id: 'jo-void', targetId: 'jo-pin' },
+  ]);
+  const rpc = jest.fn().mockResolvedValue({ ok: true });
+  expect(await syncCounts(db, rpc, block)).toEqual({ sent: 5, received: 0 });
+  expect(rpc.mock.calls).toEqual([
+    ['send_counts', { p_block: block, p_entries: [bag] }],
+    ['send_counts', { p_block: block, p_entries: [pin, fixed, status, deleted] }],
+  ]);
+  expect(await syncCounts(db, rpc, block)).toEqual({ sent: 0, received: 0 });
+});
+
+test('a server without pin support never holds back tree counts', async () => {
+  const db = await phone('planter', [bag, pin]);
+  const rpc = jest.fn().mockResolvedValueOnce({ ok: true }).mockRejectedValueOnce(new Error('Invalid crew entry.')).mockResolvedValue({ ok: true });
+  await expect(syncCounts(db, rpc, block)).rejects.toThrow('Invalid crew entry.');
+  expect(await syncCounts(db, rpc, block)).toEqual({ sent: 1, received: 0 });
+  expect(rpc.mock.calls[2][1].p_entries).toEqual([pin]);
+});
+
+test('a crew boss receives planter pins, piece status and a pin deleted on a later day', async () => {
+  const db = await phone('crew-boss');
+  const rpc = jest.fn().mockResolvedValueOnce({ entries: [pin, fixed, status, deleted], cursor: 4 });
+  expect(await syncCounts(db, rpc, block)).toEqual({ sent: 0, received: 4 });
+  expect((await db.listLog(block)).map(e => e.id).sort()).toEqual(['deleted', 'fixed', 'pin', 'status']);
+});
+
+test('a crew boss rejects a late correction of a bag-up and a pin with a bad status', async () => {
+  const late = { ...correction, day: '2026-12-11' };
+  await expect(syncCounts(await phone('crew-boss'), response({ entries: [bag, late], cursor: 2 }), block))
+    .rejects.toThrow('does not match');
+  await expect(syncCounts(await phone('crew-boss'), response({ entries: [{ ...status, status: 'half' }], cursor: 1 }), block))
+    .rejects.toThrow('Invalid crew count');
+});

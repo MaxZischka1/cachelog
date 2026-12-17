@@ -9,6 +9,10 @@ type Rpc = <T>(name: string, args: Record<string, unknown>) => Promise<T>;
 type Page = { entries: LogEntry[]; cursor: number };
 const PAGE_SIZE = 100;
 const text = (v: unknown): v is string => typeof v === 'string' && !!v.trim();
+const STATUSES = new Set(['not-started', 'in-progress', 'complete']);
+/** Map updates a planter makes that the crew boss should see without a radio or a shared file. */
+const FIELD = new Set<LogEntry['type']>(['pin', 'pin-resolved', 'piece-status']);
+const isField = (e: LogEntry) => FIELD.has(e.type);
 
 function validCount(e: unknown, blockId: string): e is LogEntry {
   if (!isValidLogEntry(e, blockId) || !text(e.deviceId) || !text(e.author) ||
@@ -21,13 +25,19 @@ function validCount(e: unknown, blockId: string): e is LogEntry {
       return text(e.planterId) && Number.isFinite(Date.parse(e.publishedAt));
     case 'void':
       return text(e.targetId) && e.id !== e.targetId && text(e.reason);
+    case 'pin':
+      return text(e.planterId) && (e.note === undefined || typeof e.note === 'string') &&
+        (e.cacheId === undefined || text(e.cacheId)) && (e.pieceId === undefined || text(e.pieceId));
+    case 'pin-resolved':
+      return text(e.planterId) && text(e.pinId) && (e.note === undefined || typeof e.note === 'string');
+    case 'piece-status':
+      return text(e.planterId) && text(e.pieceId) && STATUSES.has(e.status);
     default: return false;
   }
 }
 
-async function send(store: Store, rpc: Rpc, blockId: string, settings: DeviceSettings) {
-  const id = signedPlanter(settings);
-  if (!id) throw new Error('Sign in as the assigned planter to send counts.');
+/** What this planter phone owes the crew boss for a block, grouped in sending order. */
+async function outbox(store: Store, blockId: string, settings: DeviceSettings, id: string) {
   const key = 'block:' + blockId + ':counts:sent';
   // An ID list tolerates late restores and devices whose clocks have moved backwards.
   const done = new Set<string>(JSON.parse(await store.syncGet(key) ?? '[]'));
@@ -36,11 +46,37 @@ async function send(store: Store, rpc: Rpc, blockId: string, settings: DeviceSet
   const bags = new Set(originals.map(e => e.id));
   const corrections = own.filter(e => e.type === 'void' && bags.has(e.targetId));
   const receipts = own.filter(e => e.type === 'plan-read' && e.planterId === id);
+  const updates = own.filter(e => isField(e) && 'planterId' in e && e.planterId === id);
+  const updateIds = new Set(updates.map(e => e.id));
+  // Deleting a pin or reopening it voids the planter's own entry.
+  const withdrawals = own.filter(e => e.type === 'void' && updateIds.has(e.targetId));
   // A receipt from a newer file can precede the online publication. Its rejection
   // must not roll back a bag-up or prevent a correction reaching the crew boss.
+  // Pins go last for the same reason: tree counts are payroll and never wait on them.
   const counts = [...originals, ...corrections].filter(e => !done.has(e.id));
   const reads = receipts.filter(e => !done.has(e.id));
-  for (const pending of [counts, reads]) {
+  const field = [...updates, ...withdrawals].filter(e => !done.has(e.id));
+  return { key, done, groups: [counts, reads, field] };
+}
+
+/**
+ * Entries on this planter phone that have not reached the crew boss online yet, or null when the
+ * block does not sync online (a plan from a file or radio only).
+ */
+export async function unsentCount(store: Store, blockId: string): Promise<number | null> {
+  const settings = await store.getSettings();
+  const id = settings && signedPlanter(settings);
+  if (!settings || !id || settings.role !== 'planter') return null;
+  if (!await store.syncGet('block:' + blockId + ':enabled')) return null;
+  const { groups } = await outbox(store, blockId, settings, id);
+  return groups.reduce((n, g) => n + g.length, 0);
+}
+
+async function send(store: Store, rpc: Rpc, blockId: string, settings: DeviceSettings) {
+  const id = signedPlanter(settings);
+  if (!id) throw new Error('Sign in as the assigned planter to send counts.');
+  const { key, done, groups } = await outbox(store, blockId, settings, id);
+  for (const pending of groups) {
     for (let i = 0; i < pending.length; i += PAGE_SIZE) {
       const batch = pending.slice(i, i + PAGE_SIZE);
       if (!batch.every(e => validCount(e, blockId))) throw new Error('A saved tree count is invalid.');
@@ -50,7 +86,7 @@ async function send(store: Store, rpc: Rpc, blockId: string, settings: DeviceSet
       await store.syncSet(key, JSON.stringify([...done]));
     }
   }
-  return counts.length + reads.length;
+  return groups.reduce((n, g) => n + g.length, 0);
 }
 
 async function mergePage(store: Store, blockId: string, entries: LogEntry[]) {
@@ -65,9 +101,10 @@ async function mergePage(store: Store, blockId: string, entries: LogEntry[]) {
   for (const e of batch) {
     if (e.type !== 'void') continue;
     const target = fresh.get(e.targetId) ?? await store.getLogEntry(e.targetId);
-    if (target?.type !== 'bagup' || target.blockId !== blockId || target.day !== e.day) {
-      throw new Error('A crew correction does not match a bag-up on this block and day.');
-    }
+    // A bag-up is corrected the same day. A pin can be deleted or reopened any later day.
+    const fits = target?.blockId === blockId &&
+      (target.type === 'bagup' ? target.day === e.day : isField(target));
+    if (!fits) throw new Error('A crew correction does not match a bag-up or pin on this block.');
   }
   // Confirm the originals first so a racing collision can never attach the
   // same page's void to a different bag-up.
