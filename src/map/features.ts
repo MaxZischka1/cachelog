@@ -48,6 +48,10 @@ export function cacheLabelText(name: string, extra: string | undefined): string 
   return extra && extra.trim() ? `${name}\n${extra}` : name;
 }
 
+export function pieceLabelText(name: string, planters: number): string {
+  return planters > 0 ? `${name}\n${planters} planter${planters === 1 ? '' : 's'}` : name;
+}
+
 export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOptions = {}): PlanFeatures {
   const out: PlanFeatures = {
     pieces: emptyFC(),
@@ -61,6 +65,10 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
   if (!plan) return out;
   const hl = new Set(opts.highlightIds ?? []);
 
+  // Head count on each piece, so the map shows who is where without opening anything.
+  const pieceCrew = new Map<ID, number>();
+  for (const { pieceId } of plan.assignments ?? []) if (pieceId) pieceCrew.set(pieceId, (pieceCrew.get(pieceId) ?? 0) + 1);
+
   for (const p of plan.pieces ?? []) {
     const ring = validRing(p.polygon);
     if (!ring) continue;
@@ -71,7 +79,7 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
       feature({ type: 'Polygon', coordinates: [closeRing(ring)] }, { kind: 'piece', id: p.id, name: p.name, status, highlight, ...st }),
     );
     const c = ringCentroid(ring);
-    if (c) out.pieceLabels.features.push(feature({ type: 'Point', coordinates: c }, { kind: 'piece', id: p.id, label: p.name, highlight }));
+    if (c) out.pieceLabels.features.push(feature({ type: 'Point', coordinates: c }, { kind: 'piece', id: p.id, label: pieceLabelText(p.name, pieceCrew.get(p.id) ?? 0), highlight }));
   }
 
   for (const mark of plan.sketch ?? []) {

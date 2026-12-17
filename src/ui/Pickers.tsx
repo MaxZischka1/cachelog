@@ -36,6 +36,7 @@ export function ChipPicker<T extends string>({
 }
 
 export function Chip({ label, sublabel, selected, onPress }: { label: string; sublabel?: string; selected?: boolean; onPress: () => void }) {
+  const colors = useColors();
   const styles = useStyles();
   return (
     <Pressable
@@ -44,7 +45,11 @@ export function Chip({ label, sublabel, selected, onPress }: { label: string; su
       onPress={onPress}
       style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}
     >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      {/* Selected is the one fill used everywhere, plus a check, so it never rests on colour alone. */}
+      <View style={styles.chipRow}>
+        {selected ? <Ionicons name="checkmark" size={18} color={colors.primaryText} /> : null}
+        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+      </View>
       {sublabel ? <Text style={[styles.chipSub, selected && styles.chipTextSelected]}>{sublabel}</Text> : null}
     </Pressable>
   );
@@ -146,6 +151,7 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: 'center',
   },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primaryInk },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipSub: { fontSize: font.small, color: colors.textMuted },
   chipTextSelected: { color: colors.primaryText },

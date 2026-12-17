@@ -9,7 +9,7 @@ import { showError } from './alerts';
 import { MyCrew } from './MyCrew';
 import { Organization } from './Organization';
 import { useSettings } from './store';
-import { typo } from './theme';
+import { touch, typo } from './theme';
 
 const Menu = createContext<() => void>(() => {});
 export const useSidebar = () => useContext(Menu);
@@ -69,7 +69,7 @@ const useStyles = makeStyles(c => ({
   overlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(0,12,8,0.48)' },
   pane: { backgroundColor: c.bg, width: '84%', maxWidth: 370 },
   head: { flexDirection: 'row', alignItems: 'center' },
-  close: { height: 48, width: 48, justifyContent: 'center', alignItems: 'center' },
+  close: { height: touch.min, width: touch.min, justifyContent: 'center', alignItems: 'center' },
   name: { ...typo.largeTitle, color: c.text, flex: 1 },
   detail: { ...typo.subhead, color: c.textMuted },
   label: { ...typo.label, color: c.text },

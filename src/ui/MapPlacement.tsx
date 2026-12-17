@@ -153,7 +153,7 @@ function PlacementDialog({ request }: { request: PlacementRequest }) {
             <TextInput
               accessibilityLabel="West, south, east and north map edges"
               placeholder="-121.96, 53.06, -121.60, 53.50"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.textFaint}
               style={styles.input}
               autoCapitalize="none"
               autoCorrect={false}

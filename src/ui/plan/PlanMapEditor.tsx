@@ -12,7 +12,7 @@ import { fmtCountsInline, fmtHa, speciesFromBlock } from '../format';
 import { Sheet, TextPromptSheet } from '../Sheet';
 import { nextName, removeCache, removeHazard, removePiece, removeSketchMark, upsertCache, upsertHazard, upsertPiece, upsertSketchMark } from '../planEdits';
 import { makeStyles, useColors } from '../appearance';
-import { font, radius, spacing, typo } from '../theme';
+import { font, radius, spacing, touch, typo } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
 import { CacheSheet, HazardSheet, NoteSheet, PieceSheet } from './FeatureSheets';
@@ -567,7 +567,7 @@ function NoteLine({ note, onPress }: { note?: string; onPress: () => void }) {
       hitSlop={6}
       style={({ pressed }) => [styles.noteLine, pressed && { opacity: 0.7 }]}
     >
-      <Ionicons name={note ? 'document-text-outline' : 'add-circle-outline'} size={20} color={note ? colors.text : colors.primary} />
+      <Ionicons name={note ? 'document-text-outline' : 'add-circle-outline'} size={20} color={note ? colors.text : colors.primaryInk} />
       <Text style={[styles.noteText, !note && styles.noteAdd]} numberOfLines={3}>{note ?? 'Add a note for the crew'}</Text>
       {note ? <Ionicons name="create-outline" size={18} color={colors.textMuted} /> : null}
     </Pressable>
@@ -670,11 +670,11 @@ const useStyles = makeStyles((colors) => ({
   selTitle: { ...typo.headline, flex: 1, color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
   selButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  noteLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: spacing.xs },
+  noteLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, paddingVertical: spacing.xs },
   noteText: { flex: 1, fontSize: font.body, color: colors.text },
-  noteAdd: { color: colors.primary, fontWeight: '700' },
+  noteAdd: { color: colors.primaryInk, fontWeight: '700' },
   historyBar: { alignSelf: 'flex-end', flexDirection: 'row', alignItems: 'center', borderRadius: 22, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3 },
-  historyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.md, borderRadius: 22 },
+  historyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touch.min, paddingHorizontal: spacing.md, borderRadius: touch.min / 2 },
   historyText: { fontSize: 15, fontWeight: '700', color: colors.text },
   historyDivider: { width: 1, height: 24, backgroundColor: colors.border },
   toast: { backgroundColor: colors.bg, borderRadius: radius, borderWidth: 1, borderColor: colors.border, paddingLeft: spacing.md, paddingRight: spacing.xs, paddingVertical: 2 },

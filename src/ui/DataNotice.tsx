@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { makeStyles } from './appearance';
-import { typo } from './theme';
+import { touch, typo } from './theme';
 
 /** Also available before signing in and while waiting for company review. */
 export function DataNotice() {
@@ -25,7 +25,7 @@ export function DataNotice() {
 }
 const useStyles = makeStyles(c => ({
   group: { gap: 8 },
-  toggle: { minHeight: 48, justifyContent: 'center' },
+  toggle: { minHeight: touch.min, justifyContent: 'center' },
   label: { ...typo.label, color: c.primaryInk },
   title: { ...typo.label, color: c.text },
   body: { ...typo.subhead, color: c.textMuted },

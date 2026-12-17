@@ -11,8 +11,8 @@ import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValu
 import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
-import { makeStyles, useColors } from '../ui/appearance';
-import { font, palettes, radii, spacing } from '../ui/theme';
+import { makeStyles, useColors, useScheme } from '../ui/appearance';
+import { font, palettes, radii, spacing, touch } from '../ui/theme';
 
 /** The map is dark in both appearances, so everything drawn over it keeps the night colours. */
 const colors = palettes.night;
@@ -120,6 +120,7 @@ function clipTo(r: Rect, box: Rect): Rect {
 export function ImageMap(props: BlockMapProps): JSX.Element {
   const { block, plan, pieceStatuses, highlightIds, ghostPlan, cacheLabels, cacheTarget, startAtCache, mode = { kind: 'view' }, showUserLocation, onSelect, onSelectSketch, pins, style } = props;
   const day = useColors();
+  const scheme = useScheme();
   const ctl = useCtl();
   const picture = useMemo(() => basePicture(block.layers), [block.layers]);
   const ownLocation = useUserLocationInternal(!!showUserLocation && !props.userLocation);
@@ -568,7 +569,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       // A piece name that is wider than the piece itself would only cover its neighbours.
       if (l.kind === 'piece' && !l.hl && l.size && l.size[0] * zoom < w * 0.7 && l.size[1] * zoom < w * 0.7) continue;
       const below = l.kind === 'cache' ? ((l.hl ? CACHE_HL_PX : CACHE_PX) / 2) * ik + 2 : -h / 2;
-      boxes.push({ id: l.id, x: l.at[0] * zoom - w / 2, y: l.at[1] * zoom + below, w, h, priority: l.hl ? 2000 : l.kind === 'cache' ? 50 : l.kind === 'sketch' ? 30 : 10 });
+      boxes.push({ id: l.id, x: l.at[0] * zoom - w / 2, y: l.at[1] * zoom + below, w, h, priority: l.hl ? 2000 : l.kind === 'piece' ? 60 : l.kind === 'cache' ? 50 : l.kind === 'sketch' ? 30 : 10 });
     }
     return declutterLabels(boxes);
   }, [labelItems, features, pinFC, toPx, zoom, ik, lk]);
@@ -633,6 +634,8 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
                 style={[styles.picture, { left: frame.quad[0][0], top: frame.quad[0][1], width: frame.pic.w, height: frame.pic.h, transform: [{ rotate: `${frame.pic.rotation}rad` }] }]}
               />
             ) : null}
+            {/* At night the map picture is dimmed so it isn't the brightest thing on the screen; marks stay full strength. */}
+            {scheme === 'dark' ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.nightDim]} /> : null}
             <Svg width={cw} height={ch} style={StyleSheet.absoluteFill}>
               {vectors.flatMap((v) =>
                 rings(v.geojson as FC).map((r, i) => (
@@ -781,12 +784,14 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       {/* Keep the map clear above one row of destinations. Drawing owns the bottom edge. */}
       {!drawing && !editing && mode.kind !== 'draw-freehand' && (
         <View style={[ctl.destinations, { marginBottom: insets.bottom + 34 }]}>
-          {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
-          {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
-          <RoundButton icon="scan-outline" label="Show whole map" onPress={() => fitWhole(true)} />
-          {showUserLocation ? <RoundButton icon="locate" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
+          {cacheTarget ? <RoundButton icon="flag-outline" caption="My cache" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
+          {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" caption="Plan" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
+          <RoundButton icon="scan-outline" caption="Whole map" label="Show whole map" onPress={() => fitWhole(true)} />
+          {showUserLocation ? <RoundButton icon="locate" caption="Me" label="Center on me" disabled={!me || offMap} onPress={centerOnMe} /> : null}
         </View>
       )}
+      {/* While drawing or moving corners the bar owns the bottom edge; pinch still zooms. */}
+      {!drawing && !editing && mode.kind !== 'draw-freehand' ? (
       <View style={[ctl.zoom, { marginBottom: insets.bottom + 34 }]} pointerEvents="box-none">
         <Pressable accessibilityRole="button" accessibilityLabel="Zoom in" hitSlop={4} onPress={() => zoomBy(1.8)} style={({ pressed }) => [ctl.zoomBtn, pressed && ctl.pressed]}>
           <Ionicons name="add" size={24} color={day.text} />
@@ -796,6 +801,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
           <Ionicons name="remove" size={24} color={day.text} />
         </Pressable>
       </View>
+      ) : null}
       {bar ? (
         <View style={[ctl.scale, { marginBottom: insets.bottom + 10 }]} pointerEvents="none">
           <View style={[ctl.scaleLine, { width: bar.width }]} />
@@ -866,12 +872,14 @@ function Marker({ at, scale, tx, ty, fit, children, minK, h, dy }: { at: Pt; sca
   );
 }
 
-function RoundButton({ icon, label, onPress, disabled }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void; disabled?: boolean }) {
+/** A map control with a short word under its icon, so nobody has to guess what it does. */
+function RoundButton({ icon, caption, label, onPress, disabled }: { icon: React.ComponentProps<typeof Ionicons>['name']; caption: string; label: string; onPress: () => void; disabled?: boolean }) {
   const ctl = useCtl();
   const day = useColors();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} accessibilityState={{ disabled }} style={({ pressed }) => [ctl.round, disabled && ctl.disabled, pressed && ctl.pressed]}>
       <Ionicons name={icon} size={22} color={day.text} />
+      <Text style={ctl.roundCaption} numberOfLines={1}>{caption}</Text>
     </Pressable>
   );
 }
@@ -893,9 +901,10 @@ const useCtl = makeStyles((c) => ({
   chip: { position: 'absolute', alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   chipText: { color: c.text, fontSize: 15, fontWeight: '700' },
   destinations: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
-  round: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  round: { minWidth: 64, minHeight: touch.min, paddingHorizontal: 6, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
+  roundCaption: { color: c.text, fontSize: 12, fontWeight: '700', marginTop: 1 },
   zoom: { position: 'absolute', right: spacing.md, bottom: spacing.sm, borderRadius: radii.pill, backgroundColor: c.bg, borderWidth: 2, borderColor: c.border, overflow: 'hidden' },
-  zoomBtn: { width: 50, height: 52, alignItems: 'center', justifyContent: 'center' },
+  zoomBtn: { width: touch.min, height: touch.min, alignItems: 'center', justifyContent: 'center' },
   zoomDivider: { height: 1, backgroundColor: c.border, marginHorizontal: 8 },
   scale: { position: 'absolute', left: spacing.md, bottom: spacing.sm, flexDirection: 'row', alignItems: 'flex-end', gap: 6, backgroundColor: '#fff', padding: 3, borderRadius: 4 },
   scaleLine: { height: 7, borderWidth: 2, borderTopWidth: 0, borderColor: '#222', backgroundColor: 'transparent' },
@@ -904,7 +913,7 @@ const useCtl = makeStyles((c) => ({
   creditText: { fontSize: 9, color: '#333' },
   drawBar: { position: 'absolute', left: spacing.lg, right: 72, bottom: 38, flexDirection: 'row', gap: spacing.sm },
   bar: { flex: 1, minHeight: 56, borderRadius: radii.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.borderLight, alignItems: 'center', justifyContent: 'center' },
-  barPrimary: { backgroundColor: c.primary, borderColor: c.primary },
+  barPrimary: { backgroundColor: c.primary, borderColor: c.primaryInk },
   barText: { color: c.text, fontSize: font.body, fontWeight: '700' },
   barTextPrimary: { color: c.primaryText },
   disabled: { opacity: 0.4 },
@@ -912,6 +921,7 @@ const useCtl = makeStyles((c) => ({
 }));
 
 const styles = StyleSheet.create({
+  nightDim: { backgroundColor: 'rgba(0,0,0,0.3)' },
   wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#e9e7de' },
   empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl, backgroundColor: colors.surface },
   emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },

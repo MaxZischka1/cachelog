@@ -116,7 +116,7 @@ export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block |
               value={r.species}
               onChangeText={(t) => setRow(i, { species: t })}
               placeholder="Sp"
-              placeholderTextColor={colors.borderLight}
+              placeholderTextColor={colors.textFaint}
               autoCapitalize="words"
               autoCorrect={false}
               accessibilityLabel={`Species ${i + 1}`}
@@ -127,7 +127,7 @@ export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block |
               value={r.price}
               onChangeText={(t) => setRow(i, { price: t })}
               placeholder="0.16"
-              placeholderTextColor={colors.borderLight}
+              placeholderTextColor={colors.textFaint}
               keyboardType="decimal-pad"
               accessibilityLabel={`Price for ${r.species || 'species'}`}
             />

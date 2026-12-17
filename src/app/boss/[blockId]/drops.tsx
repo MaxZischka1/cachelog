@@ -1,4 +1,3 @@
-import { Alert } from '../../../ui/Dialog';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { today } from '../../../core/plan';
@@ -12,6 +11,7 @@ import { ChipPicker } from '../../../ui/Pickers';
 import { Screen } from '../../../ui/Screen';
 import { EmptyState, Muted, Section } from '../../../ui/Section';
 import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../ui/SpeciesCountsEditor';
+import { showToast } from '../../../ui/Toast';
 
 /** Log trees actually dropped at a cache (truck / heli delivery). */
 export default function DropsScreen() {
@@ -41,7 +41,7 @@ export default function DropsScreen() {
     try {
       await add('cache-drop', { cacheId, trees: clean });
       setTrees([]);
-      Alert.alert('Drop logged', `${cache.name}: ${fmtCountsInline(clean)}`);
+      showToast(`Drop logged at ${cache.name}: ${fmtCountsInline(clean)}`);
     } catch (e) {
       showError('Could not save the drop', e);
     } finally {

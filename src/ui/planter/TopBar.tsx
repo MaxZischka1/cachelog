@@ -4,7 +4,7 @@ import React from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { makeStyles, useColors } from '../appearance';
-import { font, radii, spacing, typo } from '../theme';
+import { font, radii, spacing, touch, typo } from '../theme';
 
 /**
  * Large-title header for the planter tabs: title, one line of context, and the two things that must
@@ -67,12 +67,12 @@ const useStyles = makeStyles((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    height: 44,
+    height: touch.min,
     paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
     backgroundColor: colors.dangerBg,
   },
   sosText: { color: colors.danger, fontWeight: '800', fontSize: font.small },
-  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  icon: { width: touch.min, height: touch.min, borderRadius: touch.min / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   pressed: { opacity: 0.7 },
 }));

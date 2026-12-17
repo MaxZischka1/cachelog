@@ -70,7 +70,7 @@ export function Login({ onLogin, message }: {
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}</Text>
           <TextInput key={String(sent) + String(link)} accessibilityLabel={sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}
-            style={styles.input} value={sent ? code : email} placeholderTextColor={colors.textMuted}
+            style={styles.input} value={sent ? code : email} placeholderTextColor={colors.textFaint}
             placeholder={sent ? (link ? 'Paste email link' : 'Enter code') : 'you@example.com'} autoCapitalize="none" autoCorrect={false}
             editable={!busy} autoFocus={sent} autoComplete={sent ? (link ? 'off' : 'one-time-code') : 'email'}
             keyboardType={sent ? (link ? 'default' : 'number-pad') : 'email-address'} returnKeyType="go" onSubmitEditing={submit}

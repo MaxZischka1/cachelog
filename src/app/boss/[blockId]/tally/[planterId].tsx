@@ -1,4 +1,3 @@
-import { Alert } from '../../../../ui/Dialog';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import { assignmentFor, today } from '../../../../core/plan';
@@ -14,6 +13,7 @@ import { ChipPicker } from '../../../../ui/Pickers';
 import { Screen } from '../../../../ui/Screen';
 import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../../ui/Section';
 import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../../ui/SpeciesCountsEditor';
+import { showToast } from '../../../../ui/Toast';
 
 /** Tally entry for one planter: piece + trees by species. Corrections = void + new entry. */
 export default function PlanterTally() {
@@ -49,7 +49,7 @@ export default function PlanterTally() {
     try {
       await add('tally', { planterId, pieceId, trees: clean, pricesCents: pricesToSave(block) });
       setTrees(clean.map((t) => ({ species: t.species, count: 0 })));
-      Alert.alert('Tally saved', `${planter.name}: ${fmtCountsInline(clean)}`);
+      showToast(`Tally saved for ${planter.name}: ${fmtCountsInline(clean)}`);
     } catch (e) {
       showError('Could not save the tally', e);
     } finally {

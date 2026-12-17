@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBossRadio, usePlanterRadio } from './crewRadio';
 import { radioStatusText } from './radioStatusText';
 import { makeStyles } from './appearance';
-import { spacing, typo } from './theme';
+import { spacing, touch, typo } from './theme';
 
 type PlanterRadio = NonNullable<ReturnType<typeof usePlanterRadio>>;
 type BossRadio = NonNullable<ReturnType<typeof useBossRadio>>;
@@ -56,7 +56,7 @@ export function RadioStatus() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  bar: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xs,
+  bar: { minHeight: touch.min, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.xs,
     borderTopWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   caption: { ...typo.subhead, fontWeight: '600', color: colors.text },
 }));

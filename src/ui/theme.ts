@@ -1,7 +1,7 @@
 /**
  * Flagline theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
- * with the same keys. No neon accent: the main action is simply the brightest (night) or darkest
- * (day) solid shape on the screen. Solid edges and high-contrast text for glare and gloves.
+ * with the same keys. No neon accent: the main action is a solid spruce shape with a pale edge at
+ * night and the darkest solid shape by day, never the brightest slab on a dark screen. Solid edges and high-contrast text for glare and gloves.
  *
  * Field style rules (see docs/FIELD-STYLE.md):
  * - Anything you can tap has a solid `border` edge (3:1 on every ground). Things you only read sit on
@@ -23,9 +23,12 @@ const night = {
   /** Edges of keys and cards: at least 3:1 against every ground, so shapes survive glare. */
   border: '#6F8A80',
   borderLight: '#24413A',
-  /** The main action as a fill: bone, with spruce text on it (14:1). */
-  primary: '#EEE8DA',
-  primaryText: '#0E1F1B',
+  /**
+   * The main action as a fill: deep sage with bone text (5.4:1). Its edge is `primaryInk`, so the
+   * shape still reads against the night ground without a glaring bone slab.
+   */
+  primary: '#2F6B57',
+  primaryText: '#F4EFE3',
   primaryMuted: '#2A4A41',
   /** The accent as text, icons and edges on the grounds above: pale sage, 7.5:1 or better. */
   primaryInk: '#A8D5BE',

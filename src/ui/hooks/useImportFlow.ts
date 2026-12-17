@@ -19,6 +19,7 @@ import { extractImages, restoreMissingMaps } from '../planFileImages';
 import { importMapIntoBlock, isMapFileName } from '../mapImport';
 import { useBump, useStore } from '../store';
 import { paint, stepStatus, withProgress, type ReportProgress } from '../taskProgress';
+import { showToast } from '../Toast';
 
 /**
  * One way in for every Flagline file, whether picked in the app or opened from AirDrop / Files:
@@ -77,7 +78,7 @@ export function useImportFlow() {
               else await saveReceivedPlan(store, repair.block, file.version);
               if (settings && (isBoss || file.version.content.day <= today())) await store.saveSettings({ ...settings, activeBlockId: file.block.id });
               bump();
-              Alert.alert('Offline maps restored', `Restored ${repair.count} map(s) for ${file.block.name} v${local.version}.`);
+              showToast(`Restored ${repair.count} map${repair.count === 1 ? '' : 's'} for ${file.block.name}`);
               return;
             }
           }
@@ -105,7 +106,9 @@ export function useImportFlow() {
         const what = local ? `Updated ${file.block.name} from v${local.version} to v${file.version.version}.` : `Imported ${file.block.name} v${file.version.version}.`;
         const msg = file.version.message ? `\n\n“${file.version.message}” — ${file.version.author}` : '';
         const maps = dropped.length ? `\n\nMissing map images: ${dropped.join(', ')}. Ask for the plan to be shared again.` : '';
-        Alert.alert('Plan imported', what + msg + maps);
+        // A note from the boss or a missing map is worth stopping for; a plain import is not.
+        if (msg || maps) Alert.alert('Plan imported', what + msg + maps);
+        else showToast(what);
         // Replacing the only Blocks route with a detail screen would strand first-time crews.
         if (isBoss) {
           router.dismissTo('/boss');
@@ -277,7 +280,8 @@ export function useImportFlow() {
       const pieces = out.piecesAdded ? ` ${out.piecesAdded} piece${out.piecesAdded === 1 ? '' : 's'} added to the draft.` : '';
       const what = out.result.kind === 'geopdf' && out.result.totalPages > 1
         ? `Added page ${out.result.page} of ${out.result.totalPages}.` : 'The map is on the block.';
-      Alert.alert(target ? 'Map added' : `${out.block.name} created`, `${what}${pieces} Open Plan to drop caches.${warn}`);
+      if (warn) Alert.alert(target ? 'Map added' : `${out.block.name} created`, `${what}${pieces} Open Plan to drop caches.${warn}`);
+      else showToast(target ? `Map added to ${out.block.name}` : `${out.block.name} created.${pieces}`);
       router.dismissTo('/boss');
       router.push(`/boss/${out.block.id}`);
     },

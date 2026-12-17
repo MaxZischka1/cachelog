@@ -13,6 +13,7 @@ import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
 import { Muted, Section } from '../ui/Section';
 import { useSettings } from '../ui/store';
+import { fmtDateTime } from '../ui/format';
 
 const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
   { value: 'day', label: 'Day' },
@@ -36,7 +37,7 @@ export default function SettingsScreen() {
             subtitle={[member.crewName, member.role === 'crew-boss' ? 'Crew boss' : 'Planter'].join(' · ')} onPress={openMenu} />
           <ListRow icon="refresh-outline" title="Refresh field access"
             subtitle={signInNeeded ? 'Sign in again to sync. Your saved work stays on this phone.'
-              : (accessFresh ? 'Checked ' : 'Not checked since ') + new Date(verifiedAt).toLocaleString()}
+              : (accessFresh ? 'Checked ' : 'Not checked since ') + fmtDateTime(new Date(verifiedAt).toISOString())}
             onPress={() => refresh().catch(e => showError('Could not refresh field access', e))} />
         </List>
         <Muted>Your company manages your crew and role. Refresh before heading out of coverage.</Muted>
