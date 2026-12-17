@@ -1,7 +1,8 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { today } from '../../../core/plan';
+import type { PlanContent } from '../../../core/types';
 import { fmtDay, shiftDay } from '../../../ui/format';
 import { chooseSheet, showError } from '../../../ui/alerts';
 import { Button } from '../../../ui/Button';
@@ -24,6 +25,12 @@ export default function PlanEditor() {
   const plan = usePlanDraft(blockId);
   const pins = usePins(blockId);
   const tab: Tab = selectedTab === 'crew' || selectedTab === 'load' ? selectedTab : 'map';
+  // The map editor stays mounted on every tab, so its view and Undo survive a trip to Crew.
+  // Crew-tab edits go through it too, so Undo on the map also takes back a crew change.
+  const editsRef = useRef<((label: string) => (fn: (c: PlanContent) => PlanContent) => Promise<void>) | null>(null);
+  const crewEdit = (fn: (c: PlanContent) => PlanContent) => (editsRef.current ? editsRef.current('changed the crew')(fn) : plan.edit(fn));
+  // A new day on its own is not an edit the boss made; only count real changes.
+  const realChanges = plan.changes.filter((c) => c.kind !== 'day-changed').length;
 
   // Open (or create) the draft as soon as the editor opens, for the asked day if there is one.
   useEffect(() => {
@@ -48,7 +55,7 @@ export default function PlanEditor() {
   // Always reachable: the note for the crew is written on the review screen.
   const reviewButton = (
     <Button
-      title={plan.dirty ? `Review & publish (${plan.changes.length})` : 'Add a note for the crew'}
+      title={plan.dirty ? (realChanges > 0 && plan.latest ? `Review & publish (${realChanges})` : 'Review & publish') : 'Add a note for the crew'}
       variant={plan.dirty ? 'primary' : 'secondary'}
       onPress={() => router.push(`/boss/${blockId}/review`)}
     />
@@ -73,16 +80,21 @@ export default function PlanEditor() {
       </View>
       {!plan.block || !content ? (
         <ActivityIndicator style={styles.flex} size="large" color={colors.primaryInk} />
-      ) : tab === 'map' ? (
-        <PlanMapEditor block={plan.block} content={content} onEdit={plan.edit} footer={reviewButton} pins={pins.mapPins} />
-      ) : tab === 'crew' ? (
-        <Screen footer={reviewButton}>
-          <PlantersPanel content={content} onEdit={plan.edit} />
-        </Screen>
       ) : (
-        <Screen footer={reviewButton}>
-          <LoadListPanel content={content} />
-        </Screen>
+        <>
+          <View style={[styles.flex, tab !== 'map' && styles.hidden]}>
+            <PlanMapEditor block={plan.block} content={content} onEdit={plan.edit} footer={reviewButton} pins={pins.mapPins} editsRef={editsRef} />
+          </View>
+          {tab === 'crew' ? (
+            <Screen footer={reviewButton}>
+              <PlantersPanel content={content} onEdit={crewEdit} />
+            </Screen>
+          ) : tab === 'load' ? (
+            <Screen footer={reviewButton}>
+              <LoadListPanel content={content} />
+            </Screen>
+          ) : null}
+        </>
       )}
     </View>
   );
@@ -91,4 +103,5 @@ export default function PlanEditor() {
 const useStyles = makeStyles((colors) => ({
   flex: { flex: 1, backgroundColor: colors.bg },
   tabs: { padding: spacing.sm, backgroundColor: colors.bg },
+  hidden: { display: 'none' as const },
 }));

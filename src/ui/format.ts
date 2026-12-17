@@ -113,3 +113,8 @@ export function sumCounts(lists: SpeciesCount[][]): SpeciesCount[] {
 export function safeFileName(s: string): string {
   return s.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'plan';
 }
+
+/** Square spacing in metres that gives this many trees per hectare, to one decimal ("2.5"). */
+export function spacingFor(densityPerHa: number): string {
+  return (Math.round(Math.sqrt(10000 / densityPerHa) * 10) / 10).toFixed(1);
+}

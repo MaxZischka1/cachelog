@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, Text, View } from 'react-native';
-import { centroid, newId, polygonAreaHa } from '../../core/plan';
+import { centroid, newId, pointInPolygon, polygonAreaHa } from '../../core/plan';
 import type { Block, Cache, Hazard, ID, LngLat, PlanContent, Piece, SketchMark } from '../../core/types';
 import { BlockMap, type MapMode } from '../../map';
 import { chooseSheet, showError } from '../alerts';
@@ -42,6 +42,8 @@ type SheetState =
   | { type: 'hazard'; value: Hazard; isNew: boolean }
   | null;
 
+const DRAWN_ID = 'drawn-shape';
+
 const MARK_LABELS: Record<SketchMark['kind'], string> = {
   treeline: 'Treeline',
   arrow: 'Arrow',
@@ -60,10 +62,15 @@ export interface PlanMapEditorProps {
   /** Shown above the toolbar, e.g. "Quick change: make one edit". */
   banner?: string;
   highlightIds?: ID[];
+  /**
+   * Filled with a way to make tracked edits from outside the map (the Crew tab), so they land in
+   * the same Undo history as the map's own changes.
+   */
+  editsRef?: React.Ref<(label: string) => Edit>;
 }
 
 /** Full-screen map with a toolbar for adding/moving/deleting caches, pieces and hazards. */
-export function PlanMapEditor({ block, content, onEdit, footer, banner, highlightIds, pins }: PlanMapEditorProps) {
+export function PlanMapEditor({ block, content, onEdit, footer, banner, highlightIds, pins, editsRef }: PlanMapEditorProps) {
   const styles = useStyles();
   const { bottom } = useSafeAreaInsets();
   const edge = Math.max(bottom, spacing.lg);
@@ -76,6 +83,8 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   const [sketchMenu, setSketchMenu] = useState(false);
   const [mark, setMark] = useState<SketchMark | null>(null);
   const [crew, setCrew] = useState<CrewTarget | null>(null);
+  /** A lasso just drawn, shown on the map while the boss says what it is. */
+  const [drawn, setDrawn] = useState<LngLat[] | null>(null);
   /** The piece or cache whose note is being written (straight after drawing, or from its panel). */
   const [noteFor, setNoteFor] = useState<{ type: 'piece' | 'cache'; id: ID; title: string; note?: string; isNew?: boolean } | null>(null);
   const speciesOptions = useMemo(() => speciesFromBlock(block, content), [block, content]);
@@ -114,11 +123,14 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     const changed = seen.before ? seen.after !== seen.before : fn(shown) !== shown;
     if (label && changed) {
       setHistory((h) => recordChange(h, label, before));
-      say(cap(label), () => void undo());
+      // Undo and Redo sit in the toolbar; the toast is only for a delete, where the thing vanishes.
+      if (label.startsWith('deleted')) say(cap(label), () => void undo());
+      else setToast(null);
     }
   };
   /** For sheets that edit the plan themselves, so their changes can be undone too. */
   const tracked = (label: string) => (fn: (c: PlanContent) => PlanContent) => run(fn, label);
+  useImperativeHandle(editsRef, () => tracked);
 
   // Read through a ref so the toast's Undo, made a few seconds earlier, still sees the latest history.
   const historyRef = useRef(history);
@@ -130,7 +142,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     historyRef.current = step.history;
     try {
       await onEdit(() => step.restore);
-      say(`Undid: ${step.label}`, () => void redo());
+      setToast(null);
     } catch (e) {
       showError('Could not undo', e);
     }
@@ -142,7 +154,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     historyRef.current = step.history;
     try {
       await onEdit(() => step.restore);
-      say(`Redid: ${step.label}`, () => void undo());
+      setToast(null);
     } catch (e) {
       showError('Could not redo', e);
     }
@@ -150,20 +162,18 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
 
   const toView = () => setTool({ kind: 'view' });
 
-  /** A new cache loaded like the last one. */
+  /**
+   * A new cache starts empty: copying another cache's load put thousands of trees where nobody
+   * asked for them. Inside a piece it offers that piece's species, with no counts yet.
+   */
   const freshCache = (position: LngLat): Cache => {
-    const like = [...content.caches].reverse().find((c) => c.trees.length > 0);
-    return { id: newId(), name: nextName('Cache', content.caches), position, trees: like ? like.trees.map((t) => ({ ...t })) : [] };
+    const piece = content.pieces.find((p) => p.polygon.length >= 3 && pointInPolygon(position, p.polygon));
+    const species = piece?.prescription?.species ?? [];
+    return { id: newId(), name: nextName('Cache', content.caches), position, trees: species.map((sp) => ({ species: sp, count: 0 })) };
   };
 
-  // Once there is something to copy, a new cache or piece is saved straight away and left selected,
-  // with what it copied on show. Only the first one stops at the form.
-  const addCache = (position: LngLat) => {
-    const cache = freshCache(position);
-    if (!cache.trees.length) return setSheet({ type: 'cache', isNew: true, value: cache });
-    setSelection({ type: 'cache', id: cache.id });
-    void run(upsertCache(cache), `added ${cache.name}`);
-  };
+  // A cache's load is always the boss's call, so a new cache opens its form.
+  const addCache = (position: LngLat) => setSheet({ type: 'cache', isNew: true, value: freshCache(position) });
 
   const addPiece = (ring: LngLat[], withCache: boolean) => {
     const prescription = inheritedPiece(content.pieces);
@@ -188,7 +198,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
 
   const savePiece = (piece: Piece, withCache: boolean, label = `added ${piece.name}`) => {
     if (!withCache) return void run(upsertPiece(piece), label);
-    const cache = freshCache(centroid(piece.polygon));
+    const cache = { ...freshCache(centroid(piece.polygon)), trees: [] };
     void run((c) => upsertCache(cache)(upsertPiece(piece)(c)), `${label} and ${cache.name}`);
   };
 
@@ -259,7 +269,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           onCancel: toView,
           onDone: (ring: LngLat[]) => {
             toView();
-            void labelArea(ring);
+            if (ring.length >= 3) setDrawn(ring);
           },
         };
       case 'move': {
@@ -313,19 +323,13 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     reshape: 'Tap a corner, then tap where it goes.',
   };
 
-  /** After a lasso: what is this area? */
-  const labelArea = async (ring: LngLat[]) => {
-    const ha = fmtHa(polygonAreaHa(ring));
-    const what = await chooseSheet(`What did you draw? (${ha})`, undefined, [
-      { label: 'Piece', value: 'piece' },
-      { label: 'Piece with its own cache', value: 'cache-area' },
-      { label: 'Hazard zone', value: 'hazard', destructive: true },
-    ]);
-    if (what === 'hazard') {
-      setSheet({ type: 'hazard', isNew: true, value: { id: newId(), kind: 'area', geometry: ring, note: '' } });
-    } else if (what === 'piece' || what === 'cache-area') {
-      addPiece(ring, what === 'cache-area');
-    }
+  /** After a lasso: what is this area? Piece is the usual answer, so it comes first. */
+  const labelArea = (what: 'piece' | 'cache-area' | 'hazard') => {
+    const ring = drawn;
+    setDrawn(null);
+    if (!ring) return;
+    if (what === 'hazard') setSheet({ type: 'hazard', isNew: true, value: { id: newId(), kind: 'area', geometry: ring, note: '' } });
+    else addPiece(ring, what === 'cache-area');
   };
 
   const more = async () => {
@@ -376,12 +380,12 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     <View style={styles.flex}>
       <BlockMap
         block={block}
-        plan={content}
+        plan={drawn ? { ...content, pieces: [...content.pieces, { id: DRAWN_ID, name: fmtHa(polygonAreaHa(drawn)), polygon: drawn }] } : content}
         mode={mode}
         contentInsets={{ top: toolbarHeight + spacing.sm, bottom: footerHeight + edge }}
         onOpenLayers={() => router.push(`/boss/${block.id}/layers`)}
         onMapReadyChange={setMapReady}
-        highlightIds={highlightIds ?? (selection ? [selection.id] : undefined)}
+        highlightIds={drawn ? [DRAWN_ID] : highlightIds ?? (selection ? [selection.id] : undefined)}
         onSelectSketch={(id) => { if (tool.kind === 'view') setSelection({ type: 'sketch', id }); }}
         showUserLocation
         pins={pins}
@@ -395,7 +399,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {mapReady && tool.kind === 'view' ? (
           <View style={styles.toolbar}>
-            <ToolItem icon="scan-outline" label="Draw piece" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw a piece by dragging a finger around it. You can also make it a hazard zone." />
+            <ToolItem icon="scan-outline" label="Draw piece" onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw a piece by dragging a finger around it. You can also make it a hazard zone." />
             <ToolItem icon="cube-outline" label="Cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
             <ToolItem icon="brush-outline" label="Sketch" accessibilityLabel="Sketch on the map" onPress={() => setSketchMenu(true)} />
             <ToolItem icon="ellipsis-horizontal" label="More" accessibilityLabel="More: add a piece or hazard" onPress={more} />
@@ -452,7 +456,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
                   onPress={() => setTool({ kind: 'move', type: selection.type === 'cache' ? 'cache' : 'hazard', id: selection.id })}
                 />
               ) : null}
-              <Button style={styles.flex} size="small" variant="danger" title="Delete" onPress={() => deleteFeature(selection, selectedInfo.title)} />
+              <Button style={styles.flex} size="small" variant="remove" title="Delete" onPress={() => deleteFeature(selection, selectedInfo.title)} />
             </View>
           </View>
         ) : tool.kind === 'view' ? (
@@ -465,6 +469,19 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           </View>
         )}
       </View>
+
+      <Sheet half hideClose visible={!!drawn} title={drawn ? `What did you draw? (${fmtHa(polygonAreaHa(drawn))})` : ''} onClose={() => setDrawn(null)}
+        actions={
+          <>
+            <Button title="Piece" size="big" onPress={() => labelArea('piece')} />
+            <Button title="Piece with its own cache" variant="secondary" onPress={() => labelArea('cache-area')} />
+            <Button title="Hazard zone" variant="secondary" onPress={() => labelArea('hazard')} />
+            <Button title="Cancel" variant="ghost" onPress={() => setDrawn(null)} />
+          </>
+        }
+      >
+        {null}
+      </Sheet>
 
       <Sheet visible={sketchMenu} title="Draw on the map" onClose={() => setSketchMenu(false)}>
         {(Object.keys(MARK_LABELS) as SketchMark['kind'][]).map((kind) => (
