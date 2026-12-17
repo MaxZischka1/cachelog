@@ -1,5 +1,5 @@
 import type { Block } from '../core/types';
-import { prefetchBasemap, tilesForBounds } from './prefetch';
+import { PREFETCH_CONCURRENCY, prefetchBasemap, tilesForBounds } from './prefetch';
 import type { TileSource } from './tiles';
 
 const src: TileSource = { id: 't', url: 'https://example.invalid/{z}/{x}/{y}', minZoom: 2, maxZoom: 16, attribution: '' };
@@ -54,5 +54,27 @@ describe('prefetchBasemap', () => {
   it('needs something on the block to know where to look', async () => {
     const empty: Block = { ...block(ring), layers: [] };
     await expect(prefetchBasemap(empty, null, undefined, src, async () => 'x')).rejects.toThrow('Nothing to download');
+  });
+});
+
+describe('prefetchBasemap pacing', () => {
+  const ring: [number, number][] = [[-115.01, 53.0], [-114.99, 53.0], [-114.99, 53.01], [-115.01, 53.0]];
+  it('keeps only a few downloads in flight and survives a failing tile', async () => {
+    let active = 0;
+    let peak = 0;
+    let calls = 0;
+    const out = await prefetchBasemap(block(ring), null, undefined, src, async () => {
+      const n = ++calls;
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((r) => setTimeout(r, 1));
+      active -= 1;
+      if (n === 3) throw new Error('network');
+      return 'file:///tile';
+    });
+    expect(peak).toBeLessThanOrEqual(PREFETCH_CONCURRENCY);
+    expect(peak).toBeGreaterThan(1);
+    expect(out.skipped).toBe(1);
+    expect(out.saved).toBe(calls - 1);
   });
 });
