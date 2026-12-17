@@ -383,5 +383,8 @@ export function useImportFlow() {
     [run, handleMap, store, bump, track],
   );
 
-  return { busy, pick, pickMany, open };
+  /** A backup's text fetched by the app itself (the online copy). Same checks and confirmation as a file. */
+  const restoreText = useCallback((text: string) => run(async () => text), [run]);
+
+  return { busy, pick, pickMany, open, restoreText };
 }

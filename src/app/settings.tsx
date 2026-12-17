@@ -7,6 +7,7 @@ import { useAccount } from '../ui/accountContext';
 import { useSidebar } from '../ui/Sidebar';
 import { showError } from '../ui/alerts';
 import { BackupSection } from '../ui/BackupSection';
+import { OnlineBackup } from '../ui/OnlineBackup';
 import { List, ListRow } from '../ui/List';
 import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
@@ -80,6 +81,7 @@ export default function SettingsScreen() {
           : 'GPS and compass are off, including on the emergency screen. You can still view maps, place pins by hand and read saved emergency details.'}</Muted>
         <Muted>Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
       </Section>
+      {settings && member ? <OnlineBackup /> : null}
       {settings ? <BackupSection /> : null}
       <DataNotice />
       {settings ? <Muted>Device ID: {settings.deviceId}</Muted> : null}

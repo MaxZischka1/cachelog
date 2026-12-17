@@ -30,7 +30,7 @@ async function test() {
     assert.equal(await sql(`select count(*)::int as value from pg_proc
       where pronamespace = 'public'::regnamespace and not prosecdef
       and has_function_privilege('authenticated', oid, 'execute')
-      and not has_function_privilege('anon', oid, 'execute')`), 17);
+      and not has_function_privilege('anon', oid, 'execute')`), 20);
     await sql(`insert into auth.users values ($1,'admin@example.org',now()), ($2,'other@example.org',now()),
         ($3,'worker@example.org',now()), ($4,'new@example.org',null)`, admin, other, worker, unverified);
     await sql("insert into cachelog_private.companies values ($1,'North'), ($2,'South')", north, south);

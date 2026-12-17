@@ -1,5 +1,6 @@
 import { utf8ToBytes } from '@noble/hashes/utils';
 import { effectivePlan } from './effectivePlan';
+import { backupToCloud } from './cloudBackup';
 import { syncCounts } from './countSync';
 import { makePlanFile, parsePlanFile, today } from './plan';
 import { includesPlanter } from './planterAccess';
@@ -182,12 +183,20 @@ export async function syncField(store: Store, rpc: Rpc, media: Media, changed: (
   }
   const progress = await readProgress(store);
   for (const block of await store.listBlocks()) {
-    if (boss ? !progress.delivered[block.id] : !await store.syncGet(prefix(block.id) + 'enabled')) continue;
+    // A boss phone restored from a backup has the published versions but no upload marker yet.
+    // Pulling is harmless for a block the server does not know: the page is empty.
+    if (boss ? !progress.delivered[block.id] && !(await store.listVersions(block.id)).length
+      : !await store.syncGet(prefix(block.id) + 'enabled')) continue;
     try {
       const counts = await syncCounts(store, rpc, block.id);
       sent += counts.sent;
       received += counts.received;
       if (counts.received) changed();
+    } catch (e) { report(e); }
+  }
+  if (boss) {
+    try {
+      await backupToCloud(store, rpc);
     } catch (e) { report(e); }
   }
   return { ...progress, received, sent, downloaded, errors };
