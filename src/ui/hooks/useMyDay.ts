@@ -5,7 +5,7 @@ import { activeEntries } from '../../core/tally';
 import type { BagUpEntry, ID, LogEntry, VoidEntry } from '../../core/types';
 import { earningsFor, shiftDay } from '../format';
 import { usePendingLog, withPending } from '../optimisticLog';
-import { useStoreQuery } from '../store';
+import { useStore, useStoreQuery } from '../store';
 
 export interface MyDay {
   /** Today's bag-ups that still count, oldest first. */
@@ -31,7 +31,7 @@ export function useMyDay(planterId: ID | undefined) {
     const logs = await Promise.all(blocks.flatMap((b) => [s.listLog(b.id, day), s.listLog(b.id, yday)]));
     return logs.flat();
   }, [day, yday]);
-  const pending = usePendingLog();
+  const pending = usePendingLog(useStore());
 
   const data = useMemo<MyDay | null>(() => {
     if (!q.data || !prices || !planterId) return null;

@@ -41,7 +41,7 @@ function useTask() {
   return { busy, error, run };
 }
 
-export function Organization({ onClose }: { onClose?: () => void }) {
+export function Organization({ onClose, onSignOut }: { onClose?: () => void; onSignOut?: () => Promise<void> }) {
   const styles = useStyles();
   const colors = useColors();
   const { email, directory, refresh, rpc, signOut, signOutOthers, verifiedAt } = useAccount();
@@ -167,7 +167,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               showError('Could not sign out other devices', e);
             }
           })} />
-          <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(signOut)} />
+          <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(onSignOut ?? signOut)} />
           <Button title="Delete account" variant="secondary" disabled={busy} onPress={() => setDeleting(true)} />
         </>}
       </ScrollView>

@@ -1,3 +1,4 @@
+import { BackupReminder } from '../../../ui/BackupReminder';
 import { SyncStatus } from '../../../ui/CloudSync';
 import { showError } from '../../../ui/alerts';
 import { PLAN_FOR_OTHER_ACCOUNT } from '../../../core/planterAccess';
@@ -85,6 +86,7 @@ export default function Plans() {
             <ListRow icon="folder-open-outline" title="Open plan file" onPress={flow.pick} disabled={flow.busy} />
           </List>}
         </>}
+        <BackupReminder />
         {blocks.size > 0 && <Section title="Switch block">
           <List>{[...blocks.values()].map(p =>
             <ListRow key={p.version.blockId} title={p.name} icon="swap-horizontal-outline"

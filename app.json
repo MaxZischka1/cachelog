@@ -71,7 +71,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Flagline shows your position on the block map so you can find your piece and caches."
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationWhenInUsePermission": "Flagline shows your position on the block map so you can find your piece and caches.",
+          "locationFullAccuracyPermission": "Flagline uses precise location to place you on the block map and show your emergency coordinates."
         }
       ],
       "@maplibre/maplibre-react-native",
@@ -136,7 +140,12 @@
           "bluetoothAlwaysPermission": "Flagline uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

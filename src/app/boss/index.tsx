@@ -1,3 +1,4 @@
+import { BackupReminder } from '../../ui/BackupReminder';
 import { SyncStatus } from '../../ui/CloudSync';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack } from 'expo-router';
@@ -85,6 +86,7 @@ export default function BossHome() {
             variant={empty ? 'primary' : 'secondary'} busy={flow.busy} onPress={flow.pick} />
           <Button title="New blank block" variant="ghost" onPress={() => router.push('/boss/block-form')} />
         </View>
+        <BackupReminder boss />
         {blocks && (blocks.length > 4 || query) ? (
           <TextField accessibilityLabel="Search blocks" placeholder="Block, contract or licensee" value={query}
             onChangeText={setQuery} autoCorrect={false} clearButtonMode="while-editing" returnKeyType="search" />

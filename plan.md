@@ -130,3 +130,7 @@ Keep ordinary email enrollment. Add a separate recovery flow that never register
 2. Explain consequences before deletion, including local files, offline copies and the limits of recovery. Provide controls over location and clarify data sharing. Keep current-device sign-out separate.
 3. Protect backups with optional passphrase encryption and authenticated decryption. Preserve legacy file imports, enforce account and workspace checks, avoid accidental disclosure and test corruption, mismatches and repeated restores.
 4. Test with isolated PostgreSQL identities and mocked browser accounts. Never test deletion on real accounts. Verify both mobile bundles and record any remaining physical-device and retention work before release.
+
+## Field reliability and submission readiness
+
+Track backup reminders per workspace. Show queues and failures before sign-out. Recover interrupted field writes without duplicating counts. Exercise the offline flow and inspect the Expo release configuration against App Store submission requirements.

@@ -4,7 +4,7 @@ import { backupToCloud } from './cloudBackup';
 import { syncCounts } from './countSync';
 import { makePlanFile, parsePlanFile, today } from './plan';
 import { includesPlanter } from './planterAccess';
-import type { Store } from './store';
+import { receivedSnapshotKey, type Store } from './store';
 import type { Block, PlanFile } from './types';
 
 type Rpc = <T>(name: string, args: Record<string, unknown>) => Promise<T>;
@@ -18,7 +18,6 @@ export type Progress = { pending: Ref[]; delivered: Record<string, number> };
 export type Result = Progress & { received: number; sent: number; downloaded: number; errors: string[] };
 const prefix = (id: string) => 'block:' + id + ':';
 const uploaded = (id: string) => prefix(id) + 'uploaded';
-export const receivedSnapshotKey = (id: string, v: number) => prefix(id) + 'received:' + v;
 const MAX_BYTES = 12 * 1024 * 1024;
 
 export async function readProgress(store: Store): Promise<Progress> {

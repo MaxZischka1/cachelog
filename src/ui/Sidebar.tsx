@@ -5,10 +5,12 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from './accountContext';
 import { makeStyles, useColors } from './appearance';
-import { showError } from './alerts';
+import { confirm, showError } from './alerts';
+import { queuedWork } from '../core/countSync';
+import { flushLogWrites } from './optimisticLog';
 import { MyCrew } from './MyCrew';
 import { Organization } from './Organization';
-import { useSettings } from './store';
+import { useSettings, useStore } from './store';
 import { touch, typo } from './theme';
 
 const Menu = createContext<() => void>(() => {});
@@ -16,11 +18,37 @@ export const useSidebar = () => useContext(Menu);
 export function Sidebar({ children }: React.PropsWithChildren) {
   const [page, setPage] = useState<'menu' | 'company' | 'crew'>();
   const { settings } = useSettings();
+  const store = useStore();
+  const [leaving, setLeaving] = useState(false);
   const { email, directory, signOut } = useAccount();
   const styles = useStyles();
   const c = useColors();
   const close = () => setPage(undefined);
   const go = (href: Href) => { close(); router.navigate(href); };
+  const leaveWorkspace = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      let warning: string | null = null;
+      try {
+        await flushLogWrites();
+        const queued = await queuedWork(store);
+        if (queued) warning = queued + ' waiting to sync.';
+      } catch {
+        warning = 'Could not check for unsent work.';
+      }
+      if (warning && !await confirm('Sign out before syncing?',
+        warning + ' Saved work stays on this phone. Sign back in with the same account and crew to resume syncing.',
+        'Sign out anyway', true, 'Stay signed in')) return;
+      close();
+      router.dismissTo('/');
+      await signOut();
+    } catch (e) {
+      showError('Could not sign out', e);
+    } finally {
+      setLeaving(false);
+    }
+  };
   const row = (icon: React.ComponentProps<typeof Ionicons>['name'], title: string, press: () => void) =>
     <Pressable accessibilityRole="button" onPress={press} style={({ pressed }) => [styles.row, pressed && { backgroundColor: c.surfaceRaised }]}>
       <Ionicons name={icon} color={c.primaryInk} size={23} /><Text style={styles.label}>{title}</Text>
@@ -28,7 +56,7 @@ export function Sidebar({ children }: React.PropsWithChildren) {
   return <Menu.Provider value={() => setPage('menu')}>
     {children}
     <Modal visible={!!page} transparent animationType="fade" onRequestClose={close}>
-      {page === 'crew' && directory?.membership?.role === 'crew-boss' ? <MyCrew onClose={close} /> : page === 'company' ? <Organization onClose={close} /> :
+      {page === 'crew' && directory?.membership?.role === 'crew-boss' ? <MyCrew onClose={close} /> : page === 'company' ? <Organization onClose={close} onSignOut={leaveWorkspace} /> :
         <View style={styles.overlay}>
           <SafeAreaView style={styles.pane}>
             <ScrollView contentContainerStyle={{ padding: 20, gap: 6 }}>
@@ -50,11 +78,7 @@ export function Sidebar({ children }: React.PropsWithChildren) {
               {email ? row('people-outline', 'Organization', () => setPage('company')) : null}
               {row('settings-outline', 'Settings', () => go('/settings'))}
               <View style={[styles.rule, styles.ruleWide]} />
-              {row('log-out-outline', 'Sign out', () => {
-                close();
-                router.dismissTo('/');
-                signOut().catch(e => showError('Could not switch accounts', e));
-              })}
+              {row('log-out-outline', 'Sign out', leaveWorkspace)}
             </ScrollView>
           </SafeAreaView>
           <Pressable accessibilityLabel="Dismiss menu" accessibilityRole="button" onPress={close} style={{ flex: 1 }} />

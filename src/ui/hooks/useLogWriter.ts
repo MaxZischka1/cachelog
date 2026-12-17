@@ -1,10 +1,11 @@
+import { stageEntry } from '../logRecovery';
 import { signedPlanter } from '../../core/planterAccess';
 import { useCallback, useMemo } from 'react';
 import { planForDay } from '../../core/plan/planForDay';
 import { daySummary, makeEntry, voidEntry } from '../../core/tally';
 import type { DayString, ID, LogEntry } from '../../core/types';
 import { fmtDay } from '../format';
-import { commitOptimistically } from '../optimisticLog';
+import { commitOptimistically, workspaceLog } from '../optimisticLog';
 import { useBlock, useBump, useLog, useSettings, useStore, useVersions } from '../store';
 
 type EntryOf<T extends LogEntry['type']> = Extract<LogEntry, { type: T }>;
@@ -25,9 +26,20 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
   // `showNow`: the entry is on screen already (the Today count), so the reload can wait for a pause
   // in the tapping. Screens that wait for the write have not shown it, so they reload at once.
   const commit = useCallback(
-    (entry: LogEntry, showNow: boolean): Promise<void> =>
-      commitOptimistically(entry, (e) => store.appendLog([e]), () => bump(showNow ? 'log' : 'log-now')),
-    [store, bump],
+    (entry: LogEntry, showNow: boolean): Promise<void> => {
+      if (!settings?.workspaceId) throw new Error('Sign in to continue.');
+      const clear = stageEntry(settings.workspaceId, entry);
+      const write = async (item: LogEntry) => {
+        try {
+          await store.appendLog([item]);
+        } finally {
+          // A completed write must never look failed because cleanup failed.
+          try { clear(); } catch { /* Startup replays the same ID. */ }
+        }
+      };
+      return commitOptimistically(entry, write, () => bump(showNow ? 'log' : 'log-now'), workspaceLog(store));
+    },
+    [store, bump, settings],
   );
 
   const build = useCallback(
@@ -67,7 +79,7 @@ export function useLogWriter(blockId: ID | undefined, day: DayString) {
 
   /** `onScreenNow`: the caller already shows the void (Today's count); otherwise the screen waits for the write. */
   const voidIt = useCallback(
-    (target: LogEntry, reason: string, onScreenNow = false): Promise<void> => {
+    async (target: LogEntry, reason: string, onScreenNow = false): Promise<void> => {
       if (!settings) return Promise.reject(new Error('Sign in to continue.'));
       if (settings.role === 'planter' && (!signedPlanter(settings) || !('planterId' in target) ||
           target.planterId !== settings.accountId)) return Promise.reject(new Error('Only your own entries can be corrected.'));

@@ -7,9 +7,8 @@
  * Restoring only adds. It never replaces or deletes, never takes another phone's ID, and can be run
  * twice with the same result. Pure logic: map pictures are written by `BackupMaps`, passed in.
  */
-import { receivedSnapshotKey } from './fieldSync';
 import { includesPlanter, signedPlanter } from './planterAccess';
-import type { Store } from './store';
+import { receivedSnapshotKey, type Store } from './store';
 import { parsePlanFile } from './plan/planFile';
 import { isValidLogEntry } from './tally/logFile';
 import type { Block, DeviceSettings, Draft, ID, LogEntry, PlanVersion, Role } from './types';

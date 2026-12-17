@@ -1,3 +1,5 @@
+import { FILE_BACKUP_KEY } from '../core/backupReminder';
+import { fmtDateTime } from './format';
 import { useFocusEffect } from 'expo-router';
 import { LearnMore } from './LearnMore';
 import React, { useCallback, useState } from 'react';
@@ -17,6 +19,15 @@ export function BackupSection() {
   const store = useStore();
   const flow = useImportFlow();
   const colors = useColors();
+  const [confirmed, setConfirmed] = useState(0);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    store.syncGet(FILE_BACKUP_KEY).then(raw => {
+      const time = Number(raw);
+      if (active && time > 0 && time <= Date.now()) setConfirmed(time);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [store]));
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [password, setPassword] = useState('');
@@ -43,8 +54,18 @@ export function BackupSection() {
       )) return;
       setPassword('');
       setRepeat('');
+      const started = Date.now();
       const shared = await withProgress('Starting the backup…', report => shareBackup(store, passphrase, report));
-      if (shared) close();
+      if (!shared) return;
+      close();
+      if (await confirm('Did you save the backup?', 'Confirm once the file is safe somewhere other than this phone.', 'Saved a copy', false, 'Not yet')) {
+        try {
+          await store.syncSet(FILE_BACKUP_KEY, String(started));
+          setConfirmed(started);
+        } catch (e) {
+          showError('Could not record the backup date', e);
+        }
+      }
     } catch (e) {
       showError('Could not make the backup', e);
     } finally {
@@ -54,7 +75,8 @@ export function BackupSection() {
 
   return (
     <Section title="Backup">
-      <Body>Save everything on this phone to a private file, and keep it somewhere else.</Body>
+      <Body>Save a private copy of this workspace away from your phone.</Body>
+      {confirmed > 0 && <Muted>Last file you confirmed · {fmtDateTime(new Date(confirmed).toISOString())}</Muted>}
       <LearnMore>
         <Muted>The file holds this workspace’s blocks, plans, drafts, logs, saved rates and available map pictures. It leaves out sign-in details, radio keys, background tiles and sync status.</Muted>
         <Muted>To restore on a new phone, use the same account, company, crew and role. Restoring adds missing records and keeps existing data. Older backups without account details cannot be restored.</Muted>

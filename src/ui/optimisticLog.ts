@@ -34,8 +34,20 @@ export function createPendingLog() {
 
 export const pendingLog = createPendingLog();
 
-export function usePendingLog(): readonly LogEntry[] {
-  return useSyncExternalStore(pendingLog.subscribe, pendingLog.getSnapshot, pendingLog.getSnapshot);
+const workspaces = new WeakMap<object, ReturnType<typeof createPendingLog>>();
+
+export function workspaceLog(store: object) {
+  let pending = workspaces.get(store);
+  if (!pending) {
+    pending = createPendingLog();
+    workspaces.set(store, pending);
+  }
+  return pending;
+}
+
+export function usePendingLog(store: object): readonly LogEntry[] {
+  const pending = workspaceLog(store);
+  return useSyncExternalStore(pending.subscribe, pending.getSnapshot, pending.getSnapshot);
 }
 
 /** The queried log plus pending entries it does not hold yet. Returns `log` itself when there is nothing to add. */

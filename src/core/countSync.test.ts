@@ -1,6 +1,6 @@
 import { MemoryStore } from '../db/memoryStore';
 import { bagEntryFor, bagFrameFor, decodeBagFrame, encodeBagFrame } from '../mesh/bagSync';
-import { syncCounts } from './countSync';
+import { queuedWork, syncCounts } from './countSync';
 import type { BagUpEntry, LogEntry, VoidEntry } from './types';
 
 const base = { blockId: 'block', author: 'Sam', day: '2026-12-10', createdAt: '2026-12-10T18:00:00Z', deviceId: 'phone' };
@@ -162,4 +162,14 @@ test('a crew boss rejects a late correction of a bag-up and a pin with a bad sta
     .rejects.toThrow('does not match');
   await expect(syncCounts(await phone('crew-boss'), response({ entries: [{ ...status, status: 'half' }], cursor: 1 }), block))
     .rejects.toThrow('Invalid crew count');
+});
+
+test('sign-out checks every online block and ignores file-only or already uploaded entries', async () => {
+  const db = await phone('planter', [bag, correction, read, tally]);
+  await db.saveBlock({ id: block, name: 'West', pricesCents: {}, emergency: {}, layers: [], createdAt: base.createdAt });
+  expect(await queuedWork(db)).toBeNull();
+  await db.syncSet('block:block:enabled', 'yes');
+  expect(await queuedWork(db)).toBe('3 field updates');
+  await syncCounts(db, response({ ok: true }), block);
+  expect(await queuedWork(db)).toBeNull();
 });

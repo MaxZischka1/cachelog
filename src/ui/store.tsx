@@ -1,3 +1,4 @@
+import { recoverEntries } from './logRecovery';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Button } from './Button';
@@ -45,6 +46,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
         const save = s.saveSettings.bind(s);
         const identity = bindIdentity(await s.getSettings(), userId, dbName, member);
         await save(identity);
+        await recoverEntries(s, identity);
         // All settings writes, including radio, imports and backup restores, retain the account.
         s.saveSettings = value => save(bindIdentity({ ...value, deviceId: identity.deviceId }, userId, dbName, member));
         if (!cancelled) setStore(s);
@@ -80,7 +82,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
       </View>
     );
   }
-  if (!value) {
+  if (!store) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primaryInk} />

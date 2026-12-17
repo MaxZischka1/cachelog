@@ -72,6 +72,21 @@ export async function unsentCount(store: Store, blockId: string): Promise<number
   return groups.reduce((n, g) => n + g.length, 0);
 }
 
+/** Inspect all blocks before leaving the workspace, including earlier shifts. */
+export async function queuedWork(store: Store): Promise<string | null> {
+  const settings = await store.getSettings();
+  if (!settings) throw new Error('Workspace unavailable.');
+  if (settings.role === 'crew-boss') {
+    const plans = (await store.pendingPlans()).length;
+    return plans ? plans + (plans === 1 ? ' plan' : ' plans') : null;
+  }
+  let entries = 0;
+  for (const block of await store.listBlocks()) {
+    entries += await unsentCount(store, block.id) ?? 0;
+  }
+  return entries ? entries + (entries === 1 ? ' field update' : ' field updates') : null;
+}
+
 async function send(store: Store, rpc: Rpc, blockId: string, settings: DeviceSettings) {
   const id = signedPlanter(settings);
   if (!id) throw new Error('Sign in as the assigned planter to send counts.');

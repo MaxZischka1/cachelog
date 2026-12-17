@@ -52,3 +52,8 @@ export interface Store {
   getSettings(): Promise<DeviceSettings | null>;
   saveSettings(s: DeviceSettings): Promise<void>;
 }
+
+/** Shared by backup restore and plan delivery. */
+export function receivedSnapshotKey(blockId: ID, version: number) {
+  return 'block:' + blockId + ':received:' + version;
+}
