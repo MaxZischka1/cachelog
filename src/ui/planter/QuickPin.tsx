@@ -78,8 +78,8 @@ function Body({ blockId, onClose, onSaved, online }: { blockId: ID; onClose: () 
         onSaved({
           id: entry.id,
           text: online
-            ? `${pinLabel(entry.kind)} pin saved${accuracy}. Your crew boss sees it when you have signal.`
-            : `${pinLabel(entry.kind)} pin saved on this phone${accuracy}`,
+            ? `${pinLabel(entry.kind)} flag saved${accuracy}. Your crew boss will see it.`
+            : `${pinLabel(entry.kind)} flag saved${accuracy}. Your crew boss sees it when you have signal.`,
           undo: () => void voidIt(entry, 'Undone right after pinning').catch((e) => showError('Could not undo', e)),
         });
         onClose();
@@ -140,6 +140,7 @@ function Body({ blockId, onClose, onSaved, online }: { blockId: ID; onClose: () 
           >
             <Ionicons name={ICONS[k.kind]} size={28} color={k.kind === 'hazard' ? colors.danger : colors.text} />
             <Text style={styles.kindText}>{k.label}</Text>
+            <Text style={styles.kindHint} numberOfLines={2}>{k.hint}</Text>
           </Pressable>
         ))}
       </View>
@@ -153,6 +154,7 @@ const useStyles = makeStyles((colors) => ({
   kind: { flexGrow: 1, flexBasis: '45%', minHeight: 92, borderRadius: radii.card, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: spacing.xs },
   hazard: { backgroundColor: colors.dangerBg },
   kindText: { fontSize: font.large, fontWeight: '700', color: colors.text },
+  kindHint: { ...typo.caption, color: colors.textMuted, textAlign: 'center', paddingHorizontal: spacing.sm },
   pressed: { opacity: 0.6 },
   waiting: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
   status: { ...typo.headline, color: colors.text },

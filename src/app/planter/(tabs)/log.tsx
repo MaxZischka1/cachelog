@@ -306,7 +306,18 @@ function TodayContent() {
             </View>
             <Ionicons name={d.cache && !cardConfirms ? 'map' : 'chevron-forward'} size={24} color={colors.primaryInk} />
           </Pressable>
-          {unread && !cardConfirms ? <Button title={`Read and confirm plan v${d.latest?.version}`} variant="secondary" onPress={openPlan} /> : null}
+          {/* A new plan is news, so it reads as a banner under the assignment, not another grey button. */}
+          {unread && !cardConfirms ? (
+            <Pressable accessibilityRole="button" accessibilityHint="Opens the plan and its map" onPress={openPlan}
+              style={({ pressed }) => [styles.planBanner, pressed && styles.pressed]}>
+              <Ionicons name="document-text" size={22} color={colors.warning} />
+              <View style={styles.flex}>
+                <Text style={styles.hazardText}>New plan, version {d.latest?.version}</Text>
+                <Text style={styles.assignmentMeta}>Read it and confirm</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
           {compact ? radioReview : null}
 
           <View style={styles.logHead}>
@@ -415,6 +426,7 @@ function TodayContent() {
           <View style={styles.introBody}>
             <Text style={styles.assignmentMeta}>{d.block.name} · {fmtDay(day)}</Text>
             <Text style={styles.introTitle}>{formatCount(trees)} trees today</Text>
+            {trees > 0 ? <Text style={styles.introText}>Thanks for the hard work out there.</Text> : null}
             <Text style={styles.introText}>${dollars} estimated{sessionTrees > 0 && sessionTrees < trees ? ` · ${formatCount(sessionTrees)} since you opened Today` : ''}</Text>
           </View>
         </View>
@@ -455,6 +467,7 @@ const useStyles = makeStyles((colors) => ({
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
 
   hazard: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.dangerBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.danger, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  planBanner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: touch.min, backgroundColor: colors.warningBg, borderRadius: radii.control, borderWidth: 1, borderColor: colors.warning, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   hazardText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
   hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },
