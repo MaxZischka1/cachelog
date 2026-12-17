@@ -1,7 +1,7 @@
 /// <reference types="jest" />
 import type { PlanContent } from '../core/types';
 import { buildDraftFeatures, buildGhostFeatures, buildPlanFeatures, cacheLabelText, pieceLabelText, selectionFromFeatures } from './features';
-import { CACHE_RADIUS, CACHE_RADIUS_HIGHLIGHT, COLORS, pieceStyle } from './style';
+import { CACHE_RADIUS, CACHE_RADIUS_HIGHLIGHT, COLORS, PIECE_TINTS, pieceStyle, pieceTint } from './style';
 
 const plan: PlanContent = {
   blockId: 'b1',
@@ -26,17 +26,26 @@ const plan: PlanContent = {
 };
 
 describe('pieceStyle', () => {
-  it('maps statuses to outline / light fill / solid green', () => {
-    expect(pieceStyle('not-started', false).fillOpacity).toBeLessThan(0.05);
+  it('maps statuses to a pale tint, deeper spruce and solid blue', () => {
     expect(pieceStyle(undefined, false)).toEqual(pieceStyle('not-started', false));
+    const fresh = pieceStyle('not-started', false);
     const ip = pieceStyle('in-progress', false);
     const done = pieceStyle('complete', false);
-    expect(ip.fillOpacity).toBeGreaterThan(0.1);
-    expect(done.fillOpacity).toBeGreaterThan(ip.fillOpacity);
+    expect(PIECE_TINTS).toContain(fresh.fillColor);
+    expect(ip.fillColor).toBe(COLORS.inProgressFill);
     expect(done.fillColor).toBe(COLORS.completeFill);
+    expect(done.fillOpacity).toBeGreaterThanOrEqual(ip.fillOpacity);
   });
-  it('thickens the outline when highlighted', () => {
+  it('gives neighbouring fresh pieces different tints and only tints fresh pieces', () => {
+    expect(pieceStyle('not-started', false, 0).fillColor).not.toBe(pieceStyle('not-started', false, 1).fillColor);
+    expect(pieceStyle('not-started', false, PIECE_TINTS.length).fillColor).toBe(pieceStyle('not-started', false, 0).fillColor);
+    expect(pieceStyle('complete', false, 0)).toEqual(pieceStyle('complete', false, 3));
+    expect(pieceTint(-1)).toBe(PIECE_TINTS[PIECE_TINTS.length - 1]);
+  });
+  it('thickens the outline and marks it with tape when highlighted', () => {
     expect(pieceStyle('complete', true).lineWidth).toBeGreaterThan(pieceStyle('complete', false).lineWidth);
+    expect(pieceStyle('in-progress', true).lineColor).toBe(COLORS.highlightLine);
+    expect(pieceStyle('in-progress', false).lineColor).not.toBe(COLORS.highlightLine);
   });
 });
 
@@ -52,7 +61,7 @@ describe('buildPlanFeatures', () => {
     expect(f.pieces.features.map((x) => x.properties.id)).toEqual(['p1', 'p2', 'p3']);
     const [p1, p2, p3] = f.pieces.features;
     expect((p1.geometry as any).coordinates[0]).toHaveLength(5);
-    expect(p1.properties).toMatchObject({ kind: 'piece', status: 'not-started', highlight: true, lineWidth: 6 });
+    expect(p1.properties).toMatchObject({ kind: 'piece', status: 'not-started', highlight: true, lineWidth: 6, fillColor: PIECE_TINTS[0] });
     expect(p2.properties).toMatchObject({ status: 'in-progress', fillColor: COLORS.inProgressFill });
     expect(p3.properties).toMatchObject({ status: 'complete', fillColor: COLORS.completeFill, highlight: false });
     expect(f.pieceLabels.features[0].properties.label).toBe('Piece 1');

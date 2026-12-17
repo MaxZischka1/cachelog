@@ -12,7 +12,7 @@ import Svg, { Polygon, Polyline } from 'react-native-svg';
 import { distanceM, pointInPolygon } from '../core/plan';
 import type { LngLat, RasterLayer } from '../core/types';
 import { makeStyles, useColors, useScheme } from '../ui/appearance';
-import { font, palettes, radii, spacing, touch } from '../ui/theme';
+import { font, fonts, palettes, radii, spacing, touch } from '../ui/theme';
 
 /** The map is dark in both appearances, so everything drawn over it keeps the night colours. */
 const colors = palettes.night;
@@ -639,21 +639,27 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
             <Svg width={cw} height={ch} style={StyleSheet.absoluteFill}>
               {vectors.flatMap((v) =>
                 rings(v.geojson as FC).map((r, i) => (
-                  <Polygon key={`${v.id}-${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.vector} strokeWidth={sw(2)} strokeDasharray={`${sw(6)} ${sw(4)}`} />
+                  <Polygon key={`${v.id}-${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.vector} strokeOpacity={0.75} strokeWidth={sw(2)} strokeDasharray={`${sw(6)} ${sw(4)}`} />
                 )),
               )}
               {rings(ghost.polygons).map((r, i) => (
                 <Polygon key={`g${i}`} points={poly(r.ring)} fill="none" stroke={COLORS.ghost} strokeWidth={sw(2)} strokeDasharray={`${sw(4)} ${sw(4)}`} />
               ))}
               {rings(features.pieces).map(({ ring, props: p }) => (
-                <Polygon
-                  key={p.id}
-                  points={poly(ring)}
-                  fill={p.fillColor}
-                  fillOpacity={Math.max(p.fillOpacity, p.highlight ? 0.18 : 0.06)}
-                  stroke={p.highlight ? '#FFFFFF' : p.lineColor}
-                  strokeWidth={sw(p.highlight ? 3.5 : 2)}
-                />
+                <React.Fragment key={p.id}>
+                  {/* The picked piece: a white halo under a flagging-tape edge, as on the website's map. */}
+                  {p.highlight ? (
+                    <Polygon points={poly(ring)} fill="none" stroke={COLORS.highlightHalo} strokeOpacity={0.9} strokeWidth={sw(7)} strokeLinejoin="round" />
+                  ) : null}
+                  <Polygon
+                    points={poly(ring)}
+                    fill={p.fillColor}
+                    fillOpacity={p.fillOpacity}
+                    stroke={p.lineColor}
+                    strokeWidth={sw(p.highlight ? 3.5 : 2.5)}
+                    strokeLinejoin="round"
+                  />
+                </React.Fragment>
               ))}
               {rings(features.hazardAreas).map(({ ring, props: p }) => (
                 <Polygon key={p.id} points={poly(ring)} fill={COLORS.hazardAreaFill} fillOpacity={0.25} stroke={COLORS.hazardAreaLine} strokeWidth={sw(2)} />
@@ -708,9 +714,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
             return (
               <React.Fragment key={f.properties?.id}>
                 <Marker at={at} {...cam} minK={ICON_MIN_K} h={size}>
-                  <View style={[styles.cache, hl && styles.cacheHl]}>
-                    <Ionicons name="cube" size={hl ? 18 : 14} color="#fff" />
-                  </View>
+                  <CacheFlag highlighted={hl} />
                 </Marker>
                 {shownLabels.has(id) ? (
                   <Marker at={at} {...cam} minK={LABEL_MIN_K} dy={(size / 2) * ik + 2}>
@@ -856,6 +860,20 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
  * on the whole-map view, growing to full size when zoomed in, never larger. `h` centres it on the
  * point; `dy` puts its top edge that far below the point instead.
  */
+/**
+ * A cache as it is marked in the bush: a strip of pink flagging tape on a stake, on a bone disc with
+ * a dark edge so it stands off any map. The picked cache gets a tape-pink ring and a bigger disc.
+ */
+function CacheFlag({ highlighted }: { highlighted: boolean }) {
+  const k = highlighted ? CACHE_HL_PX / CACHE_PX : 1;
+  return (
+    <View style={[styles.cache, highlighted && styles.cacheHl]}>
+      <View style={[styles.flagPole, { height: 16 * k, width: 2.5 * k, left: 6 * k, top: 3 * k }]} />
+      <View style={[styles.flagTape, { width: 11 * k, height: 7 * k, left: 8 * k, top: 4 * k, borderWidth: 1.25 * k }]} />
+    </View>
+  );
+}
+
 function Marker({ at, scale, tx, ty, fit, children, minK, h, dy }: { at: Pt; scale: SharedValue<number>; tx: SharedValue<number>; ty: SharedValue<number>; fit: SharedValue<number>; children: React.ReactNode; minK: number; h?: number; dy?: number }) {
   const [x, y] = at;
   const st = useAnimatedStyle(() => ({
@@ -922,7 +940,7 @@ const useCtl = makeStyles((c) => ({
 
 const styles = StyleSheet.create({
   nightDim: { backgroundColor: 'rgba(0,0,0,0.3)' },
-  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#e9e7de' },
+  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#E9E5D9' },
   empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl, backgroundColor: colors.surface },
   emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   emptyBody: { fontSize: font.body, color: colors.textMuted, textAlign: 'center' },
@@ -930,11 +948,14 @@ const styles = StyleSheet.create({
   picture: { position: 'absolute', transformOrigin: 'top left' },
   markerAnchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'visible' },
   markerInner: { position: 'absolute', width: 160, left: -80, top: 0, alignItems: 'center' },
-  cache: { width: CACHE_PX, height: CACHE_PX, borderRadius: CACHE_PX / 2, backgroundColor: COLORS.cache, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
-  cacheHl: { width: CACHE_HL_PX, height: CACHE_HL_PX, borderRadius: CACHE_HL_PX / 2, backgroundColor: colors.primary, borderWidth: 3 },
-  markerLabel: { fontSize: 12, fontWeight: '800', color: '#111', backgroundColor: 'rgba(255,255,255,0.88)', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden', textAlign: 'center' },
-  pieceLabel: { fontSize: 12, fontWeight: '800', color: '#10241F', backgroundColor: 'rgba(238,232,218,0.94)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, overflow: 'hidden' },
-  pieceLabelHl: { backgroundColor: '#fff', fontSize: 14 },
+  cache: { width: CACHE_PX, height: CACHE_PX, borderRadius: CACHE_PX / 2, backgroundColor: COLORS.labelHalo, borderWidth: 2, borderColor: COLORS.cacheStroke },
+  cacheHl: { width: CACHE_HL_PX, height: CACHE_HL_PX, borderRadius: CACHE_HL_PX / 2, borderWidth: 3, borderColor: COLORS.highlightLine },
+  flagPole: { position: 'absolute', backgroundColor: COLORS.cachePole, borderRadius: 1 },
+  flagTape: { position: 'absolute', backgroundColor: COLORS.cache, borderColor: COLORS.cacheStroke, borderRadius: 1, transform: [{ rotate: '-8deg' }] },
+  markerLabel: { fontFamily: fonts.body, fontSize: 12, fontWeight: '700', color: COLORS.labelText, backgroundColor: 'rgba(238,234,223,0.92)', paddingHorizontal: 5, borderRadius: 5, overflow: 'hidden', textAlign: 'center' },
+  /** Piece names in the website's condensed face, on a bone label like the demo map's halo. */
+  pieceLabel: { fontFamily: fonts.display, fontSize: 15, fontWeight: '800', letterSpacing: 0.3, color: COLORS.labelText, backgroundColor: 'rgba(238,234,223,0.92)', paddingHorizontal: 6, paddingVertical: 0, borderRadius: 6, overflow: 'hidden' },
+  pieceLabelHl: { backgroundColor: '#fff', fontSize: 17, borderWidth: 1.5, borderColor: COLORS.highlightLine },
   dot: { width: HAZARD_PX, height: HAZARD_PX, borderRadius: HAZARD_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   pin: { width: PIN_PX, height: PIN_PX, borderRadius: PIN_PX / 2, borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   resolved: { opacity: 0.45 },

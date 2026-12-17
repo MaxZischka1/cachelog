@@ -69,18 +69,18 @@ export function buildPlanFeatures(plan: PlanContent | null, opts: PlanFeatureOpt
   const pieceCrew = new Map<ID, number>();
   for (const { pieceId } of plan.assignments ?? []) if (pieceId) pieceCrew.set(pieceId, (pieceCrew.get(pieceId) ?? 0) + 1);
 
-  for (const p of plan.pieces ?? []) {
+  (plan.pieces ?? []).forEach((p, index) => {
     const ring = validRing(p.polygon);
-    if (!ring) continue;
+    if (!ring) return;
     const highlight = hl.has(p.id);
     const status: PieceStatus = opts.statuses?.[p.id] ?? 'not-started';
-    const st = pieceStyle(status, highlight);
+    const st = pieceStyle(status, highlight, index);
     out.pieces.features.push(
       feature({ type: 'Polygon', coordinates: [closeRing(ring)] }, { kind: 'piece', id: p.id, name: p.name, status, highlight, ...st }),
     );
     const c = ringCentroid(ring);
     if (c) out.pieceLabels.features.push(feature({ type: 'Point', coordinates: c }, { kind: 'piece', id: p.id, label: pieceLabelText(p.name, pieceCrew.get(p.id) ?? 0), highlight }));
-  }
+  });
 
   for (const mark of plan.sketch ?? []) {
     const path = mark.path.filter(isValidLngLat);

@@ -19,12 +19,15 @@ import { useColors } from '../ui/appearance';
 import { typo } from '../ui/theme';
 import { ErrorScreen } from '../ui/ErrorScreen';
 import { ToastHost } from '../ui/Toast';
+import { useAppFonts } from '../ui/appFonts';
 
 /** A drawing error shows a recovery screen instead of closing the app. */
 export { ErrorScreen as ErrorBoundary };
 
 export default function RootLayout() {
   const colors = useColors();
+  // Nothing waits on the fonts: text redraws in Barlow and Big Shoulders once they load.
+  useAppFonts();
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.bg }}>
       <SafeAreaProvider>

@@ -5,7 +5,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { configured, sendCode, verifyCode, type Session } from '../core/account';
 import { makeStyles, useColors } from './appearance';
 import { Button } from './Button';
-import { Ridgeline } from './Ridgeline';
+import { FlaglineMark } from './FlaglineMark';
+import { PhotoHero } from './PhotoHero';
 import { Screen } from './Screen';
 import { radii, typo } from './theme';
 
@@ -63,9 +64,12 @@ export function Login({ onLogin, message }: {
       : 'Use your own email to join your company or open your assigned crew.';
   return <SafeAreaView edges={['top']} style={styles.page}>
     <Screen style={styles.content}>
-      <Ridgeline height={short || sent ? 110 : 184} />
+      <PhotoHero height={short || sent ? 150 : 280}>
+        <FlaglineMark size={sent ? 24 : 30} onPhoto />
+        {sent ? null : <Text style={styles.tagline}>Built by tree planters.</Text>}
+      </PhotoHero>
       <View style={styles.form}>
-        <Text style={styles.brand} accessibilityRole="header">{sent ? 'Check your email' : recover ? 'Recover account' : 'Flagline'}</Text>
+        <Text style={styles.brand} accessibilityRole="header">{sent ? 'Check your email' : recover ? 'Recover account' : 'Sign in'}</Text>
         <Text style={styles.intro}>{intro}</Text>
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}</Text>
@@ -106,7 +110,8 @@ const useStyles = makeStyles(c => ({
   page: { flex: 1, backgroundColor: c.bg },
   content: { padding: 0, gap: 0, maxWidth: 540, width: '100%', alignSelf: 'center' },
   form: { padding: 24, gap: 18 },
-  brand: { ...typo.largeTitle, color: c.text, letterSpacing: -1.3 },
+  brand: { ...typo.display, color: c.text },
+  tagline: { ...typo.body, color: c.bandText, maxWidth: 420 },
   intro: { ...typo.body, color: c.textMuted, marginTop: -10 },
   label: { ...typo.label, color: c.text },
   input: { ...typo.body, minHeight: 56, paddingHorizontal: 16, color: c.text, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: radii.control },
