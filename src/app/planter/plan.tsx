@@ -70,7 +70,7 @@ function PlanContent() {
   const rx = piece?.prescription;
   const status: PieceStatus = piece ? pieceStatuses(plan, pins.log)[piece.id] ?? 'not-started' : 'not-started';
   const localDay = today();
-  const notes = [plan.notes?.trim(), piece?.notes?.trim()].filter((n): n is string => !!n);
+  const notes = [plan.notes?.trim(), piece?.notes?.trim(), d.cache?.notes ? `${d.cache.name}: ${d.cache.notes.trim()}` : undefined].filter((n): n is string => !!n);
   const hazards = hazardLines(plan.hazards, pins.open);
   const dest = blockDestination(pins.open.map((s) => s.pin), piece);
 

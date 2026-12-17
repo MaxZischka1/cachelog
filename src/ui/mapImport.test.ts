@@ -1,6 +1,6 @@
 import { MemoryStore } from '../db/memoryStore';
 import { importMapFile } from '../import';
-import { promptText } from './alerts';
+import { confirm, promptText } from './alerts';
 import { registerMapPlacement } from './mapPlacementController';
 import { blockNameFromText, importMapIntoBlock, isMapFileName } from './mapImport';
 
@@ -75,4 +75,20 @@ it('leaves the store alone when the map placement dialog is cancelled', async ()
   } finally {
     unregister();
   }
+});
+
+it('keeps found shapes as an outline to trace unless the boss asks to add them as pieces', async () => {
+  const ring: [number, number][] = [[-121, 51], [-120, 51], [-120, 52], [-121, 51]];
+  jest.mocked(confirm).mockResolvedValueOnce(false);
+  jest.mocked(importMapFile).mockResolvedValueOnce({
+    kind: 'vector',
+    layer: { id: 'kml', kind: 'vector', name: 'Units', geojson: { type: 'FeatureCollection', features: [] } },
+    pieces: [{ id: 'p1', name: 'Unit 1', polygon: ring }],
+    warnings: [],
+  });
+  const store = new MemoryStore();
+  const out = await importMapIntoBlock(store, null, 'file:///units.kml', 'units.kml');
+  expect(out?.piecesAdded).toBeUndefined();
+  expect(out?.block.layers.map((l) => l.id)).toEqual(['kml']);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Found 1 shape'), expect.stringContaining('Draw your pieces over it by hand'), 'Add as pieces', false, 'Draw them myself');
 });

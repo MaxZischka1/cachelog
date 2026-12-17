@@ -8,10 +8,10 @@ export function showError(title: string, e: unknown, then?: string) {
   Alert.alert(title, then ? `${errorMessage(e)}\n\n${then}` : errorMessage(e));
 }
 
-export function confirm(title: string, message: string, confirmLabel = 'OK', destructive = false): Promise<boolean> {
+export function confirm(title: string, message: string, confirmLabel = 'OK', destructive = false, cancelLabel = 'Cancel'): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: cancelLabel, style: 'cancel', onPress: () => resolve(false) },
       { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ], { cancelable: true, onDismiss: () => resolve(false) });
   });

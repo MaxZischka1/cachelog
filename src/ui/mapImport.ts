@@ -103,10 +103,14 @@ ${instructions}` : instructions, value);
   if (pieces.length > 0) {
     const src = result.kind === 'geopdf' ? result.outline?.name.split(': ').slice(1).join(': ') || 'the map' : 'the file';
     onProgress?.(null);
+    // The crew boss draws the pieces; the map's own shapes are a guess at which layer is the
+    // planting, so they go on the map as an outline to trace and are only added on request.
     const yes = await confirm(
       `Found ${pieces.length} shape${pieces.length === 1 ? '' : 's'} in “${src}”`,
-      'Add them as pieces to the draft plan? You can rename or delete them before publishing.',
-      'Add pieces',
+      "They're on the map as an outline. Draw your pieces over it by hand, or add these shapes as pieces if they're the right ones.",
+      'Add as pieces',
+      false,
+      'Draw them myself',
     );
     if (yes) {
       onProgress?.({ label: 'Adding the pieces…', fraction: 0.9 });

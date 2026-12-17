@@ -141,7 +141,7 @@ export default function LayersScreen() {
         <Body>Download the basemap around this block while you still have signal.</Body>
         <Button title={progress !== null ? `Downloading… ${Math.round(progress)}%` : 'Download for offline'} variant="secondary" busy={progress !== null} onPress={doOffline} />
       </Section>
-      <Text style={styles.hint}>GeoPDFs (Avenza, ArcGIS, licensee maps) are drawn on the phone and their block shapes are read from the PDF layers.</Text>
+      <Text style={styles.hint}>GeoPDFs (Avenza, ArcGIS, licensee maps) are drawn on the phone. Shapes found in the PDF layers show as an outline for you to trace your pieces over.</Text>
     </Screen>
   );
 }
