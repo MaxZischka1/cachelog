@@ -1,7 +1,6 @@
 import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import type { SpeciesCount } from '../core/types';
-import { Button } from './Button';
 import { NumberField } from './NumberField';
 import { makeStyles, useColors } from './appearance';
 import { font, radius, spacing, touch } from './theme';
@@ -79,22 +78,28 @@ export function SpeciesCountsEditor({ value, onChange, speciesOptions = [], quic
         </View>
       ))}
 
-      {unusedOptions.length > 0 ? (
-        <View style={styles.chips}>
-          {unusedOptions.map((o) => (
-            <Pressable
-              key={o}
-              accessibilityRole="button"
-              accessibilityLabel={`Add species ${o}`}
-              onPress={() => onChange([...value, { species: o, count: 0 }])}
-              style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
-            >
-              <Text style={styles.chipText}>+ {o}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      <Button title="+ Add species" variant="secondary" size="small" onPress={() => onChange([...value, { species: '', count: 0 }])} />
+      {/* One place to add a species: the block's species as chips, then "Other" for a new code. */}
+      <View style={styles.chips}>
+        {unusedOptions.map((o) => (
+          <Pressable
+            key={o}
+            accessibilityRole="button"
+            accessibilityLabel={`Add species ${o}`}
+            onPress={() => onChange([...value, { species: o, count: 0 }])}
+            style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+          >
+            <Text style={styles.chipText}>+ {o}</Text>
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add another species"
+          onPress={() => onChange([...value, { species: '', count: 0 }])}
+          style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+        >
+          <Text style={styles.chipText}>{unusedOptions.length ? '+ Other' : '+ Add species'}</Text>
+        </Pressable>
+      </View>
       {showTotal ? <Text style={styles.total}>Total: {totalCount(value).toLocaleString('en-US')}</Text> : null}
     </View>
   );

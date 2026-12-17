@@ -79,6 +79,35 @@ export function ChoiceList<T extends string>({ options, value, onChange }: { opt
   );
 }
 
+/** Tick any number of rows. A check mark shows the choice, never fill colour alone. */
+export function CheckList({ options, checked, onToggle }: { options: ChoiceOption<string>[]; checked: (value: string) => boolean; onToggle: (value: string) => void }) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <View style={styles.group}>
+      {options.map((o, i) => {
+        const on = checked(o.value);
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={o.sublabel ? `${o.label}, ${o.sublabel}` : o.label}
+            onPress={() => onToggle(o.value)}
+            style={({ pressed }) => [styles.choice, i > 0 && styles.choiceRule, pressed && styles.choicePressed]}
+          >
+            <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={28} color={on ? colors.primaryInk : colors.textMuted} />
+            <View style={styles.choiceTexts}>
+              <Text style={[styles.choiceLabel, on && styles.choiceLabelSelected]}>{o.label}</Text>
+              {o.sublabel ? <Text style={styles.choiceSub}>{o.sublabel}</Text> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Full-width segmented control (tabs inside a screen). */
 export function Segmented<T extends string>({ options, value, onChange }: { options: ChoiceOption<T>[]; value: T; onChange: (v: T) => void }) {
   const styles = useStyles();

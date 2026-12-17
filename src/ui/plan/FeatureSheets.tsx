@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { polygonAreaHa } from '../../core/plan';
 import type { Cache, Hazard, Piece, SpeciesCount } from '../../core/types';
 import { Button } from '../Button';
-import { fmtHa } from '../format';
+import { fmtHa, spacingFor } from '../format';
 import { NumberField, TextField } from '../NumberField';
 import { Chip } from '../Pickers';
 import { Sheet } from '../Sheet';
@@ -35,6 +35,8 @@ export function CacheSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
 
   return (
     <Sheet
+      half
+      hideClose
       visible={!!value}
       title={isNew ? 'New cache' : `Edit ${value?.name ?? 'cache'}`}
       onClose={onClose}
@@ -45,7 +47,8 @@ export function CacheSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
             disabled={!name.trim()}
             onPress={() => value && onSave({ ...value, name: name.trim(), trees: cleanCounts(trees), notes: notes.trim() || undefined })}
           />
-          {!isNew ? <Button title="Delete cache" variant="danger" onPress={onDelete} /> : null}
+          {!isNew ? <Button title="Delete cache" variant="remove" onPress={onDelete} /> : null}
+          <Button title="Cancel" variant="ghost" onPress={onClose} />
         </>
       }
     >
@@ -78,13 +81,16 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
 
   const build = (): Piece | null => {
     if (!value) return null;
-    const rx = { densityPerHa: density, spacingM, species: species.length ? species : undefined };
+    // Spacing follows from density, so only density is asked. A stored spacing is kept until density changes.
+    const rx = { densityPerHa: density, spacingM: density === value.prescription?.densityPerHa ? spacingM : undefined, species: species.length ? species : undefined };
     const hasRx = rx.densityPerHa !== undefined || rx.spacingM !== undefined || rx.species !== undefined;
     return { ...value, name: name.trim(), prescription: hasRx ? stripUndefined(rx) : undefined, notes: notes.trim() || undefined };
   };
 
   return (
     <Sheet
+      half
+      hideClose
       visible={!!value}
       title={isNew ? 'New piece' : `Edit ${value?.name ?? 'piece'}`}
       onClose={onClose}
@@ -98,7 +104,8 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
               if (p) onSave(p);
             }}
           />
-          {!isNew ? <Button title="Delete piece" variant="danger" onPress={onDelete} /> : null}
+          {!isNew ? <Button title="Delete piece" variant="remove" onPress={onDelete} /> : null}
+          <Button title="Cancel" variant="ghost" onPress={onClose} />
         </>
       }
     >
@@ -106,10 +113,8 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
       <TextField label="Name" value={name} onChangeText={setName} placeholder="Piece 1" />
       <TextField label="Note for the crew" value={notes} onChangeText={setNotes} placeholder="e.g. heavy slash on the north edge" multiline />
       <Text style={styles.label}>Prescription</Text>
-      <View style={styles.row}>
-        <NumberField style={styles.flex} label="Density" suffix="/ha" value={density} onChange={setDensity} />
-        <NumberField style={styles.flex} label="Spacing" suffix="m" decimal value={spacingM} onChange={setSpacingM} />
-      </View>
+      <NumberField label="Density" suffix="trees/ha" value={density} onChange={setDensity} />
+      {density ? <Text style={styles.hint}>About {spacingFor(density)} m between trees</Text> : null}
       {speciesOptions.length > 0 ? (
         <>
           <Text style={styles.label}>Species</Text>
@@ -137,6 +142,8 @@ export function NoteSheet({ target, onSave, onClose }: { target: { title: string
   return (
     <Sheet
       visible={!!target}
+      half
+      hideClose
       title={target ? `Note for ${target.title}` : 'Note'}
       onClose={onClose}
       actions={
@@ -169,13 +176,16 @@ export function HazardSheet({ value, isNew, onSave, onDelete, onClose }: SheetBa
   }, [value]);
   return (
     <Sheet
+      half
+      hideClose
       visible={!!value}
       title={isNew ? (value?.kind === 'area' ? 'Label this hazard zone' : 'New hazard') : 'Edit hazard'}
       onClose={onClose}
       actions={
         <>
           <Button title={isNew ? 'Add hazard' : 'Save hazard'} disabled={!note.trim()} onPress={() => value && onSave({ ...value, note: note.trim() })} />
-          {!isNew ? <Button title="Delete hazard" variant="danger" onPress={onDelete} /> : null}
+          {!isNew ? <Button title="Delete hazard" variant="remove" onPress={onDelete} /> : null}
+          <Button title="Cancel" variant="ghost" onPress={onClose} />
         </>
       }
     >
@@ -198,6 +208,7 @@ function stripUndefined<T extends object>(o: T): T {
 const useStyles = makeStyles((colors) => ({
   label: { fontSize: font.body, fontWeight: '700', color: colors.text },
   area: { fontSize: font.large, fontWeight: '800', color: colors.text },
+  hint: { fontSize: font.body, color: colors.textMuted },
   row: { flexDirection: 'row', gap: spacing.md },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
