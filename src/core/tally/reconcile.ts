@@ -254,8 +254,8 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
 /**
  * Status per piece in the plan. Uses status entries from all days up to plan.day (a piece
  * finished yesterday stays complete); the latest by (day, createdAt) wins.
- * With no status entry, a piece that has tallies on or before plan.day is 'in-progress';
- * otherwise 'not-started'.
+ * With no status entry, a piece that has tallies on or before plan.day, or that a planter
+ * assigned to it has bagged up for on plan.day, is 'in-progress'; otherwise 'not-started'.
  */
 export function pieceStatuses(plan: PlanContent, log: LogEntry[]): Record<ID, PieceStatus> {
   const active = activeEntries(log).filter((e) => e.blockId === plan.blockId && e.day <= plan.day);
@@ -263,12 +263,26 @@ export function pieceStatuses(plan: PlanContent, log: LogEntry[]): Record<ID, Pi
   const latest = new Map<ID, PieceStatus>();
   for (const s of statusEntries) latest.set(s.pieceId, s.status);
   const tallied = new Set(active.filter((e): e is TallyEntry => e.type === 'tally').map((t) => t.pieceId));
+  // The first bag-up of the day means planting has started on that planter's piece.
+  for (const b of active) if (b.type === 'bagup' && b.day === plan.day) {
+    const pieceId = pieceForBagup(plan, b);
+    if (pieceId) tallied.add(pieceId);
+  }
 
   const out: Record<ID, PieceStatus> = {};
   for (const p of plan.pieces) {
     out[p.id] = latest.get(p.id) ?? (tallied.has(p.id) ? 'in-progress' : 'not-started');
   }
   return out;
+}
+
+/** The piece a bag-up is for: the planter's assignment at that cache, else their only assigned piece. */
+export function pieceForBagup(plan: PlanContent, b: BagUpEntry): ID | undefined {
+  const mine = plan.assignments.filter((a) => a.planterId === b.planterId);
+  const atCache = mine.find((a) => a.cacheId === b.cacheId);
+  if (atCache) return atCache.pieceId;
+  const pieces = new Set(mine.map((a) => a.pieceId));
+  return pieces.size === 1 ? [...pieces][0] : undefined;
 }
 
 // ---------------------------------------------------------------- summary
@@ -279,7 +293,8 @@ export interface DaySummary {
   total: number;
   planters: PlanterDay[];
   caches: CacheBalance[];
-  pieces: { pieceId: ID; name: string; status: PieceStatus; tallied: number; areaHa: number }[];
+  /** `bagged` is today's bag-ups on the piece, known before anyone tallies. */
+  pieces: { pieceId: ID; name: string; status: PieceStatus; tallied: number; bagged: number; areaHa: number }[];
   earningsCents: number;
 }
 
@@ -294,6 +309,11 @@ export function daySummary(plan: PlanContent, block: Block, log: LogEntry[]): Da
     byPiece.set(t.pieceId, (byPiece.get(t.pieceId) ?? 0) + sumCounts(t.trees));
   }
   const bySpecies = toCounts(bySpeciesMap);
+  const baggedByPiece = new Map<ID, number>();
+  for (const e of day) if (e.type === 'bagup') {
+    const pieceId = pieceForBagup(plan, e);
+    if (pieceId) baggedByPiece.set(pieceId, (baggedByPiece.get(pieceId) ?? 0) + sumCounts(e.trees));
+  }
   const planters = planterDays(plan, block, log);
   const statuses = pieceStatuses(plan, log);
 
@@ -308,6 +328,7 @@ export function daySummary(plan: PlanContent, block: Block, log: LogEntry[]): Da
       name: p.name,
       status: statuses[p.id],
       tallied: byPiece.get(p.id) ?? 0,
+      bagged: baggedByPiece.get(p.id) ?? 0,
       areaHa: polygonAreaHa(p.polygon),
     })),
     earningsCents: planters.reduce((s, p) => s + p.earningsCents, 0),

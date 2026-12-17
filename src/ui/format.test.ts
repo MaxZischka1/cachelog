@@ -1,4 +1,4 @@
-import { fmtDateTime, fmtDay, fmtInt, fmtTime } from './format';
+import { fmtDateTime, fmtDay, fmtInt, fmtTime, phoneIn } from './format';
 
 // The formatters are built once; they must say exactly what the per-call versions said.
 describe('cached formatters', () => {
@@ -13,5 +13,17 @@ describe('cached formatters', () => {
   it('passes through what it cannot read', () => {
     expect(fmtTime('not a time')).toBe('not a time');
     expect(fmtDay('soon')).toBe('soon');
+  });
+});
+
+describe('phoneIn', () => {
+  it('finds a phone number in a hospital line', () => {
+    expect(phoneIn('Prince George Hospital, (250) 565-2000')).toBe('2505652000');
+    expect(phoneIn('UHNBC +1 250 565 2000, 1475 Edmonton St')).toBe('+12505652000');
+  });
+  it('ignores text with no number, or a short one', () => {
+    expect(phoneIn('Prince George Hospital')).toBeUndefined();
+    expect(phoneIn('Highway 16, km 42')).toBeUndefined();
+    expect(phoneIn(undefined)).toBeUndefined();
   });
 });

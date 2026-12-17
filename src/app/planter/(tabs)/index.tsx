@@ -52,7 +52,7 @@ export default function Plans() {
 
   return (
     <TabContent>
-      <HistoryHeader title="Plans" blockId={d.blockId} />
+      <HistoryHeader title="Today" blockId={d.blockId} />
       <Screen style={styles.content}>
         <SyncStatus />
         {d.loading ? <ActivityIndicator /> : <>
@@ -66,7 +66,8 @@ export default function Plans() {
                 {assignment ? <Text style={styles.detail}>{assignment}</Text> : null}
                 {data && <View style={styles.counts}>
                   <Text style={styles.count}>{fmtInt(data.trees)} trees today</Text>
-                  <Text style={styles.detail}>{data.yesterday === null ? 'No log yesterday' : `${fmtInt(data.yesterday)} yesterday`}</Text>
+                  {/* Nothing to compare with on day one, so say nothing. */}
+                  {data.yesterday === null ? null : <Text style={styles.detail}>{`${fmtInt(data.yesterday)} yesterday`}</Text>}
                 </View>}
                 <Pressable accessibilityRole="button" onPress={() => router.navigate('/planter/log')}
                   style={({ pressed }) => [styles.start, pressed && styles.pressed]}>
@@ -99,9 +100,10 @@ export default function Plans() {
           )}</List>
           <Muted>Saved for offline use. Previewing a shift keeps today’s assignment active.</Muted>
         </Section>}
-        <Section title="Previous plans">
+        {/* Hidden until there is a past plan: an empty history on day one is only noise. */}
+        {history.error || previous?.length ? <Section title="Previous plans">
           {history.error ? <Button title="Retry" subtitle={history.error} onPress={history.reload} /> :
-            history.loading ? <ActivityIndicator /> : previous?.length ? <>
+            previous?.length ? <>
               <List>{previous.slice(0, limit).map(p =>
                 <ListRow key={JSON.stringify([p.version.blockId, p.version.version])} title={p.name}
                   subtitle={`${fmtDay(p.version.content.day)}, ${p.version.content.day.slice(0, 4)} · v${p.version.version}`}
@@ -109,8 +111,8 @@ export default function Plans() {
               )}</List>
               {previous.length > limit && <Button variant="secondary" title="Show more plans" onPress={() => setLimit(limit + 8)} />}
               <Muted>Saved on this device. Opening a previous plan keeps your current assignment.</Muted>
-            </> : <Muted>Past plans and earlier versions will appear here on this device.</Muted>}
-        </Section>
+            </> : null}
+        </Section> : null}
       </Screen>
       {selected && <Sheet visible title={selected.version.content.day > day ? 'Upcoming plan' : 'Saved plan'} onClose={() => select(undefined)}><PlanSnapshot plan={selected} /></Sheet>}
     </TabContent>

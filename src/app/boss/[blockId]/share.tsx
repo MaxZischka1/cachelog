@@ -87,48 +87,49 @@ export default function ShareScreen() {
   const queued = pending.some(p => p.blockId === blockId && p.version === latest.version);
   const uploaded = delivered[blockId] === latest.version;
 
+  const n = latest.content.planters.length;
+  const planters = `${n} planter${n === 1 ? '' : 's'}`;
+  const opened = fullPlan.length + assignmentOnly.length;
+  // One plain headline for where the plan is, instead of server and version jargon.
+  const headline = staleCrew
+    ? 'Check the crew before sending'
+    : !n
+      ? `${block.name} plan saved`
+      : uploaded
+        ? `Sent. ${opened} of ${roster.length || n} have opened it`
+        : queued
+          ? `Sending to ${planters} when there is signal`
+          : `Ready to send to ${planters}`;
 
   return (
-    <Screen>
-      <Stack.Screen options={{ title: 'Share plan' }} />
-      <Card title={`${block.name} · v${latest.version}`}>
-        <InfoRow label="Plan day" value={fmtDay(latest.content.day)} />
-        <InfoRow label="Published" value={`${fmtDateTime(latest.publishedAt)} by ${latest.author}`} />
-        <InfoRow label="Planters" value={String(latest.content.planters.length)} />
-        <InfoRow label="Caches / pieces" value={`${latest.content.caches.length} / ${latest.content.pieces.length}`} />
+    <Screen footer={<Button title="Done" size="big" onPress={() => router.dismissTo(`/boss/${blockId}`)} />}>
+      <Stack.Screen options={{ title: 'Plan sent' }} />
+      <Card title={headline} tone={uploaded && !staleCrew ? 'ok' : 'normal'}>
+        <Muted>{fmtDay(latest.content.day)} · version {latest.version} · {latest.content.pieces.length} pieces, {latest.content.caches.length} caches · published {fmtDateTime(latest.publishedAt)}</Muted>
+        {!staleCrew && n > 0 && !uploaded && !queued ? <Button title={`Send to ${planters}`} busy={sending} onPress={send} /> : null}
+        {!staleCrew && n > 0 ? <Muted>{deliveryNotice(latest.content)} Planters get it the next time they open Flagline with signal.</Muted> : null}
       </Card>
-      {draft ? <Card tone="warning"><Body>You have an unpublished draft. Only published v{latest.version} is shared.</Body></Card> : null}
+      {draft ? <Card tone="warning"><Body>You have changes that aren’t sent yet. Only version {latest.version} goes out.</Body></Card> : null}
       <SyncStatus blockId={blockId} />
       {staleCrew ? <Card title="Crew update required" tone="warning">
-        <Body>Review this plan against your current crew and publish a new version before sharing.</Body>
+        <Body>Review this plan against your current crew and send a new version.</Body>
         <Button title="Review crew" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, tab: 'crew' } })} />
-      </Card> : <>
-        <Card title="Account delivery">
-          {uploaded && <Body bold>Server received v{latest.version}</Body>}
-          {queued && <Body bold>Queued for upload · v{latest.version}</Body>}
-          <Muted>{deliveryNotice(latest.content)}</Muted>
-          {latest.content.planters.length > 0 && <>
-            {!uploaded && !queued && <Button title="Send to listed accounts" busy={sending} onPress={send} />}
-            <Muted>Server receipt does not confirm a download. Planters receive the plan when they open Flagline online.</Muted>
-          </>}
-        </Card>
-        <Button title="Share / AirDrop" variant="secondary" busy={busy} onPress={share} />
-        <Muted>For offline delivery, send the file directly. Each planter can tap it or use Open plan file.</Muted>
-      </>}
-      <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
+      </Card> : null}
       {roster.length > 0 && confirmations.loaded ? (
-        <Card title={`Read confirmations · ${fullPlan.length}/${roster.length}`}>
-          {awaiting.length > 0 ? (
-            <Body>{awaiting.length} {awaiting.length === 1 ? 'planter has' : 'planters have'} yet to confirm.</Body>
-          ) : <Body>Everyone confirmed the plan or their radio assignment.</Body>}
-          <Muted>The count above is for full-plan reads. Radio replies confirm a planter’s assignment.</Muted>
-          <Button title="Open crew files" variant="secondary" busy={importer.busy} onPress={importer.pickMany} />
-          {awaiting.map((p) => <InfoRow key={p.id} label={p.name} value="Awaiting confirmation" />)}
-          {assignmentOnly.map((p) => <InfoRow key={p.id} label={p.name} value="Assignment confirmed by radio" />)}
-          {fullPlan.map((p) => <InfoRow key={p.id} label={p.name} value="Confirmed" />)}
+        <Card title="Who has it">
+          {fullPlan.map((p) => <InfoRow key={p.id} label={p.name} value="Opened" />)}
+          {assignmentOnly.map((p) => <InfoRow key={p.id} label={p.name} value="Got it by radio" />)}
+          {awaiting.map((p) => <InfoRow key={p.id} label={p.name} value="Not opened yet" />)}
+          <Button title="Open crew files" variant="secondary" size="small" busy={importer.busy} onPress={importer.pickMany} />
         </Card>
       ) : null}
-      <Muted>Phones that already have this version or a newer one will skip it.</Muted>
+      {!staleCrew ? (
+        <Card title="Other ways to send">
+          <Muted>No signal? Send the plan as a file, or by crew radio.</Muted>
+          <Button title="Share as a file" variant="secondary" busy={busy} onPress={share} />
+          <Button title="Crew radio" variant="secondary" onPress={() => router.push(`/mesh?blockId=${block.id}`)} />
+        </Card>
+      ) : null}
     </Screen>
   );
 }

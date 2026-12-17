@@ -16,6 +16,8 @@ export interface LogPadProps {
   cacheName: string | undefined;
   compact: boolean;
   amount?: number;
+  /** After the first bag-up the big button says "Add another 200", so a second tap reads as intended. */
+  loggedToday?: boolean;
   onAmount: (amount: number) => void;
   onSpecies: (species: string) => void;
   onLog: (count: number) => void;
@@ -89,7 +91,7 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
         style={({ pressed }) => [styles.log, { minHeight: compact ? 74 : 94 }, !ready && styles.inactive, pressed && styles.pressed]}
       >
         <Text style={[styles.logTitle, !ready && styles.inactiveText]} maxFontSizeMultiplier={1.3}>
-          {ready ? amount ? `Add ${formatCount(amount)} trees` : 'Add trees' : prompt}
+          {ready ? amount ? p.loggedToday ? `Add another ${formatCount(amount)}` : `Add ${formatCount(amount)} trees` : 'Add trees' : prompt}
         </Text>
         {ready && <Text style={styles.load} numberOfLines={1}>{species} · {p.cacheName ?? 'Pick cache'}</Text>}
       </Pressable>

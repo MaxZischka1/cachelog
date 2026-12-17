@@ -16,6 +16,7 @@ import { useImportFlow } from '../../ui/hooks/useImportFlow';
 import { useLogWriter } from '../../ui/hooks/useLogWriter';
 import { usePlanterData } from '../../ui/hooks/usePlanter';
 import { Segmented } from '../../ui/Pickers';
+import { BlockMap } from '../../map';
 import { blockDestination, openDirections } from '../../ui/directions';
 import { usePins } from '../../ui/pins';
 import { hazardLines } from '../../ui/safety';
@@ -24,7 +25,7 @@ import { TopBar } from '../../ui/planter/TopBar';
 import { EmptyState } from '../../ui/Section';
 import { makeStyles, useColors } from '../../ui/appearance';
 import { List, ListRow } from '../../ui/List';
-import { font, radii, spacing, tabular, typo } from '../../ui/theme';
+import { font, radii, spacing, tabular, touch, typo } from '../../ui/theme';
 
 const STATUS: { label: string; value: PieceStatus }[] = [
   { label: 'Not started', value: 'not-started' },
@@ -73,6 +74,9 @@ function PlanContent() {
   const notes = [plan.notes?.trim(), piece?.notes?.trim(), d.cache?.notes ? `${d.cache.name}: ${d.cache.notes.trim()}` : undefined].filter((n): n is string => !!n);
   const hazards = hazardLines(plan.hazards, pins.open);
   const dest = blockDestination(pins.open.map((s) => s.pin), piece);
+  // Trees at the cache that the piece's prescription doesn't call for: worth a word with the boss.
+  const offSpec = rx?.species?.length && d.cache ? d.cache.trees.filter((t) => t.count > 0 && !rx.species!.includes(t.species)).map((t) => t.species) : [];
+  const openMap = () => router.navigate(d.cache ? { pathname: '/planter/map', params: { showCache: String(Date.now()) } } : '/planter/map');
 
   const setStatus = async (next: PieceStatus) => {
     if (!piece || next === status) return;
@@ -106,6 +110,23 @@ function PlanContent() {
           </View>
         ) : null}
 
+        {/* Where you are planting today, before any words: tap for the full map. */}
+        <View style={styles.mapWrap}>
+          <BlockMap
+            block={d.block}
+            plan={plan}
+            highlightIds={[piece?.id, d.cache?.id].filter((id): id is string => !!id)}
+            pins={pins.mapPins}
+            showUserLocation={false}
+            style={styles.map}
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Open the map" onPress={openMap}
+            style={({ pressed }) => [styles.mapOpen, pressed && styles.pressed]}>
+            <Ionicons name="expand-outline" size={18} color={colors.primaryText} />
+            <Text style={styles.mapOpenText}>Open map</Text>
+          </Pressable>
+        </View>
+
         {previous && changes.length > 0 ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Changes since v{previous.version}</Text>
@@ -113,8 +134,9 @@ function PlanContent() {
           </View>
         ) : null}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{d.planter?.name ?? 'Your assignment'}{piece ? ` · ${fmtHa(polygonAreaHa(piece.polygon))}` : ''}</Text>
+          <Text style={styles.cardTitle}>{d.planter?.name ?? 'Your assignment'}</Text>
           <Text accessibilityRole="header" style={styles.pieceName}>{piece?.name ?? (d.cache ? 'Start at your cache' : 'No assignment yet')}</Text>
+          {piece ? <Text style={styles.muted}>{fmtHa(polygonAreaHa(piece.polygon))}</Text> : null}
           {!piece && !d.cache ? <Text style={styles.muted}>Check with your crew boss.</Text> : null}
           {rx && (rx.densityPerHa || rx.spacingM || rx.species?.length) ? (
             <View style={styles.spec}>
@@ -123,10 +145,16 @@ function PlanContent() {
               {rx.species?.length ? <Spec label="Species" value={rx.species.join(', ')} /> : null}
             </View>
           ) : null}
+          {offSpec.length ? (
+            <View style={styles.warn}>
+              <Ionicons name="alert-circle" size={22} color={colors.warning} />
+              <Text style={styles.warnText}>{d.cache!.name} has {offSpec.join(', ')}, but {piece?.name ?? 'your piece'} calls for {rx!.species!.join(', ')}. Check with {d.latest.author} before you bag up.</Text>
+            </View>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityHint={d.cache ? 'Centers the map on your cache' : 'Opens the map'}
-            onPress={() => router.navigate(d.cache ? { pathname: '/planter/map', params: { showCache: String(Date.now()) } } : '/planter/map')}
+            onPress={openMap}
             style={({ pressed }) => [styles.cacheRow, pressed && styles.pressed]}>
             <Ionicons name="cube-outline" size={24} color={colors.text} />
             <View style={styles.flex}>
@@ -158,7 +186,7 @@ function PlanContent() {
                 <Button title="Send my day" variant="secondary" busy={updates.sending} onPress={updates.send} />
               </>
             ) : (
-              <Button title={`I’ve read plan v${d.latest.version}`} busy={saving} onPress={async () => {
+              <Button title={`Tell ${d.latest.author} I’ve read it`} subtitle={`Plan version ${d.latest.version}`} busy={saving} onPress={async () => {
                 if (!d.planter || !d.latest) return;
                 setSaving(true);
                 try {
@@ -223,6 +251,13 @@ const useStyles = makeStyles((colors) => ({
   warnText: { flex: 1, fontSize: font.body, color: colors.text, fontWeight: '600' },
 
   pieceName: { ...typo.display, color: colors.text },
+  mapWrap: { height: 220, borderRadius: radii.card, overflow: 'hidden', borderWidth: 1, borderColor: colors.borderLight },
+  map: { flex: 1 },
+  mapOpen: {
+    position: 'absolute', right: spacing.sm, bottom: spacing.sm, minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: spacing.md, borderRadius: radii.pill, backgroundColor: colors.primary,
+  },
+  mapOpenText: { ...typo.label, color: colors.primaryText },
 
   spec: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingVertical: spacing.sm },
   specItem: { flexGrow: 1, flexBasis: 84, gap: 3 },

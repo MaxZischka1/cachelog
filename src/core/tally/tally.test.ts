@@ -206,6 +206,29 @@ describe('realistic day: 3 planters, 2 caches', () => {
   });
 });
 
+describe('bag-ups before tallies', () => {
+  const plan = makePlan();
+  const log = [drop('c1', sx(4000)), bag('p2', 'c1', sx(375)), bag('p3', 'c2', sx(200), '2026-05-11')];
+
+  test('the first bag-up of the day starts the piece', () => {
+    expect(pieceStatuses(plan, log)).toEqual({ pc4: 'not-started', pc6: 'in-progress', pc7: 'not-started' });
+  });
+
+  test('pieces show trees bagged before anyone tallies', () => {
+    const s = daySummary(plan, block, log);
+    expect(s.pieces.map((p) => [p.name, p.tallied, p.bagged])).toEqual([
+      ['Piece 4', 0, 0],
+      ['Piece 6', 0, 375],
+      ['Piece 7', 0, 0],
+    ]);
+  });
+
+  test('a bag-up at a cache the planter is not assigned to uses their only piece', () => {
+    const s = daySummary(plan, block, [bag('p1', 'c2', sx(100))]);
+    expect(s.pieces.find((p) => p.pieceId === 'pc4')?.bagged).toBe(100);
+  });
+});
+
 describe('flags', () => {
   test('nothing dropped at a planned cache', () => {
     const [, c2] = cacheBalances(makePlan(), [drop('c1', sx(100))]);

@@ -34,3 +34,14 @@ export async function openDirections(dest: Destination): Promise<void> {
     await Linking.openURL(fallback);
   }
 }
+
+/** Directions to a named place, such as a hospital, when no coordinates are saved for it. */
+export async function openDirectionsTo(place: string): Promise<void> {
+  const q = encodeURIComponent(place);
+  const url = Platform.OS === 'ios' ? `maps://?daddr=${q}&dirflg=d` : `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`;
+  try {
+    await Linking.openURL(url);
+  } catch {
+    await Linking.openURL(`https://maps.apple.com/?daddr=${q}&dirflg=d`);
+  }
+}

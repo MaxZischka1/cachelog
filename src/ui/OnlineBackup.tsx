@@ -1,4 +1,5 @@
 import { useFocusEffect } from 'expo-router';
+import { LearnMore } from './LearnMore';
 import React, { useCallback, useState } from 'react';
 import { backupToCloud, fetchCloudBackup, listCloudBackups, readCloudBackupState } from '../core/cloudBackup';
 import { useAccount } from './accountContext';
@@ -74,8 +75,10 @@ export function OnlineBackup() {
 
   return (
     <Section title="Online backup">
-      <Body>While you have signal, this phone copies your tallies, corrections, plans and drafts to the Flagline server.</Body>
-      <Muted>{saved ? 'Last saved ' + fmtDateTime(saved) + '.' : 'Not saved online yet.'} Only you can restore it, on a phone signed in as crew boss on this crew. Map pictures are not included; open the plan or map again to bring them back.</Muted>
+      <Body>With signal, your tallies, plans and drafts are copied online. {saved ? `Last saved ${fmtDateTime(saved)}.` : 'Not saved online yet.'}</Body>
+      <LearnMore>
+        <Muted>The copy includes corrections too. Only you can restore it, on a phone signed in as crew boss on this crew. Map pictures are not included; open the plan or map again to bring them back.</Muted>
+      </LearnMore>
       <Button title="Back up online now" variant="secondary" disabled={signInNeeded || !!busy || flow.busy}
         busy={busy === 'save'} onPress={saveNow} />
       <Button title="Restore from online backup" variant="secondary" disabled={signInNeeded || !!busy || flow.busy}

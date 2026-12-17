@@ -3,7 +3,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, t
 import { useColors } from './appearance';
 import { type Colors, font, radii, spacing, touch, typo } from './theme';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+/** `remove` is a quiet destructive action: text only, in the hazard colour, for rows like "Remove from plan". */
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'remove';
 
 export interface ButtonProps {
   title: string;
@@ -24,7 +25,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
   const off = disabled || busy;
   // Disabled goes flat grey rather than a faded colour (a faded accent reads as a different, paler
   // button). Busy keeps its colour: the job is running, the button has not changed meaning.
-  const v = disabled && !busy && variant !== 'ghost' ? disabledFor(colors) : variantsFor(colors)[variant];
+  const v = disabled && !busy && variant !== 'ghost' && variant !== 'remove' ? disabledFor(colors) : variantsFor(colors)[variant];
   return (
     <Pressable
       accessibilityRole="button"
@@ -38,7 +39,7 @@ export function Button({ title, onPress, variant = 'primary', size = 'normal', d
         !!subtitle && styles.withSubtitle,
         { backgroundColor: v.bg, borderColor: v.border },
         pressed && !off && styles.pressed,
-        disabled && !busy && variant === 'ghost' && styles.ghostDisabled,
+        disabled && !busy && (variant === 'ghost' || variant === 'remove') && styles.ghostDisabled,
         style,
       ]}
     >
@@ -58,6 +59,7 @@ const variantsFor = (colors: Colors): Record<ButtonVariant, { bg: string; text: 
   secondary: { bg: colors.secondary, text: colors.secondaryText, border: colors.border },
   danger: { bg: colors.dangerFill, text: colors.dangerText, border: colors.dangerFill },
   ghost: { bg: 'transparent', text: colors.primaryInk, border: 'transparent' },
+  remove: { bg: 'transparent', text: colors.danger, border: 'transparent' },
 });
 
 const disabledFor = (colors: Colors) => ({ bg: colors.disabledBg, text: colors.disabledText, border: colors.disabledBorder });

@@ -41,18 +41,15 @@ export function Sidebar({ children }: React.PropsWithChildren) {
               <Text style={styles.detail}>{email}</Text>
               {directory?.membership ? <Text style={styles.label}>{[directory.membership.companyName, directory.membership.crewName].filter(Boolean).join(' · ')}</Text> : null}
               <View style={styles.rule} />
+              {/* Planters reach their screens from the tabs, so the menu holds only what the tabs don't. */}
               {directory?.membership?.role === 'crew-boss' ? <>
                 {row('layers-outline', 'Blocks', () => go('/boss'))}
                 {row('people-outline', 'My crew', () => setPage('crew'))}
-              </> : <>
-                {row('play-circle-outline', 'Start planting', () => go('/planter/log'))}
-                {row('documents-outline', 'Plans', () => go('/planter'))}
-                {row('calendar-outline', 'Previous days', () => go('/planter/days'))}
-                {row('stats-chart-outline', 'Statistics', () => go('/planter/stats'))}
-              </>}
-              <View style={styles.rule} />
+                <View style={styles.rule} />
+              </> : null}
               {email ? row('people-outline', 'Organization', () => setPage('company')) : null}
               {row('settings-outline', 'Settings', () => go('/settings'))}
+              <View style={[styles.rule, styles.ruleWide]} />
               {row('log-out-outline', 'Sign out', () => {
                 close();
                 router.dismissTo('/');
@@ -74,5 +71,6 @@ const useStyles = makeStyles(c => ({
   detail: { ...typo.subhead, color: c.textMuted },
   label: { ...typo.label, color: c.text },
   rule: { height: 1, backgroundColor: c.borderLight, marginVertical: 12 },
+  ruleWide: { marginVertical: 28 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52 },
 }));

@@ -11,9 +11,8 @@ import { fmtCountsInline, fmtDay, fmtInt, speciesFromBlock } from '../../../../u
 import { useDayData, useLogWriter } from '../../../../ui/hooks/useLogWriter';
 import { ChipPicker } from '../../../../ui/Pickers';
 import { Screen } from '../../../../ui/Screen';
-import { EmptyState, Flag, InfoRow, Muted, Section } from '../../../../ui/Section';
+import { Body, EmptyState, Flag, InfoRow, Muted, Section } from '../../../../ui/Section';
 import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../../ui/SpeciesCountsEditor';
-import { showToast } from '../../../../ui/Toast';
 
 /** Tally entry for one planter: piece + trees by species. Corrections = void + new entry. */
 export default function PlanterTally() {
@@ -24,19 +23,28 @@ export default function PlanterTally() {
   const [pieceId, setPieceId] = useState<ID | undefined>();
   const [trees, setTrees] = useState<SpeciesCount[]>([]);
   const [busy, setBusy] = useState(false);
+  /** What was just saved; the form stays out of the way until the boss asks for another entry. */
+  const [saved, setSaved] = useState<string | undefined>();
 
   const planter = plan?.planters.find((p) => p.id === planterId);
   const pd = summary?.planters.find((p) => p.planterId === planterId);
   const species = useMemo(() => speciesFromBlock(block, plan), [block, plan]);
 
-  // Defaults: assigned piece, and the species the piece's prescription (or the block) uses.
+  // Defaults: assigned piece, and today's bag-ups when nothing is tallied yet (the boss checks
+  // and saves). Without bag-ups, the species the planter bagged, the prescription or the block uses.
   useEffect(() => {
-    if (!plan || pieceId) return;
+    if (!plan || !summary || pieceId) return;
     const a = assignmentFor(plan, planterId);
     setPieceId(a?.pieceId ?? plan.pieces[0]?.id);
+    if (pd?.bagged.length && !pd.tallied.length) return setTrees(pd.bagged.map((t) => ({ ...t })));
     const rx = plan.pieces.find((p) => p.id === a?.pieceId)?.prescription?.species;
-    setTrees((rx?.length ? rx : species.slice(0, 1)).map((s) => ({ species: s, count: 0 })));
-  }, [plan, planterId, pieceId, species]);
+    const bagged = pd?.bagged.map((t) => t.species);
+    setTrees((bagged?.length ? bagged : rx?.length ? rx : species.slice(0, 1)).map((s) => ({ species: s, count: 0 })));
+  }, [plan, summary, pd, planterId, pieceId, species]);
+
+  // The next planter in the crew list who has no tally yet, so 18 planters are not 18 round trips.
+  const next = summary?.planters.find((p) => p.planterId !== planterId && !p.tallied.length);
+  const goNext = () => next && router.replace({ pathname: '/boss/[blockId]/tally/[planterId]', params: { blockId, planterId: next.planterId, day } });
 
   if (!plan || !block) return <Screen>{null}</Screen>;
   if (!planter) return <Screen><EmptyState title="Planter not in this plan" /></Screen>;
@@ -49,7 +57,8 @@ export default function PlanterTally() {
     try {
       await add('tally', { planterId, pieceId, trees: clean, pricesCents: pricesToSave(block) });
       setTrees(clean.map((t) => ({ species: t.species, count: 0 })));
-      showToast(`Tally saved for ${planter.name}: ${fmtCountsInline(clean)}`);
+      const piece = plan.pieces.find((p) => p.id === pieceId)?.name;
+      setSaved(`${fmtCountsInline(clean)}${piece ? ` on ${piece}` : ''}`);
     } catch (e) {
       showError('Could not save the tally', e);
     } finally {
@@ -69,14 +78,20 @@ export default function PlanterTally() {
       {planNote ? <Muted>{planNote}</Muted> : null}
       {pd ? (
         <Card tone={!pd.tallied.length ? 'normal' : pd.flags.length ? 'warning' : 'ok'}>
-          <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not entered'} big />
+          <InfoRow label="Bagged" value={pd.bagged.length ? fmtCountsInline(pd.bagged) : '0'} big />
+          <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not yet'} big />
           {pd.tallied.length ? <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} /> : null}
-          {pd.bagged.length ? <InfoRow label="Bagged" value={fmtCountsInline(pd.bagged)} /> : null}
           {pd.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
         </Card>
       ) : null}
 
-      {plan.pieces.length === 0 ? (
+      {saved ? (
+        <Card title={`Saved for ${planter.name}`} tone="ok">
+          <Body>{saved}</Body>
+          {next ? <Button title={`Next: ${next.name}`} size="big" onPress={goNext} /> : <Button title="Back to tallies" size="big" onPress={() => router.back()} />}
+          <Button title={`Add another tally for ${planter.name}`} variant="ghost" onPress={() => setSaved(undefined)} />
+        </Card>
+      ) : plan.pieces.length === 0 ? (
         <EmptyState title="Add a piece to record tallies" message="This plan has no planting pieces. Add a piece and publish the plan for this day before saving a tally.">
           <Button title="Edit plan" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day } })} />
         </EmptyState>
@@ -86,18 +101,10 @@ export default function PlanterTally() {
             <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
           </Section>
           <Section title="Trees planted">
-            {pd?.bagged.length && !pd.tallied.length ? (
-              <Button
-                title={`Use bagged count (${fmtInt(totalCount(pd.bagged))})`}
-                subtitle="Fills the boxes. Check, then save."
-                variant="secondary"
-                onPress={() => setTrees(pd.bagged.map((t) => ({ ...t })))}
-              />
-            ) : null}
+            {pd?.bagged.length && !pd.tallied.length ? <Muted>Filled in from today’s bag-ups. Check the count, then save.</Muted> : null}
             <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
           </Section>
           <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={!pieceId || totalCount(trees) === 0} onPress={save} />
-
         </>
       )}
 

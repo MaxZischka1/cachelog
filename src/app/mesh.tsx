@@ -56,6 +56,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
   } = radio;
   const updates = useSendUpdates(block?.id);
   const [advanced, setAdvanced] = React.useState(false);
+  const [pickedPlanter, setPickedPlanter] = React.useState<string | undefined>();
   const store = useStore();
   const bump = useBump();
 
@@ -245,6 +246,8 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
             const piece = latest?.content.pieces.find((item) => item.id === assignment?.pieceId);
             const cache = latest?.content.caches.find((item) => item.id === assignment?.cacheId);
             const selected = targetPlanterId === planter.id;
+            // The first planter is the default target; only a radio the boss picked is drawn as selected.
+            const picked = selected && pickedPlanter === planter.id;
             const status = confirmed ? 'Confirmed by planter'
               : current?.dispatch.status === 'delivered' ? 'Delivered · awaiting confirmation'
               : current ? 'Awaiting delivery'
@@ -254,10 +257,10 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
               <React.Fragment key={planter.id}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityState={{ selected }}
+                  accessibilityState={{ selected: picked }}
                   disabled={bindingBusy || connectionBusy}
-                  onPress={() => setSelectedPlanterId(planter.id)}
-                  style={[styles.radio, selected && styles.radioSelected]}
+                  onPress={() => { setPickedPlanter(planter.id); setSelectedPlanterId(planter.id); }}
+                  style={[styles.radio, picked && styles.radioSelected]}
                 >
                   <Text style={styles.radioName}>{planter.name}</Text>
                   <Text style={styles.radioId}>{assignment ? `${piece?.name ?? 'Piece unavailable'} · ${cache?.name ?? 'No cache assigned'}` : 'Unassigned'}</Text>
