@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react';
 import type { Directory } from '../core/account';
 type Account = {
+  /** The server refused the saved sign-in. Field records stay open; online work waits for a new sign-in. */
+  signInNeeded: boolean;
+  /** The crew and role were confirmed with the server recently. When false, show a reconnect reminder. */
+  accessFresh: boolean;
   rosterReady: boolean;
   members: {id: string; name: string}[];
   userId: string;

@@ -217,7 +217,14 @@ async function test() {
     await as(target);
     assert.deepEqual(await rpc('plan_inbox'),{plans:[]});
     await denied(rpc('fetch_plan',blockId,1));
-    await denied(send([bag]));
+    // Taken off the newest plan, a planter still on the crew can send counts logged earlier.
+    const late = {...bag,id:'late'};
+    assert.deepEqual(await send([bag,late]),{ok:true});
+    await denied(send([{...late,id:'other',planterId:coBoss}]));
+    await denied(send([late],second));
+    await as(worker);
+    assert.deepEqual(await pull(103),{entries:[late],cursor:104});
+    await as(target);
     console.log('Plan delivery, corrections, retries, cursor pages and crew boundaries passed.');
     await as(target);
     assert.equal((await member()).crewId, crew);

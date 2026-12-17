@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
+import { Button } from './Button';
 import { useAccount } from './accountContext';
 import { bindIdentity } from '../core/fieldAccess';
 import type { Store } from '../core/store';
@@ -24,12 +25,13 @@ export const LOG_RELOAD_MS = 400;
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children, dbName }: { children: React.ReactNode; dbName: string }) {
-  const { userId, directory } = useAccount();
+  const { userId, directory, signOut } = useAccount();
   const [member] = useState(directory?.membership);
   const colors = useColors();
   const styles = useStyles();
   const [store, setStore] = useState<Store | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
   const [logRevision, setLogRevision] = useState(0);
   const logTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -53,7 +55,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
     return () => {
       cancelled = true;
     };
-  }, [dbName, userId, member]);
+  }, [dbName, userId, member, attempt]);
 
   const bump = useCallback((what?: 'log' | 'log-now') => {
     if (!what) return setRevision((r) => r + 1);
@@ -68,6 +70,9 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
       <View style={styles.center}>
         <Text style={styles.title}>Could not open the database</Text>
         <Text style={styles.body}>{error}</Text>
+        <Text style={styles.body}>Nothing has been deleted. If the phone is full, free some space first.</Text>
+        <Button title="Try again" onPress={() => { setError(null); setAttempt(n => n + 1); }} />
+        <Button title="Sign out" variant="secondary" onPress={() => { void signOut().catch(() => undefined); }} />
       </View>
     );
   }

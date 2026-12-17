@@ -83,9 +83,15 @@ export function SyncStatus({ blockId }: { blockId?: string }) {
   const styles = useStyles();
   const colors = useColors();
   const { busy, retry, pending, last, error } = useCloudSync();
+  const { signInNeeded, accessFresh, verifiedAt } = useAccount();
   const n = pending.filter(p => !blockId || p.blockId === blockId).length;
-  const label = n ? n + (n === 1 ? ' plan queued' : ' plans queued') :
+  const label = signInNeeded ? 'Sign in again to sync' : n ? n + (n === 1 ? ' plan queued' : ' plans queued') :
     error ? 'Sync paused' : busy ? 'Checking for updates' : 'Last checked ' + last;
+  // Field work never stops for an old check. The reminder tells the crew why updates are not arriving.
+  const reminder = signInNeeded
+    ? 'Your counts and plans stay on this phone. When you have signal, sign out from the menu and sign in with the same email.'
+    : !accessFresh && verifiedAt ? 'Crew not checked with your company since ' +
+      new Date(verifiedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) + '. Connect to refresh.' : '';
   return <Pressable accessibilityRole="button" accessibilityLabel={busy ? 'Sync in progress' : 'Sync now'}
     disabled={busy} onPress={retry} style={({ pressed }) => [styles.row, pressed && { opacity: 0.6 }]}>
     {busy ? <ActivityIndicator color={colors.primaryInk} /> :
@@ -93,7 +99,8 @@ export function SyncStatus({ blockId }: { blockId?: string }) {
         size={21} color={error ? colors.warning : colors.textMuted} />}
     <View style={styles.text}>
       <Text style={styles.title}>{label}</Text>
-      {!!error && <Text style={styles.detail}>{error} Saved work stays on this device.</Text>}
+      {!!error && !signInNeeded && <Text style={styles.detail}>{error} Saved work stays on this device.</Text>}
+      {!!reminder && <Text style={styles.detail}>{reminder}</Text>}
     </View>
     {!busy && <Text style={styles.action}>{error ? 'Retry' : 'Sync now'}</Text>}
   </Pressable>;
