@@ -18,6 +18,7 @@ import { useLogWriter } from '../../../ui/hooks/useLogWriter';
 import { useMyDay } from '../../../ui/hooks/useMyDay';
 import { usePlanterData } from '../../../ui/hooks/usePlanter';
 import { useSendUpdates } from '../../../ui/hooks/useSendUpdates';
+import { deliveryText, useCountDelivery } from '../../../ui/hooks/useCountDelivery';
 import { parseTreeCount } from '../../../ui/planter/treeCount';
 import { createBagGuard } from '../../../ui/planter/bagGuard';
 import { speciesForCache } from '../../../ui/planter/loadSelection';
@@ -57,6 +58,7 @@ function TodayContent() {
   const my = useMyDay(d.planter?.id);
   const { addNow, voidIt } = useLogWriter(d.blockId, day);
   const updates = useSendUpdates(d.blockId);
+  const delivery = useCountDelivery(d.blockId);
   const flow = useImportFlow();
   const pins = usePins(d.blockId);
   // Short phones get a tighter pad so today's count stays in view.
@@ -105,7 +107,8 @@ function TodayContent() {
   if (confirmed && confirmed !== seenConfirmation) {
     setSeenConfirmation(confirmed);
     setHeld(null);
-    setUndo({ id: confirmed, text: `Plan v${confirmed.split('.')[0]} confirmed on this phone, not sent yet` });
+    setUndo({ id: confirmed, text: `Plan v${confirmed.split('.')[0]} confirmed` +
+      (delivery?.online ? '. Your crew boss sees it when you have signal.' : ' on this phone.') });
   }
 
   const last = my.data?.last ?? null;
@@ -371,7 +374,7 @@ function TodayContent() {
           ))}
         </List>
       </Sheet>
-      <QuickPinSheet visible={flagging} blockId={d.blockId} onClose={() => setFlagging(false)} onSaved={setUndo} />
+      <QuickPinSheet visible={flagging} blockId={d.blockId} onClose={() => setFlagging(false)} onSaved={setUndo} online={!!delivery?.online} />
 
       <Sheet
         visible={entry?.publication === publication}
@@ -418,11 +421,12 @@ function TodayContent() {
           <Ridgeline height={110} />
           <View style={styles.introBody}>
             <Text style={styles.assignmentMeta}>{d.block.name} · {fmtDay(day)}</Text>
-            <Text style={styles.introTitle}>{formatCount(sessionTrees)} trees this session</Text>
-            <Text style={styles.introText}>{formatCount(trees)} today · ${dollars} estimated</Text>
+            <Text style={styles.introTitle}>{formatCount(trees)} trees today</Text>
+            <Text style={styles.introText}>${dollars} estimated{sessionTrees > 0 && sessionTrees < trees ? ` · ${formatCount(sessionTrees)} since you opened Today` : ''}</Text>
           </View>
         </View>
-        <Text style={styles.introText}>Your log stays on this device. Use Send to share it with your crew boss.</Text>
+        <Text style={styles.introText}>{deliveryText(delivery)}</Text>
+        {delivery && !delivery.online ? <Button title="Share my day as a file" variant="secondary" busy={updates.sending} onPress={updates.send} /> : null}
       </Sheet>
 
       <TextPromptSheet

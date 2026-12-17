@@ -385,9 +385,9 @@ export function restoreSummary(report: RestoreReport, damaged: string[], opts: {
   if (report.notes.length) lines.push(report.notes.join('\n'));
   if (damaged.length) lines.push(`Left out because they can't be read:\n${damaged.join('\n')}`);
   if (report.formerDeviceAdopted) {
-    lines.push('Bag-ups from your other phone now count as yours. "Send my day" and the radio will include them.');
+    lines.push('Bag-ups from your other phone now count as yours. Sync, the radio and a shared file include them.');
   } else if (opts.fromAnotherPhone && opts.role === 'planter') {
-    lines.push("Entries from the other phone keep that phone's name on them, so \"Send my day\" and the radio do not include them.");
+    lines.push("Entries from the other phone keep that phone's name on them, so sync, the radio and a shared file leave them out.");
   }
   return { title: damaged.length ? 'Backup restored, with problems' : 'Backup restored', message: lines.join('\n\n') };
 }

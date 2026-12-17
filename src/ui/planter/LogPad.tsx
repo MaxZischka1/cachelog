@@ -99,10 +99,10 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
           <Text style={styles.actionText}>Flag</Text>
         </Pressable>
         <View style={styles.divider} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Send my day" accessibilityHint="Share your entries with your crew boss"
+        <Pressable accessibilityRole="button" accessibilityLabel="Share my day as a file" accessibilityHint="For AirDrop or a message when there is no signal"
           disabled={p.sending} accessibilityState={{ busy: p.sending }} onPress={p.onSend} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
           {p.sending ? <ActivityIndicator color={colors.text} /> : <Ionicons name="share-outline" size={21} color={colors.text} />}
-          <Text style={styles.actionText}>Send</Text>
+          <Text style={styles.actionText}>Share file</Text>
         </Pressable>
         <View style={styles.divider} />
         <Pressable accessibilityRole="button" accessibilityLabel="Finish planting" onPress={p.onFinish} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>

@@ -38,20 +38,23 @@ export function QuickPinSheet({
   blockId,
   onClose,
   onSaved,
+  online = false,
 }: {
   visible: boolean;
   blockId: ID | undefined;
   onClose: () => void;
   onSaved: (undoable: Undoable) => void;
+  /** The block syncs online, so the pin reaches the crew boss without a radio or file. */
+  online?: boolean;
 }) {
   return (
     <Sheet visible={visible} title="Flag this spot" onClose={onClose}>
-      {visible && blockId ? <Body blockId={blockId} onClose={onClose} onSaved={onSaved} /> : null}
+      {visible && blockId ? <Body blockId={blockId} onClose={onClose} onSaved={onSaved} online={online} /> : null}
     </Sheet>
   );
 }
 
-function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void; onSaved: (u: Undoable) => void }) {
+function Body({ blockId, onClose, onSaved, online }: { blockId: ID; onClose: () => void; onSaved: (u: Undoable) => void; online: boolean }) {
   const colors = useColors();
   const styles = useStyles();
   const loc = useUserLocation();
@@ -74,7 +77,9 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         onSaved({
           id: entry.id,
-          text: `${pinLabel(entry.kind)} pin saved on this phone${accuracy}`,
+          text: online
+            ? `${pinLabel(entry.kind)} pin saved${accuracy}. Your crew boss sees it when you have signal.`
+            : `${pinLabel(entry.kind)} pin saved on this phone${accuracy}`,
           undo: () => void voidIt(entry, 'Undone right after pinning').catch((e) => showError('Could not undo', e)),
         });
         onClose();
@@ -84,7 +89,7 @@ function Body({ blockId, onClose, onSaved }: { blockId: ID; onClose: () => void;
         setChoice(null);
         showError('Could not save the pin', e);
       });
-  }, [choice, good, anyway, loc.position, loc.accuracyM, add, voidIt, onClose, onSaved]);
+  }, [choice, good, anyway, loc.position, loc.accuracyM, add, voidIt, onClose, onSaved, online]);
 
   const onMap = (kind: PinKind) => {
     onClose();
