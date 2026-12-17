@@ -344,6 +344,7 @@ function TodayContent() {
           cacheName={cache?.name}
           compact={compact}
           amount={current?.amount}
+          loggedToday={!!my.data?.bagups.length}
           onAmount={onAmount}
           onSpecies={onSpecies}
           onLog={onLog}

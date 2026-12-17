@@ -1,4 +1,5 @@
 import { useFocusEffect } from 'expo-router';
+import { LearnMore } from './LearnMore';
 import React, { useCallback, useState } from 'react';
 import { Keyboard, Text } from 'react-native';
 import { MIN_PASSPHRASE } from '../core/backupCrypto';
@@ -53,8 +54,11 @@ export function BackupSection() {
 
   return (
     <Section title="Backup">
-      <Body>Save this workspace’s blocks, plans, drafts, logs, saved rates and available map pictures to a private file.</Body>
-      <Muted>Save a copy away from this phone. Backups exclude sign-in credentials, radio keys, background tiles and sync status.</Muted>
+      <Body>Save everything on this phone to a private file, and keep it somewhere else.</Body>
+      <LearnMore>
+        <Muted>The file holds this workspace’s blocks, plans, drafts, logs, saved rates and available map pictures. It leaves out sign-in details, radio keys, background tiles and sync status.</Muted>
+        <Muted>To restore on a new phone, use the same account, company, crew and role. Restoring adds missing records and keeps existing data. Older backups without account details cannot be restored.</Muted>
+      </LearnMore>
       {creating ? <>
         <Body bold>Protect your backup</Body>
         <Muted>Use at least {MIN_PASSPHRASE} characters. Keep the passphrase in a password manager. Flagline cannot recover it.</Muted>
@@ -68,9 +72,8 @@ export function BackupSection() {
         <Button title="Cancel" variant="secondary" disabled={busy} onPress={close} />
         <Button title="Export without encryption" variant="ghost" disabled={busy} onPress={() => backUp(null)} />
       </> : <>
-        <Button title="Back up this phone" subtitle="Protect a file with a passphrase" disabled={flow.busy} onPress={() => setCreating(true)} />
+        <Button title="Back up this phone" subtitle="Protect a file with a passphrase" variant="secondary" disabled={flow.busy} onPress={() => setCreating(true)} />
         <Button title="Restore from a backup" variant="secondary" busy={flow.busy} onPress={flow.pick} />
-        <Muted>Use the same account, company, crew and role to restore on a new phone. Restoring adds missing records and keeps existing data. Older backups without account details cannot be restored.</Muted>
       </>}
     </Section>
   );

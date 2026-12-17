@@ -12,6 +12,8 @@ import { List, ListRow } from '../ui/List';
 import { Segmented } from '../ui/Pickers';
 import { Screen } from '../ui/Screen';
 import { Muted, Section } from '../ui/Section';
+import { LearnMore } from '../ui/LearnMore';
+import { useColors } from '../ui/appearance';
 import { useSettings } from '../ui/store';
 import { fmtDateTime } from '../ui/format';
 
@@ -25,11 +27,12 @@ export default function SettingsScreen() {
   const allowGPS = useLocationAllowed();
   const openMenu = useSidebar();
   const { settings, update } = useSettings();
+  const colors = useColors();
   const { directory, email, verifiedAt, refresh, signInNeeded, accessFresh } = useAccount();
   const member = directory?.membership;
   return (
     <Screen>
-      <Stack.Screen options={{ title: 'Settings' }} />
+      <Stack.Screen options={{ title: 'Settings', headerLargeTitle: true }} />
       {member && <Section title="Your account">
         <List>
           <ListRow icon="person-outline" title={member.name} subtitle={email ?? undefined} onPress={openMenu} />
@@ -66,7 +69,7 @@ export default function SettingsScreen() {
       <Section title="Location privacy">
         <List>
           <ListRow icon="location-outline" title="Use my location" subtitle="All accounts on this device"
-            accessory={<Switch accessibilityLabel="Use my location on this device"
+            accessory={<Switch trackColor={{ true: colors.primary, false: colors.border }} accessibilityLabel="Use my location on this device"
               accessibilityHint="Controls GPS and compass use, including the emergency screen."
               value={allowGPS} onValueChange={next => {
                 try { setLocationAllowed(next); }
@@ -77,10 +80,12 @@ export default function SettingsScreen() {
                 }
               }} />} />
         </List>
-        <Muted>{allowGPS
-          ? 'With device permission, Flagline uses GPS and compass while open for maps, pins and emergency coordinates.'
-          : 'GPS and compass are off, including on the emergency screen. You can still view maps, place pins by hand and read saved emergency details.'}</Muted>
-        <Muted>Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
+        <Muted>{allowGPS ? 'Used for maps, pins and your emergency position while Flagline is open.' : 'Off everywhere, including the emergency screen.'}</Muted>
+        <LearnMore>
+          <Muted>{allowGPS
+            ? 'Flagline needs the phone’s location permission too. It uses GPS and the compass only while the app is open.'
+            : 'You can still view maps, place pins by hand and read saved emergency details.'} Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
+        </LearnMore>
       </Section>
       {settings && member ? <OnlineBackup /> : null}
       {settings ? <BackupSection /> : null}

@@ -15,7 +15,8 @@ import { usePlanDraft } from '../../../ui/hooks/usePlanDraft';
 import { usePins } from '../../../ui/pins';
 import { TodayCard } from '../../../ui/plan/TodayCard';
 import { Screen } from '../../../ui/Screen';
-import { EmptyState } from '../../../ui/Section';
+import { EmptyState, Section } from '../../../ui/Section';
+import { EmergencyButton } from '../../../ui/EmergencyButton';
 import { useSettings, useVersions } from '../../../ui/store';
 import { makeStyles, useColors } from '../../../ui/appearance';
 import { radii, spacing, touch, typo } from '../../../ui/theme';
@@ -45,13 +46,16 @@ export default function BlockHome() {
   if (!block) return <Screen><EmptyState title="Block not found"><Button title="All blocks" onPress={() => router.dismissTo('/boss')} /></EmptyState></Screen>;
 
   const n = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
-  const action = blockHomeAction({ publishedDay: latest?.content.day, dirty });
+  const action = blockHomeAction({ publishedDay: latest?.content.day, dirty, today: now });
   const confirmed = confirmations.roster.length - confirmations.awaiting.length;
-  const next = action === 'publish'
-    ? { title: `Publish ${n(changes.length, 'change')}`, subtitle: draft ? `Plan for ${fmtDay(draft.content.day)}` : '', to: 'review' }
-    : action === 'plan-first'
-      ? { title: 'Plan the first day', subtitle: 'Draw areas, drop caches, add your crew', to: 'plan' }
-      : undefined;
+  // One main button that follows the day; everything else is a smaller tile or under More.
+  const next = {
+    publish: { title: `Send ${n(changes.length, 'change')}`, subtitle: draft ? `Plan for ${fmtDay(draft.content.day)}` : '', go: () => router.push(`${base}/review`) },
+    'plan-first': { title: 'Plan the first day', subtitle: 'Draw pieces, drop caches, add your crew', go: () => router.push(`${base}/plan`) },
+    'plan-today': { title: 'Plan today', subtitle: latest ? `Starts from the ${fmtDay(latest.content.day)} plan` : '', go: () => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: now } }) },
+    tallies: { title: 'Enter tallies', subtitle: progress?.bagged.trees ? `${progress.bagged.trees.toLocaleString()} trees bagged so far` : 'Count what each planter put in', go: () => router.push(`${base}/tallies`) },
+    edit: { title: 'Edit plan', subtitle: latest ? `For ${fmtDay(latest.content.day)}` : '', go: () => router.push(`${base}/plan`) },
+  }[action];
   const stale = !!latest && latest.content.day < now;
   // A second day is being drafted: today's published plan still needs a way to change.
   const draftingAnotherDay = !!latest && !!draft && dirty && !stale && draft.content.day !== latest.content.day;
@@ -69,27 +73,22 @@ export default function BlockHome() {
             <Ionicons name="chevron-back" size={24} color={styles.meta.color} />
           </Pressable>
         ),
-        headerRight: () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Emergency"
-            style={({ pressed }) => [styles.sos, pressed && styles.pressed]} onPress={() => router.push(`/emergency?blockId=${blockId}`)}>
-            <Text style={styles.sosText}>Emergency</Text>
-          </Pressable>
-        ),
+        headerRight: () => <EmergencyButton blockId={blockId} />,
       }} />
 
       <View style={styles.overview}>
         <Text style={[styles.label, stale && styles.stale]}>
-          {latest ? `${stale ? 'OLD PLAN' : latest.content.day === now ? 'TODAY' : 'UPCOMING'}  ·  V${latest.version}` : 'UNPUBLISHED'}
+          {latest ? stale ? 'Last plan' : latest.content.day === now ? "Today's plan" : 'Next plan' : 'No plan yet'}
         </Text>
         <Text style={styles.big}>{latest ? fmtDay(latest.content.day) : block.name}</Text>
         {latest ? (
           <>
-            <Text style={styles.meta}>Published {fmtDateTime(latest.publishedAt)}{latest.message ? ` · “${latest.message}”` : ''}</Text>
+            <Text style={styles.meta}>Version {latest.version}, sent {fmtDateTime(latest.publishedAt)}{latest.message ? ` · “${latest.message}”` : ''}</Text>
             {confirmations.roster.length > 0 ? (
               <Pressable accessibilityRole="button" accessibilityHint="Open plan sharing and confirmations"
                 style={({ pressed }) => [styles.confirm, pressed && styles.pressed]} onPress={() => router.push(`${base}/share`)}>
                 <View style={styles.confirmRow}>
-                  <Text style={styles.confirmText}>{confirmations.loaded ? `${confirmed} of ${confirmations.roster.length} planters confirmed` : 'Checking confirmations…'}</Text>
+                  <Text style={styles.confirmText}>{confirmations.loaded ? `${confirmed} of ${confirmations.roster.length} planters have opened it` : 'Checking who has it…'}</Text>
                   <Ionicons name="chevron-forward" color={styles.confirmText.color} size={18} />
                 </View>
                 <View style={styles.track}>
@@ -101,65 +100,51 @@ export default function BlockHome() {
         ) : <Text style={styles.meta}>{block.layers.length ? n(block.layers.length, 'map layer') : 'Add a map in Map layers or start with a blank plan.'}</Text>}
       </View>
 
-      {next ? <Button size="big" title={next.title} subtitle={next.subtitle} onPress={() => router.push(`${base}/${next.to}`)} /> : null}
+      <Button size="big" title={next.title} subtitle={next.subtitle} onPress={next.go} />
       {latest && <SyncStatus blockId={blockId} />}
-      {draftingAnotherDay ? <Button variant="secondary" title={`Change the published plan (v${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
-
-      {/* The daytime jobs, biggest and first. */}
-      <View style={styles.tiles}>
-        {latest ? <Tile large icon="cube-outline" title="Log drop" detail="Trees delivered" onPress={() => router.push(`${base}/drops`)} />
-          : <Tile large icon="layers-outline" title="Map layers" detail="Add a block map" onPress={() => router.push(`${base}/layers`)} />}
-        <Tile large icon="download-outline" title="Open crew files" detail="Select one or more" disabled={flow.busy} onPress={flow.pickMany} />
-      </View>
+      {draftingAnotherDay ? <Button variant="secondary" title={`Change the plan already sent (version ${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
       {progress ? <TodayCard day={now} progress={progress} online={online} lastSync={sync.last} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
 
-      <View style={styles.tiles}>
-        {action !== 'plan-first' ? (
-          <Tile
-            icon="map"
-            title={stale && !dirty ? 'Plan today' : 'Edit plan'}
-            onPress={() => router.push(stale && !dirty ? { pathname: '/boss/[blockId]/plan', params: { blockId, day: now } } : `${base}/plan`)}
-          />
-        ) : null}
-        {canPlanTomorrow({ publishedDay: latest?.content.day, dirty, today: now }) ? (
-          <Tile icon="calendar" title="Plan tomorrow" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: shiftDay(now, 1) } })} />
-        ) : null}
-        {latest ? <Tile
-          icon="share"
-          title="Plan delivery"
-          detail={confirmations.awaiting.length ? `${n(confirmations.awaiting.length, 'planter')} not confirmed` : undefined}
-          onPress={() => router.push(`${base}/share`)}
-        /> : null}
-        {latest ? <Tile icon="stats-chart" title="Tallies" onPress={() => router.push(`${base}/tallies`)} /> : null}
-      </View>
+      {/* The other daytime jobs, smaller than the main button. */}
+      {latest ? (
+        <View style={styles.tiles}>
+          {action === 'tallies' || action === 'publish' ? <Tile icon="map" title="Edit plan" onPress={() => router.push(`${base}/plan`)} /> : null}
+          <Tile icon="cube-outline" title="Log drop" detail="Trees delivered" onPress={() => router.push(`${base}/drops`)} />
+          {canPlanTomorrow({ publishedDay: latest.content.day, dirty, today: now }) ? (
+            <Tile icon="calendar" title="Plan tomorrow" onPress={() => router.push({ pathname: '/boss/[blockId]/plan', params: { blockId, day: shiftDay(now, 1) } })} />
+          ) : null}
+        </View>
+      ) : null}
 
-      <List>
-        {/* Once there is a published plan, pins sit in today's card above. */}
-        {progress ? null : <ListRow icon="flag" title={pins.open.length ? `Crew pins (${pins.open.length} open)` : 'Crew pins'} onPress={showPins} />}
-        <ListRow icon="radio" title="Crew radio" onPress={() => router.push(`/mesh?blockId=${blockId}`)} />
-        {latest ? <ListRow icon="layers" title="Map layers" onPress={() => router.push(`${base}/layers`)} /> : null}
-        {latest ? <ListRow icon="time" title="History" onPress={() => router.push(`${base}/history`)} /> : null}
-        <ListRow icon="create" title="Block details" onPress={showDetails} />
-      </List>
+      <Section title="More">
+        <List>
+          {/* Once there is a published plan, pins sit in today's card above. */}
+          {progress ? null : <ListRow icon="flag" title={pins.open.length ? `Crew pins (${pins.open.length} open)` : 'Crew pins'} onPress={showPins} />}
+          {latest ? <ListRow icon="stats-chart" title="Tallies" onPress={() => router.push(`${base}/tallies`)} /> : null}
+          <ListRow icon="download" title="Open crew files" onPress={flow.busy ? () => undefined : flow.pickMany} />
+          <ListRow icon="radio" title="Crew radio" onPress={() => router.push(`/mesh?blockId=${blockId}`)} />
+          <ListRow icon="layers" title="Map layers" onPress={() => router.push(`${base}/layers`)} />
+          {latest ? <ListRow icon="time" title="History" onPress={() => router.push(`${base}/history`)} /> : null}
+          <ListRow icon="create" title="Block details" onPress={showDetails} />
+        </List>
+      </Section>
     </Screen>
   );
 }
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 
-function Tile({ icon, title, detail, large, disabled, onPress }: { icon: IconName; title: string; detail?: string; large?: boolean; disabled?: boolean; onPress: () => void }) {
+function Tile({ icon, title, detail, onPress }: { icon: IconName; title: string; detail?: string; onPress: () => void }) {
   const colors = useColors();
   const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.tile, large && styles.tileLarge, disabled && styles.off, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={large ? 26 : 22} color={colors.primaryInk} />
+      <Ionicons name={icon} size={22} color={colors.primaryInk} />
       <Text style={styles.tileTitle}>{title}</Text>
       {detail ? <Text style={styles.tileDetail} numberOfLines={2}>{detail}</Text> : null}
     </Pressable>
@@ -168,10 +153,8 @@ function Tile({ icon, title, detail, large, disabled, onPress }: { icon: IconNam
 
 const useStyles = makeStyles((colors) => ({
   content: { maxWidth: 700, width: '100%', alignSelf: 'center', gap: spacing.md },
-  sos: { minHeight: touch.min, marginLeft: spacing.sm, paddingHorizontal: spacing.sm, justifyContent: 'center' },
-  sosText: { ...typo.label, color: colors.danger },
   overview: { gap: spacing.xs },
-  label: { ...typo.caption, color: colors.textMuted, letterSpacing: 1.2 },
+  label: { ...typo.subhead, color: colors.textMuted },
   confirm: { minHeight: touch.min, justifyContent: 'center', gap: spacing.sm },
   confirmRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   confirmText: { ...typo.label, flexShrink: 1, color: colors.text },
@@ -183,10 +166,8 @@ const useStyles = makeStyles((colors) => ({
   meta: { ...typo.subhead, color: colors.textMuted },
   stale: { color: colors.warning, fontWeight: '700' },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
-  tile: { flexGrow: 1, flexBasis: '45%', minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
-  tileLarge: { minHeight: 106 },
+  tile: { flexGrow: 1, flexBasis: '30%', minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
   tileTitle: { ...typo.label, color: colors.text },
   tileDetail: { ...typo.subhead, color: colors.textMuted },
-  off: { opacity: 0.45 },
   pressed: { opacity: 0.7 },
 }));

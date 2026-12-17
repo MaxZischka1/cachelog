@@ -64,13 +64,17 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
     logTimer.current = setTimeout(() => setLogRevision((r) => r + 1), LOG_RELOAD_MS);
   }, []);
   const value = useMemo(() => (store ? { store, revision, logRevision, bump } : null), [store, revision, logRevision, bump]);
+  const [showDetail, setShowDetail] = useState(false);
 
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={styles.title}>Could not open the database</Text>
-        <Text style={styles.body}>{error}</Text>
-        <Text style={styles.body}>Nothing has been deleted. If the phone is full, free some space first.</Text>
+        <Text style={styles.title}>Flagline couldn’t open your saved work</Text>
+        <Text style={styles.body}>Nothing has been deleted. If the phone is full, free some space, then try again.</Text>
+        {/* The raw error is for support, not the first thing a planter reads. */}
+        {showDetail ? <Text style={styles.detail} selectable>{error}</Text> : (
+          <Text style={styles.link} accessibilityRole="button" onPress={() => setShowDetail(true)}>Show details</Text>
+        )}
         <Button title="Try again" onPress={() => { setError(null); setAttempt(n => n + 1); }} />
         <Button title="Sign out" variant="secondary" onPress={() => { void signOut().catch(() => undefined); }} />
       </View>
@@ -228,4 +232,6 @@ const useStyles = makeStyles((colors) => ({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, backgroundColor: colors.bg, gap: spacing.lg },
   title: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   body: { fontSize: font.body, color: colors.text, textAlign: 'center' },
+  detail: { fontSize: font.small, color: colors.textMuted, textAlign: 'center' },
+  link: { fontSize: font.body, fontWeight: '700', color: colors.primaryInk, paddingVertical: spacing.md },
 }));

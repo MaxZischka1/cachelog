@@ -10,10 +10,10 @@ describe('blockHomeAction', () => {
     expect(blockHomeAction({ ...base, dirty: true, publishedDay: '2026-12-01' })).toBe('publish');
     expect(blockHomeAction({ ...base, dirty: true, publishedDay: undefined })).toBe('publish');
   });
-  it('shows no main button once a plan is out and nothing is being edited', () => {
-    expect(blockHomeAction(base)).toBeUndefined();
-    expect(blockHomeAction({ ...base, publishedDay: '2026-12-04' })).toBeUndefined();
-    expect(blockHomeAction({ ...base, publishedDay: '2026-12-06' })).toBeUndefined();
+  it('follows the day once a plan is out and nothing is being edited', () => {
+    expect(blockHomeAction(base)).toBe('tallies');
+    expect(blockHomeAction({ ...base, publishedDay: '2026-12-04' })).toBe('plan-today');
+    expect(blockHomeAction({ ...base, publishedDay: '2026-12-06' })).toBe('edit');
   });
 });
 

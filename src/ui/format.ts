@@ -118,3 +118,10 @@ export function safeFileName(s: string): string {
 export function spacingFor(densityPerHa: number): string {
   return (Math.round(Math.sqrt(10000 / densityPerHa) * 10) / 10).toFixed(1);
 }
+
+/** The first phone number written in free text, digits only, for a Call button. */
+export function phoneIn(text: string | undefined): string | undefined {
+  const m = text?.match(/\+?\d[\d\s().-]{6,}\d/);
+  const digits = m?.[0].replace(/[^\d+]/g, '');
+  return digits && digits.replace(/\D/g, '').length >= 7 ? digits : undefined;
+}
