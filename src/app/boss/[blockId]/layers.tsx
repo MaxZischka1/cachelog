@@ -71,11 +71,17 @@ export default function LayersScreen() {
   const doOffline = async () => {
     setProgress(0);
     try {
-      await withProgress('Downloading the map for offline…', (report) => downloadOfflineRegion(block, latest?.content ?? null, (pct) => {
+      const got = await withProgress('Downloading the map for offline…', (report) => downloadOfflineRegion(block, latest?.content ?? null, (pct) => {
         setProgress(pct);
         report({ label: `Downloading the map for offline… ${Math.round(pct)}%`, fraction: pct / 100 });
       }));
-      Alert.alert('Offline map ready', 'The basemap for this block is saved on the phone.');
+      const limited = got && got.skipped > 0;
+      Alert.alert(
+        'Offline map ready',
+        limited
+          ? 'The basemap for this block is saved on the phone. It has less detail here close up, so zoomed-in views stretch the closest level. Your imported block map is not affected.'
+          : 'The basemap for this block is saved on the phone.',
+      );
     } catch (e) {
       showError('Offline download failed', e);
     } finally {
@@ -141,7 +147,7 @@ export default function LayersScreen() {
         <Body>Download the basemap around this block while you still have signal.</Body>
         <Button title={progress !== null ? `Downloading… ${Math.round(progress)}%` : 'Download for offline'} variant="secondary" busy={progress !== null} onPress={doOffline} />
       </Section>
-      <Text style={styles.hint}>GeoPDFs (Avenza, ArcGIS, licensee maps) are drawn on the phone and their block shapes are read from the PDF layers.</Text>
+      <Text style={styles.hint}>GeoPDFs (Avenza, ArcGIS, licensee maps) are drawn on the phone. Shapes found in the PDF layers show as an outline for you to trace your pieces over.</Text>
     </Screen>
   );
 }

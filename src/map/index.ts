@@ -15,11 +15,18 @@ const nativeLibre = mapAvailable && Platform.OS !== 'web';
 /** Both renderers reserve space for screen overlays. */
 export const BlockMap: (props: BlockMapProps) => ReturnType<typeof BlockMapImpl> = nativeLibre ? require('./BlockMap').BlockMap : require('./ImageMap').ImageMap;
 
-export const downloadOfflineRegion: typeof DownloadImpl = nativeLibre
+/**
+ * Save the basemap around the block for use without signal. Full builds keep a MapLibre offline
+ * pack; the picture map (Expo Go) fills its own tile cache. Resolves with how many tiles the
+ * basemap had no picture for (the picture map only), so the screen can say detail is limited.
+ */
+export const downloadOfflineRegion: (...args: Parameters<typeof DownloadImpl>) => Promise<{ skipped: number } | void> = nativeLibre
   ? require('./offline').downloadOfflineRegion
-  : async () => {
-      throw new Error('Offline maps need the full Cachelog build, not Expo Go.');
-    };
+  : Platform.OS === 'web'
+    ? async () => {
+        throw new Error('Saving the map for offline use works in the app on the phone.');
+      }
+    : (block, plan, onProgress) => require('./prefetch').prefetchBasemap(block, plan, onProgress);
 
 export type { BlockMapProps, MapMode } from './BlockMap';
 export { useUserLocation } from './useUserLocation';

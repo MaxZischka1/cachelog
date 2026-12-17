@@ -63,5 +63,5 @@ export async function readTextFile(uri: string): Promise<string> {
 export const MAX_FILE_BYTES = 250 * 1024 * 1024;
 
 export function tooBigMessage(bytes: number): string {
-  return `This file is ${Math.round(bytes / (1024 * 1024))} MB, far too big to be a Cachelog file, so it was not opened. Cachelog plans, crew updates and backups are much smaller.`;
+  return `This file is ${Math.round(bytes / (1024 * 1024))} MB, far too big to be a Flagline file, so it was not opened. Flagline plans, crew updates and backups are much smaller.`;
 }

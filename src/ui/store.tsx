@@ -80,7 +80,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primaryInk} />
-        <Text style={styles.body}>Loading Cachelog…</Text>
+        <Text style={styles.body}>Loading Flagline…</Text>
       </View>
     );
   }

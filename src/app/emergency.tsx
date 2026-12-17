@@ -59,7 +59,7 @@ export default function EmergencyScreen() {
       <View style={styles.me}>
         <Text style={styles.meLabel}>My position (read this out on the radio)</Text>
         <Text style={styles.meValue}>
-          {loc.position ? `${fmtLngLat(loc.position)}${loc.accuracyM != null ? `  ±${Math.round(loc.accuracyM)} m` : ''}` : loc.permission === 'denied' ? 'GPS off · Check Cachelog and device settings' : 'Waiting for GPS…'}
+          {loc.position ? `${fmtLngLat(loc.position)}${loc.accuracyM != null ? `  ±${Math.round(loc.accuracyM)} m` : ''}` : loc.permission === 'denied' ? 'GPS off · Check Flagline and device settings' : 'Waiting for GPS…'}
         </Text>
       </View>
       {loc.position ? (

@@ -1,5 +1,5 @@
 /**
- * Shared "add a map to a block" flow, used by the main Import button, "Open in Cachelog" and the
+ * Shared "add a map to a block" flow, used by the main Import button, "Open in Flagline" and the
  * Map layers screen: import the file, save its layers on the block, offer its shapes as pieces.
  */
 import { newId, nowIso, startWorkingDraft, updateDraft } from '../core/plan';
@@ -15,7 +15,7 @@ import { addPieces } from './planEdits';
 
 const MAP_EXT = new Set(['pdf', 'tif', 'tiff', 'kml', 'kmz', 'geojson', 'shp', 'zip', 'jpg', 'jpeg', 'png']);
 
-/** True for files that are maps (go to the map importer), not Cachelog plan/update files. */
+/** True for files that are maps (go to the map importer), not Flagline plan/update files. */
 export function isMapFileName(name: string): boolean {
   return MAP_EXT.has(extensionOf(name));
 }
@@ -103,10 +103,14 @@ ${instructions}` : instructions, value);
   if (pieces.length > 0) {
     const src = result.kind === 'geopdf' ? result.outline?.name.split(': ').slice(1).join(': ') || 'the map' : 'the file';
     onProgress?.(null);
+    // The crew boss draws the pieces; the map's own shapes are a guess at which layer is the
+    // planting, so they go on the map as an outline to trace and are only added on request.
     const yes = await confirm(
       `Found ${pieces.length} shape${pieces.length === 1 ? '' : 's'} in “${src}”`,
-      'Add them as pieces to the draft plan? You can rename or delete them before publishing.',
-      'Add pieces',
+      "They're on the map as an outline. Draw your pieces over it by hand, or add these shapes as pieces if they're the right ones.",
+      'Add as pieces',
+      false,
+      'Draw them myself',
     );
     if (yes) {
       onProgress?.({ label: 'Adding the pieces…', fraction: 0.9 });

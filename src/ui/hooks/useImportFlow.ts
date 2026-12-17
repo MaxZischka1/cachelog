@@ -21,7 +21,7 @@ import { useBump, useStore } from '../store';
 import { paint, stepStatus, withProgress, type ReportProgress } from '../taskProgress';
 
 /**
- * One way in for every Cachelog file, whether picked in the app or opened from AirDrop / Files:
+ * One way in for every Flagline file, whether picked in the app or opened from AirDrop / Files:
  *  - a plan (from the crew boss): saves the block, the new version and the crew's pins
  *  - crew updates (from a planter): adds their bag-ups, pins and piece statuses
  *  - a suggestion (from another boss or foreman): merges it into the draft for review
@@ -222,7 +222,7 @@ export function useImportFlow() {
         return;
       }
 
-      Alert.alert('Not a Cachelog file', 'Pick a plan, crew update, suggestion or backup file sent from Cachelog, or a block map (PDF, GeoTIFF, KML).');
+      Alert.alert('Not a Flagline file', 'Pick a plan, crew update, suggestion or backup file sent from Flagline, or a block map (PDF, GeoTIFF, KML).');
     },
     [store, bump, unlock],
   );
@@ -242,7 +242,7 @@ export function useImportFlow() {
   );
 
   /**
-   * A map (GeoPDF, GeoTIFF, KML...) rather than a Cachelog file. Crew boss: start a new block from
+   * A map (GeoPDF, GeoTIFF, KML...) rather than a Flagline file. Crew boss: start a new block from
    * it or add it to one. Planters get block maps inside the boss's plan file.
    */
   const handleMap = useCallback(

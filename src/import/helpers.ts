@@ -37,7 +37,7 @@ export function describeGeoPdf(info: GeoPdfInfo | null): string {
     'Convert it to GeoTIFF on a laptop and import the .tif instead: in QGIS, add the PDF as a raster layer and use ' +
     'Raster > Conversion > Translate (save as GeoTIFF), or run: gdal_translate -of GTiff -co COMPRESS=DEFLATE map.pdf map.tif';
   if (!info) {
-    return `This PDF has no georeferencing that Cachelog can read. Place a flat, north-up page with its edge coordinates, or export the original map as a GeoPDF or GeoTIFF.`;
+    return `This PDF has no georeferencing that Flagline can read. Place a flat, north-up page with its edge coordinates, or export the original map as a GeoPDF or GeoTIFF.`;
   }
   const lines = info.pages.map((p) => {
     const [tl, tr, br, bl] = p.corners;
@@ -48,7 +48,7 @@ export function describeGeoPdf(info: GeoPdfInfo | null): string {
     );
   });
   return (
-    `Cachelog found geographic coordinates in this GeoPDF. If its page fails to render, use a GeoTIFF instead. ${how}\n\n` +
+    `Flagline found geographic coordinates in this GeoPDF. If its page fails to render, use a GeoTIFF instead. ${how}\n\n` +
     `Georeference found (lat, lon):\n${lines.join('\n')}`
   );
 }

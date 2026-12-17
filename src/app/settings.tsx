@@ -71,12 +71,12 @@ export default function SettingsScreen() {
                 catch {
                   showError('Could not save location preference', new Error(next
                     ? 'Location stays off. Check available storage and try again.'
-                    : 'Location is off for this session. For lasting protection, turn off location for Cachelog in device settings.'));
+                    : 'Location is off for this session. For lasting protection, turn off location for Flagline in device settings.'));
                 }
               }} />} />
         </List>
         <Muted>{allowGPS
-          ? 'With device permission, Cachelog uses GPS and compass while open for maps, pins and emergency coordinates.'
+          ? 'With device permission, Flagline uses GPS and compass while open for maps, pins and emergency coordinates.'
           : 'GPS and compass are off, including on the emergency screen. You can still view maps, place pins by hand and read saved emergency details.'}</Muted>
         <Muted>Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
       </Section>

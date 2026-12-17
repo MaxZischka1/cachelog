@@ -104,6 +104,7 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
     >
       <Text style={styles.area}>Area: {fmtHa(area)}</Text>
       <TextField label="Name" value={name} onChangeText={setName} placeholder="Piece 1" />
+      <TextField label="Note for the crew" value={notes} onChangeText={setNotes} placeholder="e.g. heavy slash on the north edge" multiline />
       <Text style={styles.label}>Prescription</Text>
       <View style={styles.row}>
         <NumberField style={styles.flex} label="Density" suffix="/ha" value={density} onChange={setDensity} />
@@ -119,7 +120,40 @@ export function PieceSheet({ value, isNew, onSave, onDelete, onClose, speciesOpt
           </View>
         </>
       ) : null}
-      <TextField label="Notes" value={notes} onChangeText={setNotes} placeholder="e.g. heavy slash on the north edge" multiline />
+    </Sheet>
+  );
+}
+
+/**
+ * The note on a piece or cache, written straight after drawing it or from its panel on the map.
+ * Planters see it with their assignment.
+ */
+export function NoteSheet({ target, onSave, onClose }: { target: { title: string; note?: string; isNew?: boolean } | null; onSave: (note: string | undefined) => void; onClose: () => void }) {
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    if (target) setNote(target.note ?? '');
+  }, [target]);
+  const had = !!target?.note;
+  return (
+    <Sheet
+      visible={!!target}
+      title={target ? `Note for ${target.title}` : 'Note'}
+      onClose={onClose}
+      actions={
+        <>
+          <Button title="Save note" disabled={!note.trim() && !had} onPress={() => onSave(note.trim() || undefined)} />
+          <Button title={target?.isNew ? 'Skip' : 'Cancel'} variant="ghost" onPress={onClose} />
+        </>
+      }
+    >
+      <TextField
+        label="What should the crew know?"
+        value={note}
+        onChangeText={setNote}
+        placeholder="e.g. wet ground along the creek, plant to the road edge"
+        multiline
+        autoFocus
+      />
     </Sheet>
   );
 }

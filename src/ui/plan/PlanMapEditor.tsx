@@ -15,7 +15,7 @@ import { makeStyles, useColors } from '../appearance';
 import { font, radius, spacing, typo } from '../theme';
 import { inheritedPiece } from './crewEdits';
 import { AssignSheet, type CrewTarget } from './CrewSheets';
-import { CacheSheet, HazardSheet, PieceSheet } from './FeatureSheets';
+import { CacheSheet, HazardSheet, NoteSheet, PieceSheet } from './FeatureSheets';
 
 type Edit = (fn: (c: PlanContent) => PlanContent) => Promise<void>;
 
@@ -72,6 +72,8 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   const [sketchMenu, setSketchMenu] = useState(false);
   const [mark, setMark] = useState<SketchMark | null>(null);
   const [crew, setCrew] = useState<CrewTarget | null>(null);
+  /** The piece or cache whose note is being written (straight after drawing, or from its panel). */
+  const [noteFor, setNoteFor] = useState<{ type: 'piece' | 'cache'; id: ID; title: string; note?: string; isNew?: boolean } | null>(null);
   const speciesOptions = useMemo(() => speciesFromBlock(block, content), [block, content]);
 
   const run = async (fn: (c: PlanContent) => PlanContent) => {
@@ -105,6 +107,19 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     if (!prescription) return setSheet({ type: 'piece', isNew: true, withCache, value: piece });
     setSelection({ type: 'piece', id: piece.id });
     savePiece(piece, withCache);
+    // Drawn by hand: ask for the note while the piece is fresh in mind. Skip leaves it without one.
+    setNoteFor({ type: 'piece', id: piece.id, title: piece.name, isNew: true });
+  };
+
+  const saveNote = (target: NonNullable<typeof noteFor>, note: string | undefined) => {
+    void run((c) => {
+      if (target.type === 'piece') {
+        const p = c.pieces.find((x) => x.id === target.id);
+        return p ? upsertPiece({ ...p, notes: note })(c) : c;
+      }
+      const k = c.caches.find((x) => x.id === target.id);
+      return k ? upsertCache({ ...k, notes: note })(c) : c;
+    });
   };
 
   const savePiece = (piece: Piece, withCache: boolean) => {
@@ -211,7 +226,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
     'add-hazard-point': 'Tap the map where the hazard is.',
     'draw-piece': 'Tap the corners of the piece, then Done on the map.',
     'draw-hazard-area': 'Tap the corners of the hazard area, then Done on the map.',
-    lasso: 'Drag a finger around the area.',
+    lasso: 'Drag a finger around the piece.',
     sketch: 'Tap where the text should go.',
     move: 'Tap the new spot on the map.',
   };
@@ -219,9 +234,9 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   /** After a lasso: what is this area? */
   const labelArea = async (ring: LngLat[]) => {
     const ha = fmtHa(polygonAreaHa(ring));
-    const what = await chooseSheet(`What is this area? (${ha})`, undefined, [
-      { label: 'Cache area: piece with its own cache', value: 'cache-area' },
+    const what = await chooseSheet(`What did you draw? (${ha})`, undefined, [
       { label: 'Piece', value: 'piece' },
+      { label: 'Piece with its own cache', value: 'cache-area' },
       { label: 'Hazard zone', value: 'hazard', destructive: true },
     ]);
     if (what === 'hazard') {
@@ -290,7 +305,7 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
         {banner ? <Text style={styles.banner}>{banner}</Text> : null}
         {mapReady && tool.kind === 'view' ? (
           <View style={styles.toolbar}>
-            <ToolItem icon="scan-outline" label="Draw area" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw an area by dragging: cache area, piece or hazard zone" />
+            <ToolItem icon="scan-outline" label="Draw piece" main onPress={() => setTool({ kind: 'lasso' })} accessibilityLabel="Draw a piece by dragging a finger around it. You can also make it a hazard zone." />
             <ToolItem icon="cube-outline" label="Cache" onPress={() => setTool({ kind: 'add-cache' })} accessibilityLabel="Add a cache" />
             <ToolItem icon="brush-outline" label="Sketch" accessibilityLabel="Sketch on the map" onPress={() => setSketchMenu(true)} />
             <ToolItem icon="ellipsis-horizontal" label="More" accessibilityLabel="More: add a piece or hazard" onPress={more} />
@@ -306,6 +321,12 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
               <Button size="small" variant="ghost" title="Done" onPress={() => setSelection(null)} />
             </View>
             {selectedInfo.detail ? <Text style={styles.selDetail} numberOfLines={2}>{selectedInfo.detail}</Text> : null}
+            {selection.type === 'cache' || selection.type === 'piece' ? (
+              <NoteLine
+                note={selectedInfo.note}
+                onPress={() => setNoteFor({ type: selection.type as 'cache' | 'piece', id: selection.id, title: selectedInfo.title, note: selectedInfo.note })}
+              />
+            ) : null}
             {selection.type === 'cache' || selection.type === 'piece' ? (
               <Button title="Choose planters" onPress={() => setCrew({ type: selection.type as 'cache' | 'piece', id: selection.id })} />
             ) : null}
@@ -358,6 +379,14 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
           setMark(null);
         }}
       />
+      <NoteSheet
+        target={noteFor}
+        onClose={() => setNoteFor(null)}
+        onSave={(note) => {
+          if (noteFor) saveNote(noteFor, note);
+          setNoteFor(null);
+        }}
+      />
       <AssignSheet target={crew} content={content} onEdit={onEdit} onClose={() => setCrew(null)} />
       <CacheSheet
         value={sheet?.type === 'cache' ? sheet.value : null}
@@ -398,6 +427,25 @@ export function PlanMapEditor({ block, content, onEdit, footer, banner, highligh
   );
 }
 
+/** The note on the selected piece or cache, or a way to add one. */
+function NoteLine({ note, onPress }: { note?: string; onPress: () => void }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={note ? `Note: ${note}. Edit note` : 'Add a note for the crew'}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.noteLine, pressed && { opacity: 0.7 }]}
+    >
+      <Ionicons name={note ? 'document-text-outline' : 'add-circle-outline'} size={20} color={note ? colors.text : colors.primary} />
+      <Text style={[styles.noteText, !note && styles.noteAdd]} numberOfLines={3}>{note ?? 'Add a note for the crew'}</Text>
+      {note ? <Ionicons name="create-outline" size={18} color={colors.textMuted} /> : null}
+    </Pressable>
+  );
+}
+
 /** One compact item of the floating tool pill. */
 function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; main?: boolean; onPress: () => void; accessibilityLabel?: string }) {
   const styles = useStyles();
@@ -410,7 +458,7 @@ function ToolItem({ icon, label, main, onPress, accessibilityLabel }: { icon: Re
   );
 }
 
-function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; movable: boolean } | null {
+function describe(sel: Selection, c: PlanContent): { title: string; detail?: string; note?: string; movable: boolean } | null {
   if (!sel) return null;
   if (sel.type === 'sketch') {
     const mark = c.sketch?.find((item) => item.id === sel.id);
@@ -420,7 +468,7 @@ function describe(sel: Selection, c: PlanContent): { title: string; detail?: str
     const x = c.caches.find((v) => v.id === sel.id);
     if (!x) return null;
     const names = c.planters.filter((p) => c.assignments.some((a) => a.planterId === p.id && a.cacheId === x.id)).map((p) => p.name);
-    return { title: x.name, detail: [fmtCountsInline(x.trees), names.join(', ')].filter(Boolean).join(' · '), movable: true };
+    return { title: x.name, detail: [fmtCountsInline(x.trees), names.join(', ')].filter(Boolean).join(' · '), note: x.notes, movable: true };
   }
   if (sel.type === 'piece') {
     const x = c.pieces.find((v) => v.id === sel.id);
@@ -428,7 +476,7 @@ function describe(sel: Selection, c: PlanContent): { title: string; detail?: str
     const who = c.assignments.filter((a) => a.pieceId === x.id).map((a) => c.planters.find((p) => p.id === a.planterId)?.name).filter(Boolean);
     const rx = x.prescription;
     const spec = [rx?.densityPerHa ? `${rx.densityPerHa}/ha` : null, rx?.spacingM ? `${rx.spacingM} m` : null, rx?.species?.join(', ') || null].filter(Boolean).join(' · ');
-    return { title: x.name, detail: [fmtHa(polygonAreaHa(x.polygon)), spec, who.join(', ') || 'nobody yet'].filter(Boolean).join(' · '), movable: false };
+    return { title: x.name, detail: [fmtHa(polygonAreaHa(x.polygon)), spec, who.join(', ') || 'nobody yet'].filter(Boolean).join(' · '), note: x.notes, movable: false };
   }
   const x = c.hazards.find((v) => v.id === sel.id);
   return x ? { title: `Hazard: ${x.note}`, detail: x.kind === 'area' ? 'Area' : undefined, movable: x.kind === 'point' } : null;
@@ -469,4 +517,7 @@ const useStyles = makeStyles((colors) => ({
   selTitle: { ...typo.headline, flex: 1, color: colors.text },
   selDetail: { fontSize: font.body, color: colors.text },
   selButtons: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  noteLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: spacing.xs },
+  noteText: { flex: 1, fontSize: font.body, color: colors.text },
+  noteAdd: { color: colors.primary, fontWeight: '700' },
 }));
