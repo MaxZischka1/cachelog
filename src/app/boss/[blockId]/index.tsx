@@ -1,4 +1,4 @@
-import { SyncStatus } from '../../../ui/CloudSync';
+import { SyncStatus, useCloudSync } from '../../../ui/CloudSync';
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -34,6 +34,9 @@ export default function BlockHome() {
   const { settings } = useSettings();
   const base = `/boss/${blockId}`;
   const now = today();
+  const sync = useCloudSync();
+  // Published online at least once: planter phones send counts, pins and piece status here.
+  const online = sync.delivered[blockId] !== undefined;
   const progress = useMemo(
     () => (versions && !pins.loading ? dayProgress(versions, pins.log, blockId, now, settings?.deviceId) : null),
     [versions, pins.loading, pins.log, blockId, now, settings?.deviceId],
@@ -101,7 +104,7 @@ export default function BlockHome() {
       {latest && <SyncStatus blockId={blockId} />}
       {draftingAnotherDay ? <Button variant="secondary" title={`Change the plan already sent (version ${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
-      {progress ? <TodayCard day={now} progress={progress} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
+      {progress ? <TodayCard day={now} progress={progress} online={online} lastSync={sync.last} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
 
       {/* The other daytime jobs, smaller than the main button. */}
       {latest ? (

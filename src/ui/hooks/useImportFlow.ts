@@ -205,7 +205,7 @@ export function useImportFlow() {
         report(null);
         const ok = await confirm(
           `Restore ${file.from.userName}'s backup?`,
-          `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.${former ? '\n\nThese bag-ups were logged on another phone of yours. Send my day will include them.' : ''}`,
+          `Made ${fmtDateTime(file.exportedAt)} on a ${file.from.role === 'crew-boss' ? 'crew boss' : 'planter'} phone: ${counts}.\n\nRestoring only adds what this phone is missing. Nothing here is replaced or deleted, and this phone keeps its own name, role and ID.${former ? '\n\nThese bag-ups were logged on another phone of yours. They now count as yours when you sync or share your day.' : ''}`,
           'Restore',
         );
         if (!ok) return;

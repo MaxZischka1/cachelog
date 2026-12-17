@@ -183,7 +183,7 @@ function PlanContent() {
               <>
                 <Text style={styles.rowTitle}>Confirmed on this phone · v{d.latest.version}</Text>
                 <Text style={styles.muted}>Send your day so your crew boss can see the confirmation.</Text>
-                <Button title="Send my day" variant="secondary" busy={updates.sending} onPress={updates.send} />
+                <Button title="Share my day as a file" variant="secondary" busy={updates.sending} onPress={updates.send} />
               </>
             ) : (
               <Button title={`Tell ${d.latest.author} I’ve read it`} subtitle={`Plan version ${d.latest.version}`} busy={saving} onPress={async () => {

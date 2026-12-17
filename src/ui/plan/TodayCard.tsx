@@ -10,8 +10,10 @@ import { font, radii, spacing, tabular, touch, typo } from '../theme';
 
 const n = (count: number, word: string) => `${fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
 
-/** The boss's daytime glance. Every figure carries where it came from; none of it is live. */
-export function TodayCard({ day, progress, onPins, onPieces }: { day: DayString; progress: DayProgress; onPins: () => void; onPieces: () => void }) {
+/** The boss's daytime glance. Every figure carries where it came from; online figures are as of the last sync. */
+export function TodayCard({ day, progress, online = false, lastSync = '', onPins, onPieces }: {
+  day: DayString; progress: DayProgress; online?: boolean; lastSync?: string; onPins: () => void; onPieces: () => void;
+}) {
   const colors = useColors();
   const styles = useStyles();
   const [expanded, setExpanded] = useState(false);
@@ -25,7 +27,9 @@ export function TodayCard({ day, progress, onPins, onPieces }: { day: DayString;
     <View style={styles.card}>
       <View style={styles.block}>
         <Text style={styles.heading} accessibilityRole="header">Today · {fmtDay(day)}</Text>
-        <Text style={styles.source}>From files and radio updates on this phone</Text>
+        <Text style={styles.source}>{online
+          ? `Planter phones send updates online${lastSync ? `, last checked ${lastSync}` : ''}. Radio and shared files add to it.`
+          : 'From radio and shared files on this phone'}</Text>
         {exact ? null : <Text style={styles.warning}>No plan for today. Using the crew and pieces from v{source.version} · {fmtDay(source.content.day)}.</Text>}
         <View style={styles.heroRow}>
           <Text style={styles.hero}>{fmtInt(bagged.trees)}</Text>

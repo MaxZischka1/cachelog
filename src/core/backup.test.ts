@@ -181,8 +181,8 @@ describe('restoring', () => {
 describe('restoreSummary', () => {
   test('warns a planter about bag-ups that keep the old phone\'s name', () => {
     const empty = { blocksAdded: [], versionsAdded: 0, entriesAdded: 4, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: false, notes: [] };
-    expect(restoreSummary(empty, [], { fromAnotherPhone: true, role: 'planter' }).message).toContain('Send my day');
-    expect(restoreSummary(empty, [], { fromAnotherPhone: true, role: 'crew-boss' }).message).not.toContain('Send my day');
+    expect(restoreSummary(empty, [], { fromAnotherPhone: true, role: 'planter' }).message).toContain('a shared file');
+    expect(restoreSummary(empty, [], { fromAnotherPhone: true, role: 'crew-boss' }).message).not.toContain('a shared file');
     expect(restoreSummary(empty, ['x'], { fromAnotherPhone: false, role: 'planter' }).title).toBe('Backup restored, with problems');
   });
 });
@@ -273,7 +273,7 @@ describe('former phone of the same planter', () => {
     expect(isOwnEntry(other, s)).toBe(false);
   });
 
-  test('the summary says Send my day includes them once adopted', () => {
+  test('the summary says sync and shared files include them once adopted', () => {
     const r = { blocksAdded: [], versionsAdded: 0, entriesAdded: 2, draftsAdded: 0, mapsRestored: 0, formerDeviceAdopted: true, notes: [] };
     const msg = restoreSummary(r, [], { fromAnotherPhone: true, role: 'planter' }).message;
     expect(msg).toContain('now count as yours');

@@ -1,4 +1,4 @@
-import { fmtDateTime, fmtDay, fmtInt, fmtTime, phoneIn } from './format';
+import { fmtDateTime, fmtDay, fmtInt, fmtTime, phoneIn, spacingFor } from './format';
 
 // The formatters are built once; they must say exactly what the per-call versions said.
 describe('cached formatters', () => {
@@ -13,6 +13,13 @@ describe('cached formatters', () => {
   it('passes through what it cannot read', () => {
     expect(fmtTime('not a time')).toBe('not a time');
     expect(fmtDay('soon')).toBe('soon');
+  });
+});
+
+describe('spacingFor', () => {
+  it('gives the square spacing for a density', () => {
+    expect(spacingFor(1600)).toBe('2.5');
+    expect(spacingFor(1000)).toBe('3.2');
   });
 });
 

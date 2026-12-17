@@ -44,7 +44,7 @@ export function useSendUpdates(blockId: ID | undefined) {
         await shareTextFile(`${safeFileName(settings.userName)}-${safeFileName(block.name)}-${today()}${LOG_FILE_EXTENSION}`, content, {
           mimeType: 'application/json',
           UTI: 'com.cachelog.file',
-          dialogTitle: 'Send my day',
+          dialogTitle: 'Share my day',
         });
       });
     } catch (e) {
