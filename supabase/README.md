@@ -45,6 +45,8 @@ Run [the field sync migration](migrations/20261215000500_field_sync.sql) after t
 - Planters can send their own counts, corrections targeting their own bag-ups and acknowledgments of published versions. Bosses on that crew can retrieve them in pages of 100. Entry IDs make retries safe. A block row lock serializes writers so a completed page cannot skip an earlier in-flight transaction.
 - Published JSON is limited to 12 MiB and count batches to 100 entries and 1 MiB. Check upstream request limits in staging. There is no automatic retention purge. Establish a deletion and retention process for stored publications, attachments and counts before field rollout.
 
+Apply [migration seven](migrations/20261217000700_counts_after_reassignment.sql) after field sync. A planter still on the crew who was taken off the newest plan for a block can then send the counts they logged there before the change. Without it, those bag-ups fail with "Block unavailable" on every sync.
+
 ## Account deletion and handoff
 
 Apply [migration six](migrations/20261215000600_account_deletion.sql) after field sync. The client verifies a new email code. The parameterless deletion function requires a matching confirmed identity and an active session with OTP proof issued within five minutes. It deletes the caller’s Auth record and cascading sessions, memberships and administrator grants. It also removes the delivery address from publication recipients. Shared plan JSON and count records still include identifiers, names and work history. No retention period or purge policy has been established. Set these with the operator before inviting crews.
