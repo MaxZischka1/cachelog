@@ -17,6 +17,10 @@ import { RadioStatus } from '../ui/RadioStatus';
 import { StoreProvider } from '../ui/store';
 import { useColors } from '../ui/appearance';
 import { typo } from '../ui/theme';
+import { ErrorScreen } from '../ui/ErrorScreen';
+
+/** A drawing error shows a recovery screen instead of closing the app. */
+export { ErrorScreen as ErrorBoundary };
 
 export default function RootLayout() {
   const colors = useColors();

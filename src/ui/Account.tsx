@@ -3,7 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Text, View } from 'react-native';
 import * as api from '../core/account';
-import { workspaceFor, type Membership } from '../core/fieldAccess';
+import { grantFresh, workspaceFor, type Membership } from '../core/fieldAccess';
 import { Context } from './accountContext';
 import { useColors } from './appearance';
 import { Button } from './Button';
@@ -36,6 +36,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
   const [roster, setRoster] = useState<Roster & { db: string }>();
   const [readAttempt, setReadAttempt] = useState(0);
   const [error, setError] = useState('');
+  const [signInNeeded, setSignInNeeded] = useState(false);
   const session = useRef<api.Session | null>(null);
   const saved = useRef<Saved | null>(null);
   const queue = useRef(Promise.resolve());
@@ -51,8 +52,21 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     setDirectory(null);
     setRoster(undefined);
     setError('');
+    setSignInNeeded(false);
     await write(null);
   }, []);
+  // The server refused the saved sign-in. With field records open, keep them open: a crew out of
+  // coverage must still be able to log and tally. Online actions stay blocked until the person
+  // signs in again, which reopens the same workspace for the same account, company, crew and role.
+  const lost = useCallback(async () => {
+    const current = saved.current;
+    if (!web && current && workspace(current)) {
+      session.current = null;
+      saved.current = { ...current, refresh: '' };
+      setSignInNeeded(true);
+      await write(saved.current).catch(() => undefined);
+    } else await clear();
+  }, [clear]);
   const signOut = useCallback(() => enqueue(async () => {
     const token = session.current?.access;
     await clear();
@@ -61,6 +75,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
 
   const connect = useCallback(async () => {
     if (!saved.current) throw new Error('Please sign in again.');
+    if (!saved.current.refresh) throw new api.InvalidSession();
     if (!session.current || session.current.expiresAt < Date.now() + 60000) {
       const next = await api.renew(saved.current.refresh);
       if (next.id !== saved.current.id) throw new api.InvalidSession();
@@ -102,13 +117,13 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
         await api.logoutOthers(await connect());
       } catch (e) {
         if (e instanceof api.InvalidSession) {
-          await clear();
-          setError(e.message);
+          await lost();
+          if (!saved.current?.refresh) setError(e.message);
         }
         throw e;
       }
     });
-  }, [clear, connect, enqueue]);
+  }, [lost, connect, enqueue]);
 
   const rpc = useCallback(<T,>(name: string, args: Record<string, unknown>) => {
     const owner = saved.current?.id;
@@ -134,11 +149,11 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
         }
         return result;
       } catch (e) {
-        if (e instanceof api.InvalidSession) await clear();
+        if (e instanceof api.InvalidSession) await lost();
         throw e;
       }
     });
-  }, [clear, connect, enqueue]);
+  }, [lost, connect, enqueue]);
 
   const refresh = useCallback(async () => {
     const d = await rpc<api.Directory>('directory', {});
@@ -159,7 +174,9 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     read().then(async raw => {
       if (disposed) return;
       const data: Saved | 'offline' | null = raw ? JSON.parse(raw) : null;
-      if (!data || data === 'offline' || !data.id || !data.refresh) {
+      // A sign-in the server refused keeps an empty refresh token and the cached crew, so the
+      // field records stay open offline (native only; the web client always rechecks).
+      if (!data || data === 'offline' || !data.id || (!data.refresh && (web || !data.member))) {
         setState(null);
         return;
       }
@@ -171,6 +188,7 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
         if (cached) setRoster({ db, members: JSON.parse(cached) });
       }
       saved.current = user;
+      setSignInNeeded(!user.refresh);
       if (db && user.member) setDirectory({ membership: user.member, companies: [], adminCompanies: [] });
       setState(user);
       check();
@@ -191,13 +209,15 @@ export function AccountGate({ children }: { children: (db: string) => React.Reac
     }
     saved.current = next;
     session.current = user;
+    setSignInNeeded(false);
     setError('');
     setState(next);
     check();
   }} />;
   const db = workspace(state);
   const members = db && roster?.db === db ? roster.members : [];
-  return <Context.Provider value={{ rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut, signOutOthers, deleteAccount }}>
+  const accessFresh = !signInNeeded && grantFresh(state?.member, state?.checked ?? 0);
+  return <Context.Provider value={{ signInNeeded, accessFresh, rosterReady: !!db && roster?.db === db, userId: state?.id ?? '', verifiedAt: state?.checked ?? 0, members, email: state?.email ?? null, directory, refresh, rpc, signOut, signOutOthers, deleteAccount }}>
     {db ? <React.Fragment key={db}>{children(db)}</React.Fragment>
       : directory && !directory.membership?.crewId ? <Organization />
       : <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center', padding: 24, gap: 18 }}>
