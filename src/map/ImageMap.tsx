@@ -27,6 +27,8 @@ import { basemapFor, COLORS } from './style';
 import { isValidLngLat } from './geo';
 import { lassoToRing, segDist, strokeToLine } from './simplify';
 import { useUserLocationInternal } from './useUserLocation';
+import { edgeMidpoints, pickHandle, ringCrossesItself, tapAction } from './ringEdit';
+import { drawHint, useRingEdit } from './useRingEdit';
 
 /** Screen-space tap radius for markers: 52 px square, generous for gloves. */
 const HIT_PX = 26;
@@ -124,6 +126,8 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   const loc = props.userLocation ?? ownLocation;
   const [view, setView] = useState<{ w: number; h: number } | null>(null);
   const [draft, setDraft] = useState<LngLat[]>([]);
+  const ringEdit = useRingEdit(mode);
+  const editRing = ringEdit.state.ring;
   /** Lasso being dragged, in picture points. */
   const [lasso, setLasso] = useState<Pt[]>([]);
   const lassoRef = useRef<Pt[]>([]);
@@ -347,6 +351,12 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       case 'draw-polygon':
         setDraft((d) => [...d, ll]);
         return;
+      case 'edit-polygon': {
+        const hit = pickHandle([x, y], editRing.map(toScreen), edgeMidpoints(editRing).map(toScreen), HIT_PX);
+        const action = tapAction(ringEdit.state, hit, ll);
+        if (action) ringEdit.dispatch(action);
+        return;
+      }
       default:
         break;
     }
@@ -521,6 +531,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
   };
 
   const drawing = mode.kind === 'draw-polygon';
+  const editing = mode.kind === 'edit-polygon';
 
   // ---- labels: which names fit without piling up ----
   const cam = { scale, tx, ty, fit: fitSv };
@@ -590,7 +601,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
             ? 'Add a map layer to place caches, draw pieces and mark hazards.'
             : 'Ask your crew boss for a plan file that includes the block map.'}
         </Text>
-        {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' ? (
+        {mode.kind === 'draw-freehand' || mode.kind === 'draw-polygon' || mode.kind === 'edit-polygon' ? (
           <Pressable accessibilityRole="button" onPress={mode.onCancel} style={[ctl.emptyAction, { backgroundColor: day.surfaceRaised }]}>
             <Text style={ctl.bannerText}>Cancel drawing</Text>
           </Pressable>
@@ -662,6 +673,9 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               {draft.length > 1 ? (
                 <Polyline points={poly(draft.length > 2 ? [...draft, draft[0]] : draft)} fill={draft.length > 2 ? COLORS.draft : 'none'} fillOpacity={0.15} stroke={COLORS.draft} strokeWidth={sw(3)} />
               ) : null}
+              {editing && editRing.length > 1 ? (
+                <Polygon points={poly(editRing)} fill={COLORS.draft} fillOpacity={0.15} stroke={ringEdit.crosses ? COLORS.hazardAreaLine : COLORS.draft} strokeWidth={sw(3)} />
+              ) : null}
             </Svg>
           </Animated.View>
 
@@ -721,6 +735,22 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
               <View style={[styles.vertex, i === 0 && styles.vertexFirst]} />
             </Marker>
           ))}
+          {editing
+            ? edgeMidpoints(editRing).map((p, i) => (
+                <Marker key={`m${i}`} at={toPx(p)} {...cam} minK={0.9} h={20}>
+                  <View style={styles.midHandle}>
+                    <Ionicons name="add" size={14} color={COLORS.draft} />
+                  </View>
+                </Marker>
+              ))
+            : null}
+          {editing
+            ? editRing.map((p, i) => (
+                <Marker key={`e${i}`} at={toPx(p)} {...cam} minK={0.9} h={i === ringEdit.state.sel ? 30 : 22}>
+                  <View style={[styles.vertex, styles.editVertex, i === ringEdit.state.sel && styles.vertexPicked]} />
+                </Marker>
+              ))
+            : null}
           {me && mePx && !offMap ? (
             <Marker at={toPx(me)} {...cam} minK={0.8} h={ME_HALO_PX}>
               <View style={styles.meHalo}>
@@ -731,14 +761,14 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
         </View>
       </GestureDetector>
 
-      {drawing || freehand ? (
+      {drawing || freehand || editing ? (
         <View style={[ctl.banner, { top: insets.top + 10 }]} pointerEvents="none">
           <Text style={ctl.bannerText}>
             {freehand
               ? lassoHint ?? (openStroke ? 'Drag to draw a line. Two fingers move the map.' : 'Drag around the area. Two fingers move the map.')
-              : draft.length < 3
-                ? `Tap to add corners (${draft.length}/3 minimum)`
-                : `${draft.length} corners. Tap Done when finished`}
+              : editing
+                ? ringEdit.hint
+                : drawHint(draft)}
           </Text>
         </View>
       ) : mode.kind === 'view' && offMap && me && mapCentre ? (
@@ -749,7 +779,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       ) : null}
 
       {/* Keep the map clear above one row of destinations. Drawing owns the bottom edge. */}
-      {!drawing && mode.kind !== 'draw-freehand' && (
+      {!drawing && !editing && mode.kind !== 'draw-freehand' && (
         <View style={[ctl.destinations, { marginBottom: insets.bottom + 34 }]}>
           {cacheTarget ? <RoundButton icon="flag-outline" label="Center on my assigned cache" onPress={() => focusPoint(toPx(cacheTarget))} /> : null}
           {planRect && firstView.w < cw * 0.98 ? <RoundButton icon="contract-outline" label="Zoom to the plan" onPress={() => fitAll(true)} /> : null}
@@ -789,13 +819,26 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
           <BarButton
             label="Done"
             primary
-            disabled={draft.length < 3}
+            disabled={draft.length < 3 || ringCrossesItself(draft)}
             onPress={() => {
               const ring = draft;
               setDraft([]);
               mode.onDone(ring);
             }}
           />
+        </View>
+      ) : null}
+
+      {mode.kind === 'edit-polygon' ? (
+        <View style={[ctl.drawBar, { marginBottom: insets.bottom }]} pointerEvents="box-none">
+          <BarButton label="Cancel" onPress={mode.onCancel} />
+          <BarButton label="Undo" disabled={ringEdit.state.past.length === 0} onPress={() => ringEdit.dispatch({ type: 'undo' })} />
+          {ringEdit.state.sel !== null ? (
+            <BarButton label="Delete" disabled={!ringEdit.canDelete} onPress={() => ringEdit.dispatch({ type: 'delete' })} />
+          ) : (
+            <BarButton label="Redo" disabled={ringEdit.state.future.length === 0} onPress={() => ringEdit.dispatch({ type: 'redo' })} />
+          )}
+          <BarButton label="Done" primary disabled={!ringEdit.canDone} onPress={() => mode.onDone(editRing)} />
         </View>
       ) : null}
     </View>
@@ -887,6 +930,9 @@ const styles = StyleSheet.create({
   resolved: { opacity: 0.45 },
   vertex: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', borderWidth: 3, borderColor: COLORS.draft },
   vertexFirst: { width: 24, height: 24, borderRadius: 12 },
+  editVertex: { width: 22, height: 22, borderRadius: 11 },
+  vertexPicked: { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.draft, borderColor: '#fff' },
+  midHandle: { width: 20, height: 20, borderRadius: 10, backgroundColor: '#fff', borderWidth: 1.5, borderColor: COLORS.draft, alignItems: 'center', justifyContent: 'center', opacity: 0.9 },
   meHalo: { width: ME_HALO_PX, height: ME_HALO_PX, borderRadius: ME_HALO_PX / 2, backgroundColor: 'rgba(10,132,255,0.25)', alignItems: 'center', justifyContent: 'center' },
   me: { width: 16, height: 16, borderRadius: 8, backgroundColor: '#0A84FF', borderWidth: 3, borderColor: '#fff' },
 });

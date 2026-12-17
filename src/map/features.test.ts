@@ -130,3 +130,13 @@ describe('selectionFromFeatures', () => {
     expect(selectionFromFeatures([])).toBeNull();
   });
 });
+
+describe('buildEditFeatures', () => {
+  const { buildEditFeatures } = jest.requireActual('./features') as typeof import('./features');
+  it('marks the picked corner and puts a "+" on every edge', () => {
+    const f = buildEditFeatures([[0, 0], [1, 0], [1, 1]], 1);
+    expect(f.corners.features.map((x) => x.properties?.picked)).toEqual([false, true, false]);
+    expect(f.mids.features.map((x) => (x.geometry as { coordinates: number[] }).coordinates)).toEqual([[0.5, 0], [1, 0.5], [0.5, 0.5]]);
+    expect(f.shape.features[0].geometry.type).toBe('Polygon');
+  });
+});
