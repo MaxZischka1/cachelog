@@ -23,7 +23,7 @@ import { declutterLabels, fitRect, markerScale, type Insets, type LabelBox, type
 import { looseCamera, mapZoomLimits } from './loose';
 import { TileLayer } from './TileLayer';
 import { byCentre, formatDistance, formatFar, makeFrame, niceDistance, tilesInView, tileZoomFor, viewKey, type MapFrame, type TileRef } from './tiles';
-import { BASEMAP_TILES, COLORS } from './style';
+import { basemapFor, COLORS } from './style';
 import { isValidLngLat } from './geo';
 import { lassoToRing, segDist, strokeToLine } from './simplify';
 import { useUserLocationInternal } from './useUserLocation';
@@ -161,6 +161,13 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
 
   // Content space: north-up Web Mercator, as wide as the view at scale 1. The picture is placed in it rotated by its georeference.
   const frame: MapFrame | null = useMemo(() => (corners && view ? makeFrame(corners, view.w) : null), [corners, view?.w]);
+  /** NRCan's basemap for a block in Canada, USGS elsewhere; picked once from the block's middle. */
+  const basemap = useMemo(
+    () => basemapFor(corners ? [corners.reduce((a, c) => a + c[0], 0) / corners.length, corners.reduce((a, c) => a + c[1], 0) / corners.length] : null),
+    [corners],
+  );
+  const bmMinZ = basemap.minZoom;
+  const bmMaxZ = basemap.maxZoom;
   const cw = view?.w ?? 1;
   const ch = frame ? frame.h : cw;
   const toPx = useCallback((ll: LngLat): Pt => (frame ? frame.toPx(ll) : [0, 0]), [frame]);
@@ -293,11 +300,11 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     if (!frame || !view) return;
     const s = scale.value;
     if (!(s > 0)) return;
-    const z = tileZoomFor(s, frame.mpu, BASEMAP_TILES.minZoom, BASEMAP_TILES.maxZoom);
+    const z = tileZoomFor(s, frame.mpu, bmMinZ, bmMaxZ);
     const win = { x0: -tx.value / s, y0: -ty.value / s, x1: (view.w - tx.value) / s, y1: (view.h - ty.value) / s };
     const next = byCentre(tilesInView(frame, z, win, 1, 80), frame, (win.x0 + win.x1) / 2, (win.y0 + win.y1) / 2);
     setTiles((prev) => (prev.length === next.length && prev.every((t, i) => t.z === next[i].z && t.x === next[i].x && t.y === next[i].y) ? prev : next));
-  }, [frame, view, scale, tx, ty]);
+  }, [frame, view, scale, tx, ty, bmMinZ, bmMaxZ]);
   useEffect(() => {
     refreshTiles();
   }, [refreshTiles]);
@@ -308,13 +315,13 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
     () => {
       if (!tileFrame || !(viewW > 0)) return '';
       const s = scale.value;
-      const z = tileZoomFor(s, tileFrame.mpu, BASEMAP_TILES.minZoom, BASEMAP_TILES.maxZoom);
+      const z = tileZoomFor(s, tileFrame.mpu, bmMinZ, bmMaxZ);
       return viewKey(tileFrame.ox, tileFrame.oy, tileFrame.mpu, z, { x0: -tx.value / s, y0: -ty.value / s, x1: (viewW - tx.value) / s, y1: (viewH - ty.value) / s });
     },
     (cur, prev) => {
       if (cur !== prev && cur !== '') runOnJS(refreshTiles)();
     },
-    [tileFrame?.ox, tileFrame?.oy, tileFrame?.mpu, viewW, viewH, refreshTiles],
+    [tileFrame?.ox, tileFrame?.oy, tileFrame?.mpu, viewW, viewH, refreshTiles, bmMinZ, bmMaxZ],
   );
 
   // ---- taps ----
@@ -606,7 +613,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
       <GestureDetector gesture={gesture}>
         <View style={StyleSheet.absoluteFill} collapsable={false}>
           <Animated.View style={[styles.content, { width: cw, height: ch }, contentStyle]}>
-            {frame ? <TileLayer src={BASEMAP_TILES} frame={frame} tiles={tiles} /> : null}
+            {frame ? <TileLayer src={basemap} frame={frame} tiles={tiles} /> : null}
             {frame && picture && !imgFailed ? (
               <Image
                 source={{ uri: picture.imageUri }}
@@ -766,7 +773,7 @@ export function ImageMap(props: BlockMapProps): JSX.Element {
         </View>
       ) : null}
       <View style={[ctl.credit, { marginBottom: insets.bottom + 6 }]} pointerEvents="none">
-        <Text style={ctl.creditText}>{BASEMAP_TILES.attribution}</Text>
+        <Text style={ctl.creditText}>{basemap.attribution}</Text>
       </View>
 
       {mode.kind === 'draw-freehand' ? (

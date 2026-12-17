@@ -1,11 +1,12 @@
 /**
  * Offline basemap for the picture map (Expo Go and other builds without MapLibre): download the
  * tiles around the block into the same on-phone tile cache the map reads from, so the area shows
- * without signal. Tiles the server does not have (USGS stops at zoom 12 in Canada) are skipped.
+ * without signal, from the same basemap the map shows there (NRCan in Canada, USGS elsewhere). Tiles
+ * the server does not have are skipped.
  */
 import type { Block, PlanContent } from '../core/types';
 import { blockBounds, padBounds, type Bounds } from './geo';
-import { BASEMAP_TILES, OFFLINE_MAX_ZOOM, OFFLINE_MIN_ZOOM, OFFLINE_PAD_M } from './style';
+import { basemapFor, OFFLINE_MAX_ZOOM, OFFLINE_MIN_ZOOM, OFFLINE_PAD_M } from './style';
 import type { TileRef, TileSource } from './tiles';
 
 /** More than this is not a block; refuse rather than fill the phone. */
@@ -46,12 +47,14 @@ export async function prefetchBasemap(
   block: Block,
   plan: PlanContent | null,
   onProgress?: (pct: number) => void,
-  src: TileSource = BASEMAP_TILES,
+  src?: TileSource,
   fetchTile: (src: TileSource, t: TileRef) => Promise<string | null> = (s, t) => require('./tileCache').tileUri(s, t),
 ): Promise<PrefetchResult> {
   const b = blockBounds(block, plan);
   if (!b) throw new Error('Nothing to download yet: import a block map or draw a piece first.');
-  const tiles = tilesForBounds(padBounds(b, OFFLINE_PAD_M), Math.max(OFFLINE_MIN_ZOOM, src.minZoom), Math.min(OFFLINE_MAX_ZOOM, src.maxZoom));
+  const [[w, s], [e, n]] = b;
+  const source = src ?? basemapFor([(w + e) / 2, (s + n) / 2]);
+  const tiles = tilesForBounds(padBounds(b, OFFLINE_PAD_M), Math.max(OFFLINE_MIN_ZOOM, source.minZoom), Math.min(OFFLINE_MAX_ZOOM, source.maxZoom));
   if (tiles.length > MAX_PREFETCH_TILES) {
     throw new Error(`This block's area is too large to save offline (${tiles.length} map tiles). Remove any map layer that covers far more than the block.`);
   }
@@ -60,7 +63,7 @@ export async function prefetchBasemap(
   onProgress?.(0);
   await Promise.all(
     tiles.map(async (t) => {
-      const uri = await fetchTile(src, t);
+      const uri = await fetchTile(source, t);
       if (uri) saved += 1;
       done += 1;
       onProgress?.(Math.round((done / tiles.length) * 100));
