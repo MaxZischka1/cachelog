@@ -47,6 +47,8 @@ Run [the field sync migration](migrations/20261215000500_field_sync.sql) after t
 
 Apply [migration seven](migrations/20261217000700_counts_after_reassignment.sql) after field sync. A planter still on the crew who was taken off the newest plan for a block can then send the counts they logged there before the change. Without it, those bag-ups fail with "Block unavailable" on every sync.
 
+Migration eight adds an online copy of each crew boss phone (`save_phone_backup`, `list_phone_backups`, `fetch_phone_backup`). A boss phone's own tallies, corrections and pins exist nowhere else, so a lost phone used to lose the season's payroll records. The copy is the app's whole-phone backup without map pictures, capped at 10 MB. It is keyed by account, crew and phone ID, so a replacement phone's empty first upload never overwrites the lost phone's copy; the five most recent phones are kept. Only the owner can list or download a copy, and only while they are a crew boss on that crew. Deleting the account deletes its copies. Restoring uses the normal backup restore, which only adds missing records.
+
 ## Account deletion and handoff
 
 Apply [migration six](migrations/20261215000600_account_deletion.sql) after field sync. The client verifies a new email code. The parameterless deletion function requires a matching confirmed identity and an active session with OTP proof issued within five minutes. It deletes the caller’s Auth record and cascading sessions, memberships and administrator grants. It also removes the delivery address from publication recipients. Shared plan JSON and count records still include identifiers, names and work history. No retention period or purge policy has been established. Set these with the operator before inviting crews.
@@ -65,4 +67,5 @@ npm install --prefix "$test_dir" --no-save @electric-sql/pglite@0.6.3
 NODE_PATH="$test_dir/node_modules" node supabase/tests/organizations.cjs
 NODE_PATH="$test_dir/node_modules" node supabase/tests/provision-company.cjs
 NODE_PATH="$test_dir/node_modules" node supabase/tests/account-deletion.cjs
+NODE_PATH="$test_dir/node_modules" node supabase/tests/phone-backups.cjs
 ```

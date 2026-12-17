@@ -38,6 +38,7 @@ test('offline publication retries the original snapshot after block edits and a 
   const payloads: unknown[] = [];
   const rpc = async <T>(name: string, args: Record<string, unknown>): Promise<T> => {
     if (name === 'pull_counts') return { entries: [], cursor: 0 } as T;
+    if (name === 'save_phone_backup') return { ok: true } as T;
     payloads.push(args.p_file);
     if (payloads.length === 1) throw new Error('reply lost');
     return { ok: true } as T;
