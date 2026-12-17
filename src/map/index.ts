@@ -18,7 +18,7 @@ export const BlockMap: (props: BlockMapProps) => ReturnType<typeof BlockMapImpl>
 export const downloadOfflineRegion: typeof DownloadImpl = nativeLibre
   ? require('./offline').downloadOfflineRegion
   : async () => {
-      throw new Error('Offline maps need the full Cachelog build, not Expo Go.');
+      throw new Error('Offline maps need the full Flagline build, not Expo Go.');
     };
 
 export type { BlockMapProps, MapMode } from './BlockMap';

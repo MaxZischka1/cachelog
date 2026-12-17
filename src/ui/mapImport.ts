@@ -1,5 +1,5 @@
 /**
- * Shared "add a map to a block" flow, used by the main Import button, "Open in Cachelog" and the
+ * Shared "add a map to a block" flow, used by the main Import button, "Open in Flagline" and the
  * Map layers screen: import the file, save its layers on the block, offer its shapes as pieces.
  */
 import { newId, nowIso, startWorkingDraft, updateDraft } from '../core/plan';
@@ -15,7 +15,7 @@ import { addPieces } from './planEdits';
 
 const MAP_EXT = new Set(['pdf', 'tif', 'tiff', 'kml', 'kmz', 'geojson', 'shp', 'zip', 'jpg', 'jpeg', 'png']);
 
-/** True for files that are maps (go to the map importer), not Cachelog plan/update files. */
+/** True for files that are maps (go to the map importer), not Flagline plan/update files. */
 export function isMapFileName(name: string): boolean {
   return MAP_EXT.has(extensionOf(name));
 }

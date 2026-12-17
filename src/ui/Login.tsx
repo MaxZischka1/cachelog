@@ -59,13 +59,13 @@ export function Login({ onLogin, message }: {
     ? link ? 'Copy the unopened link from the email to ' + address + ' and paste it here.'
       : recover ? 'If ' + address + ' has an account, enter the latest code from your inbox.'
       : 'Enter the sign-in code sent to ' + address + '.'
-    : recover ? 'Enter the email you used for Cachelog. This won’t create a new account.'
+    : recover ? 'Enter the email you used for Flagline. This won’t create a new account.'
       : 'Use your own email to join your company or open your assigned crew.';
   return <SafeAreaView edges={['top']} style={styles.page}>
     <Screen style={styles.content}>
       <Ridgeline height={short || sent ? 110 : 184} />
       <View style={styles.form}>
-        <Text style={styles.brand} accessibilityRole="header">{sent ? 'Check your email' : recover ? 'Recover account' : 'Cachelog'}</Text>
+        <Text style={styles.brand} accessibilityRole="header">{sent ? 'Check your email' : recover ? 'Recover account' : 'Flagline'}</Text>
         <Text style={styles.intro}>{intro}</Text>
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>{sent ? (link ? 'Sign-in link' : 'Sign-in code') : 'Email address'}</Text>

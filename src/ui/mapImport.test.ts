@@ -17,7 +17,7 @@ describe('isMapFileName', () => {
     expect(isMapFileName('Prescription #14 25% slope.pdf')).toBe(true);
     expect(isMapFileName('file:///var/mobile/Inbox/Map%2Epdf?source=files')).toBe(true);
   });
-  it('leaves Cachelog files to the plan importer', () => {
+  it('leaves Flagline files to the plan importer', () => {
     expect(isMapFileName('Block 7 v3.cachelog')).toBe(false);
     expect(isMapFileName('sam-block7.updates.cachelog')).toBe(false);
   });

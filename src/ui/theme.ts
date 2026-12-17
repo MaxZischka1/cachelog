@@ -1,5 +1,5 @@
 /**
- * Cachelog theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
+ * Flagline theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
  * with the same keys. No neon accent: the main action is simply the brightest (night) or darkest
  * (day) solid shape on the screen. Solid edges and high-contrast text for glare and gloves.
  *

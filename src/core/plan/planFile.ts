@@ -36,7 +36,7 @@ export function serializePlanFile(f: PlanFile): string {
 
 // ---------- validation ----------
 
-const NOT_A_PLAN = "This file isn't a Cachelog plan. Ask your crew boss to send the plan again from Cachelog.";
+const NOT_A_PLAN = "This file isn't a Flagline plan. Ask your crew boss to send the plan again from Flagline.";
 
 /** Thrown internally with a short plain-language detail; wrapped into a PlanFileError. */
 class Damaged extends Error {}
@@ -260,7 +260,7 @@ export function parsePlanFile(text: string): PlanFile {
   }
   if (!isObj(raw) || raw.format !== PLAN_FILE_FORMAT) throw new PlanFileError(NOT_A_PLAN);
   if (typeof raw.formatVersion === 'number' && raw.formatVersion > PLAN_FILE_FORMAT_VERSION) {
-    throw new PlanFileError('This plan was made with a newer version of Cachelog. Update the app, then open the plan again.');
+    throw new PlanFileError('This plan was made with a newer version of Flagline. Update the app, then open the plan again.');
   }
   try {
     if (raw.formatVersion !== PLAN_FILE_FORMAT_VERSION) throw new Damaged('the file version is unknown');
@@ -337,9 +337,9 @@ export function parseSuggestion(text: string): PlanSuggestion {
   } catch {
     throw new PlanFileError("This suggestion file couldn't be read. Ask for it to be sent again.");
   }
-  if (!isObj(raw) || raw.format !== 'cachelog-suggestion') throw new PlanFileError("This file isn't a Cachelog plan suggestion.");
+  if (!isObj(raw) || raw.format !== 'cachelog-suggestion') throw new PlanFileError("This file isn't a Flagline plan suggestion.");
   if (typeof raw.formatVersion === 'number' && raw.formatVersion > 1) {
-    throw new PlanFileError('This suggestion was made with a newer version of Cachelog. Update the app, then open it again.');
+    throw new PlanFileError('This suggestion was made with a newer version of Flagline. Update the app, then open it again.');
   }
   try {
     str(raw.blockId, 'the block id', { nonEmpty: true });
@@ -357,10 +357,10 @@ export function parseSuggestion(text: string): PlanSuggestion {
   return raw as unknown as PlanSuggestion;
 }
 
-/** Which kind of Cachelog file this is, so one Import button (or tapping an AirDropped file) can route it. */
+/** Which kind of Flagline file this is, so one Import button (or tapping an AirDropped file) can route it. */
 export type CachelogFileKind = 'plan' | 'updates' | 'suggestion' | 'backup' | 'unknown';
 export function sniffFile(text: string): CachelogFileKind {
-  // Every Cachelog file is a JSON object; anything else (a photo, a video) is refused without parsing.
+  // Every Flagline file is a JSON object; anything else (a photo, a video) is refused without parsing.
   if (!/^[\s﻿]*\{/.test(text.slice(0, 16))) return 'unknown';
   // The format marker is the first key; avoid parsing multi-megabyte plan files twice.
   const head = text.slice(0, 200);
