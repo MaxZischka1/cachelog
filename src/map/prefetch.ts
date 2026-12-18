@@ -24,12 +24,17 @@ function tileY(lat: number, z: number): number {
 }
 
 /** Every Web Mercator tile covering the box, from minZ to maxZ, coarse levels first. Pure. */
-export function tilesForBounds([[w, s], [e, n]]: Bounds, minZ: number, maxZ: number): TileRef[] {
+export function tilesForBounds([[w, s], [e, n]]: Bounds, minZ: number, maxZ: number, limit = Infinity): TileRef[] {
   const out: TileRef[] = [];
   for (let z = minZ; z <= maxZ; z++) {
     const last = 2 ** z - 1;
     const x0 = Math.max(0, tileX(w, z)), x1 = Math.min(last, tileX(e, z));
     const y0 = Math.max(0, tileY(n, z)), y1 = Math.min(last, tileY(s, z));
+    // Reject oversized imports before allocating millions of tile objects.
+    const count = Math.max(0, x1 - x0 + 1) * Math.max(0, y1 - y0 + 1);
+    if (out.length + count > limit) {
+      throw new Error('This area is too large to save offline. Remove map layers that extend far beyond the block.');
+    }
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) out.push({ z, x, y });
   }
   return out;
@@ -50,16 +55,18 @@ export async function prefetchBasemap(
   plan: PlanContent | null,
   onProgress?: (pct: number) => void,
   src?: TileSource,
-  fetchTile: (src: TileSource, t: TileRef) => Promise<string | null> = (s, t) => require('./tileCache').tileUri(s, t),
+  fetchTile: (src: TileSource, t: TileRef) => Promise<string | null> = (s, t) => require('./tileCache').tileUri(s, t, { retry: true }),
 ): Promise<PrefetchResult> {
   const b = blockBounds(block, plan);
   if (!b) throw new Error('Nothing to download yet: import a block map or draw a piece first.');
   const [[w, s], [e, n]] = b;
   const source = src ?? basemapFor([(w + e) / 2, (s + n) / 2]);
-  const tiles = tilesForBounds(padBounds(b, OFFLINE_PAD_M), Math.max(OFFLINE_MIN_ZOOM, source.minZoom), Math.min(OFFLINE_MAX_ZOOM, source.maxZoom));
-  if (tiles.length > MAX_PREFETCH_TILES) {
-    throw new Error(`This block's area is too large to save offline (${tiles.length} map tiles). Remove any map layer that covers far more than the block.`);
-  }
+  const tiles = tilesForBounds(
+    padBounds(b, OFFLINE_PAD_M),
+    Math.max(OFFLINE_MIN_ZOOM, source.minZoom),
+    Math.min(OFFLINE_MAX_ZOOM, source.maxZoom),
+    MAX_PREFETCH_TILES,
+  );
   let done = 0;
   let saved = 0;
   onProgress?.(0);

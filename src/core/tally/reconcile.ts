@@ -128,6 +128,7 @@ export interface PlanterDay {
   tallied: SpeciesCount[];
   totalTallied: number;
   earningsCents: number;
+  unpriced: string[];
   flags: string[];
 }
 
@@ -244,6 +245,7 @@ export function planterDays(plan: PlanContent, block: Block, log: LogEntry[]): P
       tallied,
       totalTallied,
       earningsCents: cents,
+      unpriced,
       flags,
     };
   });

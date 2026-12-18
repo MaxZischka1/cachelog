@@ -1,14 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { memo } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { formatCount } from '../../core/tally';
 import { makeStyles, useColors } from '../appearance';
-import { font, radii, spacing, tabular, touch } from '../theme';
+import { font, radii, spacing, tabular, touch, typo } from '../theme';
 
 /** Presets select the load. The keyboard opens direct entry. */
 export const AMOUNTS = [100, 200, 300, 400];
-/** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
-const CHIP_SLOP = { top: 4, bottom: 4 };
+// Leave room for five 56 pt targets on narrow phones.
+const FULL_PAD_WIDTH = (AMOUNTS.length + 1) * touch.min + AMOUNTS.length * spacing.sm + 2 * spacing.lg;
 
 export interface LogPadProps {
   speciesOptions: readonly string[];
@@ -38,10 +38,11 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
   const colors = useColors();
   const styles = useStyles();
   const { compact, species, amount } = p;
+  const narrow = useWindowDimensions().width < FULL_PAD_WIDTH;
   const ready = !!species && !!p.cacheName;
   const prompt = !p.cacheName ? 'No cache in plan' : 'No species in plan';
   return (
-    <View style={styles.pad}>
+    <View style={[styles.pad, narrow && styles.narrowPad]}>
       <View style={styles.chips}>
         {/* Many species scroll sideways; the cache picker stays put and the row never grows. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.speciesOptions.length > 1 ? styles.chipScroll : styles.single} contentContainerStyle={styles.chipRow}>
@@ -51,20 +52,21 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
               accessibilityRole="button"
               accessibilityState={{ selected: s === species }}
               onPress={() => p.onSpecies(s)}
-              hitSlop={CHIP_SLOP}
-              style={[styles.chip, !compact && styles.chipTall, s === species && styles.chipOn]}
+              style={({ pressed }) => [styles.chip, s === species && styles.chipOn, pressed && styles.pressed]}
             >
+              {s === species && <Ionicons name="checkmark" color={colors.primaryText} size={16} style={styles.chipCheck} />}
               <Text style={[styles.chipText, s === species && styles.chipTextOn]}>{s}</Text>
             </Pressable>
           ))}
         </ScrollView>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${p.cacheName ?? 'no cache'}. Change cache`} onPress={p.onPickCache} hitSlop={CHIP_SLOP} style={[styles.cacheLink, p.speciesOptions.length === 1 && styles.wideCache, !compact && styles.chipTall]}>
-          <Ionicons name="cube-outline" size={18} color={colors.textMuted} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`Bagging up from ${p.cacheName ?? 'no cache'}. Change cache`}
+          onPress={p.onPickCache} style={({ pressed }) => [styles.cacheLink, p.speciesOptions.length === 1 && styles.wideCache, pressed && styles.pressed]}>
+          <Ionicons name="cube-outline" size={18} color={colors.text} />
           <Text style={styles.cacheText} numberOfLines={2}>{p.cacheName ?? 'Pick cache'}</Text>
-          <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+          <Ionicons name="chevron-down" size={16} color={colors.text} />
         </Pressable>
       </View>
-      <View style={styles.amounts}>
+      <View style={[styles.amounts, narrow && styles.narrowAmounts]}>
         {AMOUNTS.map((n) => (
           <Pressable
             key={n}
@@ -74,17 +76,19 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
             onPress={() => p.onAmount(n)}
             style={({ pressed }) => [styles.amount, amount === n && styles.selected, pressed && styles.pressed]}
           >
+            {amount === n && <Ionicons name="checkmark" color={colors.primaryText} size={15} style={styles.amountCheck} />}
             <Text style={[styles.amountText, amount === n && styles.chipTextOn]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{n}</Text>
           </Pressable>
         ))}
         <Pressable accessibilityRole="button" accessibilityLabel="Type tree count" disabled={!ready} accessibilityState={{ disabled: !ready }}
-          onPress={p.onOther} style={({ pressed }) => [styles.amount, pressed && styles.pressed]}>
-          <Ionicons name="keypad-outline" color={colors.text} size={24} />
+          onPress={p.onOther} style={({ pressed }) => [styles.amount, !ready && styles.inactive, pressed && styles.pressed]}>
+          <Ionicons name="keypad-outline" color={ready ? colors.text : colors.disabledText} size={24} />
         </Pressable>
       </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={ready ? amount ? `Add ${amount} trees, ${species}` : 'Add trees' : prompt}
+        accessibilityHint={ready ? amount ? `Logs this load at ${p.cacheName}` : `Enter a count for ${species} at ${p.cacheName}` : undefined}
         accessibilityState={{ disabled: !ready }}
         disabled={!ready}
         onPress={amount ? () => p.onLog(amount) : p.onOther}
@@ -126,20 +130,27 @@ const useStyles = makeStyles((colors) => ({
   log: { borderRadius: radii.card, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.primaryInk, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md },
   inactive: { backgroundColor: colors.disabledBg, borderColor: colors.disabledBorder },
   logTitle: { fontSize: font.title, fontWeight: '800', color: colors.primaryText, textAlign: 'center', ...tabular },
-  inactiveText: { color: colors.textMuted, fontSize: font.large },
+  inactiveText: { color: colors.disabledText, fontSize: font.large },
   load: { fontSize: font.body, fontWeight: '700', color: colors.primaryText },
   chips: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   chipScroll: { flex: 1 },
   single: { flexGrow: 0, flexShrink: 1, maxWidth: '38%' },
   wideCache: { flex: 1, maxWidth: '100%' },
   chipRow: { gap: spacing.sm, alignItems: 'center' },
-  chip: { minHeight: touch.min, minWidth: 64, paddingHorizontal: spacing.lg, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  chipTall: { minHeight: touch.min },
+  chip: { minHeight: touch.min, minWidth: 68, paddingHorizontal: 21, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, borderWidth: 1.5, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  chipCheck: { position: 'absolute', left: 5 },
+  amountCheck: { position: 'absolute', top: 1, right: 3 },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primaryInk },
   chipText: { fontSize: font.body, fontWeight: '700', color: colors.text },
   chipTextOn: { color: colors.primaryText },
-  cacheLink: { flexShrink: 0, maxWidth: '47%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: touch.min },
-  cacheText: { fontSize: font.body, color: colors.textMuted, fontWeight: '700', flexShrink: 1 },
+  cacheLink: {
+    flexShrink: 0, maxWidth: '47%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: spacing.xs, minHeight: touch.min, paddingHorizontal: spacing.sm, borderRadius: radii.control,
+    borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surfaceRaised,
+  },
+  cacheText: { ...typo.label, color: colors.text, flexShrink: 1 },
+  narrowPad: { paddingHorizontal: spacing.sm },
+  narrowAmounts: { gap: 6 },
   amounts: { flexDirection: 'row', gap: spacing.sm },
   amount: { flex: 1, minHeight: touch.min, borderRadius: radii.control, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   // The app's one selected style: the primary fill with its pale edge.

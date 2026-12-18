@@ -134,3 +134,7 @@ Keep ordinary email enrollment. Add a separate recovery flow that never register
 ## Field reliability and submission readiness
 
 Track backup reminders per workspace. Show queues and failures before sign-out. Recover interrupted field writes without duplicating counts. Exercise the offline flow and inspect the Expo release configuration against App Store submission requirements.
+
+## First crew rollout
+
+Run six tracks together. Add verified email invitations for company-approved crews. Check offline tile recovery, audit payroll and improve glove-friendly field controls. Review Supabase privileges and indexes. Exercise the integrated app with isolated accounts and simulated connection loss before publishing changes.

@@ -60,6 +60,11 @@ export function talliesCsv(plan: PlanContent, log: LogEntry[]): string {
 
 /** day,planter,trees,earnings — earnings as a plain decimal in dollars ("1234.56"). Empty cells mean no tally entered yet. */
 export function payrollCsv(summary: DaySummary): string {
+  const missing = summary.planters.filter(p => p.unpriced.length);
+  if (missing.length) {
+    const details = missing.map(p => p.name + ' (' + p.unpriced.join(', ') + ')').join(', ');
+    throw new Error('Missing tree prices for ' + details + '. Set the rates, then void and re-enter the affected tallies.');
+  }
   // Match the Tallies screen even when the planter has sent no bag-ups.
   const rows = summary.planters.map((p) => {
     const notEntered = p.tallied.length === 0;

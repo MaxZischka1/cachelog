@@ -3,46 +3,58 @@ import type { Block, PlanContent } from '../core/types';
 import { blockBounds, padBounds, toLngLatBounds } from './geo';
 import { BASEMAP_STYLE_URL, OFFLINE_MAX_ZOOM, OFFLINE_MIN_ZOOM, OFFLINE_PAD_M } from './style';
 
-/**
- * Downloads basemap tiles for the block area (padded ~1 km, zoom 10–16) for use without signal.
- * Replaces any earlier pack for the same block. `onProgress` receives 0–100.
- * Resolves when the pack is complete; rejects with a readable Error.
- */
+const active = new Set<string>();
+const STALL_MS = 120_000;
+
+async function discard(id: string) {
+  // An interrupted cleanup can be retried on the next successful refresh.
+  try { await OfflineManager.deletePack(id); } catch { /* best effort */ }
+}
+
+/** Keep the existing offline copy available until MapLibre confirms its replacement. */
 export async function downloadOfflineRegion(
   block: Block,
   plan: PlanContent | null,
   onProgress?: (pct: number) => void,
 ): Promise<void> {
   const b = blockBounds(block, plan);
-  if (!b) {
-    throw new Error('Nothing to download yet: import a block map or add pieces/caches first.');
-  }
-  const bounds = toLngLatBounds(padBounds(b, OFFLINE_PAD_M));
-
-  // Drop older packs for this block so re-downloading doesn't pile up storage.
+  if (!b) throw new Error('Import a block map or add pieces or caches first.');
+  if (active.has(block.id)) throw new Error('This block is already downloading.');
+  active.add(block.id);
   try {
-    const packs = await OfflineManager.getPacks();
-    for (const p of packs) {
-      if (p.metadata?.blockId === block.id) await OfflineManager.deletePack(p.id);
+    const packs = await OfflineManager.getPacks().catch(() => []);
+    const previous = packs.filter(p => p.metadata?.blockId === block.id);
+    const id = await downloadPack(block, toLngLatBounds(padBounds(b, OFFLINE_PAD_M)), onProgress);
+    for (const old of previous) {
+      if (old.id !== id) await discard(old.id);
     }
-  } catch {
-    // Non-fatal: worst case an old pack lingers.
+    onProgress?.(100);
+  } finally {
+    active.delete(block.id);
   }
+}
 
-  return new Promise<void>((resolve, reject) => {
+function downloadPack(block: Block, bounds: ReturnType<typeof toLngLatBounds>, onProgress?: (pct: number) => void) {
+  return new Promise<string>((resolve, reject) => {
+    let packId: string | undefined;
     let settled = false;
-    let packId: string | null = null;
-    const finish = (err?: Error) => {
+    let timer: ReturnType<typeof setTimeout>;
+    let completed = -1;
+    function finish(id: string | undefined, error?: Error) {
       if (settled) return;
       settled = true;
-      if (packId) OfflineManager.removeListener(packId);
-      if (err) reject(err);
-      else {
-        onProgress?.(100);
-        resolve();
-      }
-    };
-
+      clearTimeout(timer);
+      if (id) OfflineManager.removeListener(id);
+      if (error) {
+        if (id) void discard(id);
+        reject(error);
+      } else if (id) resolve(id);
+    }
+    function watch() {
+      clearTimeout(timer);
+      timer = setTimeout(() => finish(packId, new Error('Download stalled. Check your connection and try again.')), STALL_MS);
+    }
+    watch();
     OfflineManager.createPack(
       {
         mapStyle: BASEMAP_STYLE_URL,
@@ -51,33 +63,34 @@ export async function downloadOfflineRegion(
         maxZoom: OFFLINE_MAX_ZOOM,
         metadata: { blockId: block.id, name: block.name, createdAt: new Date().toISOString() },
       },
-      (_pack, status) => {
+      (pack, status) => {
         if (settled) return;
-        const pct = Number.isFinite(status.percentage) ? Math.max(0, Math.min(100, status.percentage)) : 0;
-        onProgress?.(pct);
-        if (status.state === 'complete') finish();
-      },
-      (_pack, error) => {
-        finish(new Error(`Offline map download failed: ${error?.message || 'unknown error'}. Check your connection and try again.`));
-      },
-    )
-      .then(async (pack: OfflinePack) => {
         packId = pack.id;
-        if (settled) {
+        if (status.state === 'complete') return finish(pack.id);
+        if (status.completedResourceCount > completed) {
+          completed = status.completedResourceCount;
+          watch();
+        }
+        if (Number.isFinite(status.percentage)) onProgress?.(Math.max(0, Math.min(99, status.percentage)));
+      },
+      (pack, error) => {
+        if (settled) return;
+        packId = pack.id;
+        finish(pack.id, new Error(error?.message || 'Check your connection and try again.'));
+      },
+    ).then(async (pack: OfflinePack) => {
+      if (settled) {
+        // Creation finished after the timeout, without a progress event.
+        if (!packId) {
           OfflineManager.removeListener(pack.id);
-          return;
+          await discard(pack.id);
         }
-        // If everything was already cached, the "complete" event may fire before listeners attach.
-        try {
-          const st = await pack.status();
-          if (st.state === 'complete') finish();
-        } catch {
-          // ignore; progress events will settle it
-        }
-      })
-      .catch((e: unknown) => {
-        const msg = e instanceof Error ? e.message : String(e);
-        finish(new Error(`Could not start offline map download: ${msg}`));
-      });
+        return;
+      }
+      packId = pack.id;
+      // A fully cached region may complete before listeners attach.
+      const status = await pack.status().catch(() => null);
+      if (status?.state === 'complete') finish(pack.id);
+    }).catch((error: unknown) => finish(packId, error instanceof Error ? error : new Error(String(error))));
   });
 }

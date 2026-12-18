@@ -2,7 +2,7 @@ import { MemoryStore } from '../../db/memoryStore';
 import { makeBackup, parseBackup, restoreBackup, serializeBackup, type BackupMaps } from '../backup';
 import { sampleBlock, sampleVersion } from '../plan/testFixtures';
 import type { Block, LogEntry, PlanContent, TallyEntry } from '../types';
-import { daySummary, isValidLogEntry, makeEntry, payrollCsv, planterDays, pricesToSave, tallyPricesCents } from './index';
+import { daySummary, isValidLogEntry, makeEntry, payrollCsv, planterDays, pricesToSave, tallyPricesCents, voidEntry } from './index';
 
 const DAY = '2026-05-12';
 const ctx = { blockId: 'blk1', day: DAY, deviceId: 'boss', author: 'Boss' };
@@ -54,6 +54,18 @@ describe('tally prices', () => {
     const d = planterDays(plan, block({ Sx: 20 }), [tally(10, { Pl: 14 })])[0];
     expect(d.earningsCents).toBe(0);
     expect(d.flags).toContain('No price for Sx');
+  });
+
+  test('payroll stops on partial rates until a correction replaces the affected tally', () => {
+    const original = tally(300, {});
+    const paid = tally(200, { Sx: 16 });
+    const later = block({ Sx: 21 });
+    const partial = daySummary(plan, later, [original, paid]);
+    expect(partial.planters[0].unpriced).toEqual(['Sx']);
+    expect(() => payrollCsv(partial)).toThrow('Jess (Sx)');
+    const corrected = [original, paid, voidEntry(original, 'Wrong rate', ctx), tally(300, { Sx: 18 })];
+    expect(payrollCsv(daySummary(plan, later, corrected))).toContain('Jess,500,86.00');
+    expect(payrollCsv(daySummary(plan, later, [tally(10, { Sx: 0 })]))).toContain('Jess,10,0.00');
   });
 
   test('log validation accepts the new field and rejects a bad one', () => {

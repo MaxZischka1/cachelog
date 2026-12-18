@@ -40,6 +40,7 @@ export default function TalliesScreen() {
     );
   }
 
+  const missingRates = summary.planters.some(p => p.unpriced.length > 0);
   const setStatus = async (pieceId: string, name: string) => {
     const status = await choose<PieceStatus>(name, 'Set piece status', [
       { label: 'Not started', value: 'not-started' },
@@ -63,6 +64,9 @@ export default function TalliesScreen() {
     ]);
     if (!which) return;
     if (which === 'open') return flow.pickMany();
+    if (which === 'payroll' && missingRates) {
+      return showError('Missing tree prices', 'Check the flagged planters below. Set the rates, then void and re-enter affected tallies before sharing payroll.');
+    }
     if (which === 'payroll' && !await confirm('Share payroll?',
       `${block.name} · ${day}\n\nThis CSV includes names, counts and earnings for ${summary.planters.length} people. Share it only with an authorized payroll recipient.`, 'Continue')) return;
     try {
@@ -85,10 +89,11 @@ export default function TalliesScreen() {
       {planNote ? <Muted>{planNote}</Muted> : null}
 
       {/* Lead with what is known: bag-ups arrive all day, tallies only at the end. */}
-      <Card tone={tallied && !left ? 'ok' : 'normal'}>
+      <Card tone={missingRates ? 'warning' : tallied && !left ? 'ok' : 'normal'}>
         <InfoRow label="Bagged" value={fmtInt(totalBagged)} big />
         <InfoRow label="Tallied" value={fmtInt(summary.total)} big />
-        {tallied ? <InfoRow label="Earnings" value={formatCents(summary.earningsCents)} /> : null}
+        {tallied ? <InfoRow label={missingRates ? 'Priced trees only' : 'Earnings'} value={formatCents(summary.earningsCents)} /> : null}
+        {missingRates && <Flag text="Payroll needs prices for the flagged species below." />}
         {summary.planters.length ? <Muted>{left ? `${left} of ${summary.planters.length} planters still to tally` : 'Every planter is tallied'}</Muted> : null}
       </Card>
 
@@ -104,7 +109,7 @@ export default function TalliesScreen() {
                 title={p.name}
                 subtitle={`Bagged ${p.bagged.length ? fmtCountsInline(p.bagged) : '0'} · ${p.tallied.length ? `tallied ${fmtCountsInline(p.tallied)}` : 'not tallied'}`}
                 value={p.tallied.length ? fmtInt(p.totalTallied) : 'Tally'}
-                valueDetail={p.tallied.length ? formatCents(p.earningsCents) : undefined}
+                valueDetail={p.unpriced.length ? 'Missing price' : p.tallied.length ? formatCents(p.earningsCents) : undefined}
                 onPress={() => router.push(`${base}/tally/${p.planterId}?day=${day}`)}
               >
                 {flags.length ? <View style={styles.flags}>{flags.map((f, i) => <Flag key={i} text={f} />)}</View> : null}

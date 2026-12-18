@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { formatCount } from '../../core/tally';
 import { makeStyles } from '../appearance';
-import { font, radii, spacing, tabular } from '../theme';
+import { font, radii, spacing, tabular, touch } from '../theme';
 import { UndoToast, type Undoable } from '../UndoToast';
 import type { Held } from './notice';
 
@@ -53,7 +53,7 @@ const useStyles = makeStyles((colors) => ({
   count: { ...tabular, fontSize: 66, lineHeight: 78, letterSpacing: -2, fontWeight: '800', color: '#FFFFFF', flexShrink: 1 },
   small: { fontSize: 42, lineHeight: 50 },
   label: { fontSize: font.body, fontWeight: '600', color: '#E4F6EA' },
-  slot: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, backgroundColor: '#17493C' },
+  slot: { minHeight: touch.min, justifyContent: 'center', paddingHorizontal: spacing.lg, backgroundColor: '#17493C' },
   summary: { ...tabular, fontSize: font.small, color: '#F4FFF8', fontWeight: '600' },
   notice: { backgroundColor: colors.surface, paddingHorizontal: spacing.sm },
 }));

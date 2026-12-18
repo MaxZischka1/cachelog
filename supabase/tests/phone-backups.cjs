@@ -64,6 +64,16 @@ async function test() {
     await denied(rpc('save_phone_backup', JSON.stringify(backup('lost', 1)), otherCrew));
 
     assert.equal((await save(backup('lost', 3))).ok, true);
+    // Missing JSON fields previously bypassed <> checks through SQL NULL.
+    for (const key of ['block', 'blockId', 'log', 'versions']) {
+      const incomplete = backup('lost', 1);
+      delete incomplete.blocks[0][key];
+      await invalid(save(incomplete));
+    }
+    const mismatched = backup('lost', 1);
+    mismatched.blocks[0].block.id = 'different';
+    await invalid(save(mismatched));
+    assert.deepEqual(await rpc('fetch_phone_backup', 'lost'), backup('lost', 3));
     // A replacement phone's empty first backup leaves the lost phone's copy alone.
     await save(backup('new', 0));
     assert.deepEqual((await list()).map(b => [b.deviceId, b.entries]).sort(), [['lost', 3], ['new', 0]]);

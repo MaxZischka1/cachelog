@@ -1,3 +1,4 @@
+import { IncomingInvitations, ManageInvitations } from './CrewInvitations';
 import { DeleteAccount } from './DeleteAccount';
 import { confirm, showError } from './alerts';
 import { Alert } from './Dialog';
@@ -84,6 +85,7 @@ export function Organization({ onClose, onSignOut }: { onClose?: () => void; onS
             <Muted>{email}</Muted>
           </View>
           {!directory && <Body>Connect to the internet and refresh to load the company directory.</Body>}
+          {directory && !assigned && <IncomingInvitations />}
           {directory?.adminCompanies.map(c => (
             <Card key={c.id} title="Company admin" onPress={() => run(async () => {
               const roster = await rpc<Roster>('roster', { p_company: c.id });
@@ -185,6 +187,7 @@ function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) 
   const [editing, setEditing] = useState('');
   const [confirm, setConfirm] = useState<'role' | 'remove' | 'withdraw' | null>(null);
   const [crew, setCrew] = useState('');
+  const [inviting, setInviting] = useState(false);
   const [query, setQuery] = useState('');
   const members = roster?.members.filter(m => m.status !== 'rejected' &&
     (m.name + ' ' + m.email).toLowerCase().includes(query.trim().toLowerCase())) ?? [];
@@ -292,6 +295,9 @@ function RosterPanel({ company, initial }: { company: Entry; initial: Roster }) 
           <Button title="Create crew" variant="secondary" disabled={busy || !name.trim()}
             onPress={() => { setEditing(''); void update('create_crew', { p_name: name.trim() }); }} />
         </Section>
+        {!!crews.length && <Button title={inviting ? 'Hide invitations' : 'Invite a planter'}
+          variant="secondary" disabled={busy} onPress={() => setInviting(!inviting)} />}
+        {inviting && !!crews.length && <ManageInvitations company={company} crews={crews} />}
         <TextField accessibilityLabel="Search members" placeholder="Search by name or email" value={query}
           editable={!busy} onChangeText={text => { setQuery(text); setEditing(''); }} autoCapitalize="none" autoCorrect={false} />
         <Section title={`Requests · ${pending.length}`}>

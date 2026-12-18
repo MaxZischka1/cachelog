@@ -397,14 +397,14 @@ function TodayContent() {
           returnKeyType="done"
           onSubmitEditing={submitTrees}
           placeholder="0"
-          placeholderTextColor={colors.textFaint}
+          placeholderTextColor={colors.textMuted}
           autoFocus
           selectTextOnFocus
         />
         {entry?.text && !customCount ? (
           <Text accessibilityRole="alert" style={styles.invalid}>Enter a whole number from 1 to 999,999,999.</Text>
         ) : (
-          <Text style={styles.muted}>{formatCount(trees)} trees today{customCount ? `  →  ${formatCount(trees + customCount)} after this load` : ''}</Text>
+          <Text style={styles.preview}>{formatCount(trees)} trees today{customCount ? `  →  ${formatCount(trees + customCount)} after this load` : ''}</Text>
         )}
       </Sheet>
 
@@ -450,6 +450,7 @@ function TodayContent() {
 
 const useStyles = makeStyles((colors) => ({
   countInput: { fontSize: font.huge, fontWeight: '800', color: colors.text, borderWidth: 2, borderColor: colors.primaryInk, borderRadius: radii.control, backgroundColor: colors.surface, padding: spacing.lg },
+  preview: { ...typo.label, color: colors.text },
   invalid: { ...typo.label, color: colors.danger },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
@@ -466,7 +467,7 @@ const useStyles = makeStyles((colors) => ({
   hazardText: { flex: 1, fontSize: font.body, fontWeight: '700', color: colors.text },
   hazardInline: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   hazardInlineText: { flex: 1, fontSize: font.small, fontWeight: '700', color: colors.text },
-  assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1, borderColor: colors.borderLight, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  assignment: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: touch.big, backgroundColor: colors.surface, borderRadius: radii.card, borderWidth: 1.5, borderColor: colors.border, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   assignmentCompact: { minHeight: touch.min, paddingVertical: 6 },
   assignmentStale: { borderLeftWidth: 4, borderLeftColor: colors.warning },
   assignmentTitle: { ...typo.label, color: colors.text },

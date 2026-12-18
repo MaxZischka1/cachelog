@@ -26,6 +26,12 @@ On a second device, sign in with a different email and request the company. Chec
 
 To revoke admin rights, delete only the matching row from `cachelog_private.admins` using both IDs in the SQL editor. This takes effect for subsequent server actions. Membership is separate. Revocation cannot withdraw files already shared to a phone.
 
+## Crew invitations
+
+In Organization, open the company roster, choose **Invite a planter**, enter their email, choose a crew and confirm. This grants company approval for that crew when the recipient accepts. Tell the planter which email to verify. Invitations appear in the app and expire after seven days. A new invitation from the same company to the same address replaces the earlier one. Administrators can cancel outstanding invitations from the roster.
+
+Recipients sign in with the matching email, enter their crew-list name and choose **Join crew**. Existing assignments require an administrator to manage them through the roster.
+
 ## Crew roles
 
 An administrator approves a request, assigns a crew and can then promote an assigned member to crew boss. Existing members default to planter. Administrator permissions remain separate. An administrator without a crew assignment can manage the company.
@@ -67,6 +73,7 @@ Run from the repository root with Node and npm. PGlite runs PostgreSQL in memory
 test_dir=$(mktemp -d)
 npm install --prefix "$test_dir" --no-save @electric-sql/pglite@0.6.3
 NODE_PATH="$test_dir/node_modules" node supabase/tests/organizations.cjs
+NODE_PATH="$test_dir/node_modules" node supabase/tests/crew-invitations.cjs
 NODE_PATH="$test_dir/node_modules" node supabase/tests/provision-company.cjs
 NODE_PATH="$test_dir/node_modules" node supabase/tests/account-deletion.cjs
 NODE_PATH="$test_dir/node_modules" node supabase/tests/phone-backups.cjs

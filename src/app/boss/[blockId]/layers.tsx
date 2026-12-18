@@ -75,11 +75,11 @@ export default function LayersScreen() {
         setProgress(pct);
         report({ label: `Downloading the map for offline… ${Math.round(pct)}%`, fraction: pct / 100 });
       }));
-      const limited = got && got.skipped > 0;
+      const skipped = got?.skipped ?? 0;
       Alert.alert(
-        'Offline map ready',
-        limited
-          ? 'The basemap for this block is saved on the phone. It has less detail here close up, so zoomed-in views stretch the closest level. Your imported block map is not affected.'
+        skipped ? 'Offline map partially saved' : 'Offline map ready',
+        skipped
+          ? `${skipped} map ${skipped === 1 ? 'tile is' : 'tiles are'} missing. Select Download for offline again when you have coverage to retry missing tiles. Some areas may have limited detail.`
           : 'The basemap for this block is saved on the phone.',
       );
     } catch (e) {

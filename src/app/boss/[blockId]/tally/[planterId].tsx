@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { assignmentFor, today } from '../../../../core/plan';
 import { formatCents, pricesToSave } from '../../../../core/tally';
 import type { ID, LogEntry, SpeciesCount } from '../../../../core/types';
@@ -18,10 +18,14 @@ import { cleanCounts, SpeciesCountsEditor, totalCount } from '../../../../ui/Spe
 export default function PlanterTally() {
   const { blockId, planterId, day: dayParam } = useLocalSearchParams<{ blockId: string; planterId: string; day?: string }>();
   const day = dayParam || today();
+  return <TallyForm key={JSON.stringify([blockId, planterId, day])} blockId={blockId} planterId={planterId} day={day} />;
+}
+
+function TallyForm({ blockId, planterId, day }: { blockId: ID; planterId: ID; day: string }) {
   const { block, plan, planNote, summary, log } = useDayData(blockId, day);
   const { add, voidIt } = useLogWriter(blockId, day);
-  const [pieceId, setPieceId] = useState<ID | undefined>();
-  const [trees, setTrees] = useState<SpeciesCount[]>([]);
+  const [selectedPiece, setPieceId] = useState<ID | undefined>();
+  const [editedTrees, setTrees] = useState<SpeciesCount[]>();
   const [busy, setBusy] = useState(false);
   /** What was just saved; the form stays out of the way until the boss asks for another entry. */
   const [saved, setSaved] = useState<string | undefined>();
@@ -30,17 +34,18 @@ export default function PlanterTally() {
   const pd = summary?.planters.find((p) => p.planterId === planterId);
   const species = useMemo(() => speciesFromBlock(block, plan), [block, plan]);
 
-  // Defaults: assigned piece, and today's bag-ups when nothing is tallied yet (the boss checks
-  // and saves). Without bag-ups, the species the planter bagged, the prescription or the block uses.
-  useEffect(() => {
-    if (!plan || !summary || pieceId) return;
-    const a = assignmentFor(plan, planterId);
-    setPieceId(a?.pieceId ?? plan.pieces[0]?.id);
-    if (pd?.bagged.length && !pd.tallied.length) return setTrees(pd.bagged.map((t) => ({ ...t })));
-    const rx = plan.pieces.find((p) => p.id === a?.pieceId)?.prescription?.species;
-    const bagged = pd?.bagged.map((t) => t.species);
-    setTrees((bagged?.length ? bagged : rx?.length ? rx : species.slice(0, 1)).map((s) => ({ species: s, count: 0 })));
-  }, [plan, summary, pd, planterId, pieceId, species]);
+  // Include late bag-ups until the boss edits the counts. Keep each planter’s edits separate.
+  const assignment = plan && assignmentFor(plan, planterId);
+  const pieceId = selectedPiece ?? assignment?.pieceId ?? plan?.pieces[0]?.id;
+  const prefilled = !editedTrees && !!pd?.bagged.length && !pd.tallied.length;
+  const trees = useMemo(() => {
+    if (editedTrees) return editedTrees;
+    if (prefilled && pd) return pd.bagged.map(t => ({ ...t }));
+    const rx = plan?.pieces.find(p => p.id === pieceId)?.prescription?.species;
+    const bagged = pd?.bagged.map(t => t.species);
+    const defaults = bagged?.length ? bagged : rx?.length ? rx : species.slice(0, 1);
+    return defaults.map(s => ({ species: s, count: 0 }));
+  }, [editedTrees, prefilled, pd, plan, pieceId, species]);
 
   // The next planter in the crew list who has no tally yet, so 18 planters are not 18 round trips.
   const next = summary?.planters.find((p) => p.planterId !== planterId && !p.tallied.length);
@@ -80,7 +85,7 @@ export default function PlanterTally() {
         <Card tone={!pd.tallied.length ? 'normal' : pd.flags.length ? 'warning' : 'ok'}>
           <InfoRow label="Bagged" value={pd.bagged.length ? fmtCountsInline(pd.bagged) : '0'} big />
           <InfoRow label="Tallied" value={pd.tallied.length ? fmtInt(pd.totalTallied) : 'Not yet'} big />
-          {pd.tallied.length ? <InfoRow label="Earnings" value={formatCents(pd.earningsCents)} /> : null}
+          {pd.tallied.length ? <InfoRow label={pd.unpriced.length ? 'Priced trees only' : 'Earnings'} value={formatCents(pd.earningsCents)} /> : null}
           {pd.flags.filter((f) => f !== 'No tally yet').map((f, i) => <Flag key={i} text={f} />)}
         </Card>
       ) : null}
@@ -101,7 +106,7 @@ export default function PlanterTally() {
             <ChipPicker options={plan.pieces.map((p) => ({ value: p.id, label: p.name }))} value={pieceId} onChange={setPieceId} />
           </Section>
           <Section title="Trees planted">
-            {pd?.bagged.length && !pd.tallied.length ? <Muted>Filled in from today’s bag-ups. Check the count, then save.</Muted> : null}
+            {prefilled ? <Muted>Filled in from today’s bag-ups. Check the count, then save.</Muted> : null}
             <SpeciesCountsEditor value={trees} onChange={setTrees} speciesOptions={species} />
           </Section>
           <Button title={`Save tally (${fmtInt(totalCount(trees))})`} size="big" busy={busy} disabled={!pieceId || totalCount(trees) === 0} onPress={save} />

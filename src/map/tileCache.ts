@@ -8,8 +8,9 @@ import { Platform } from 'react-native';
 import { tileKey, tileUrl, type TileRef, type TileSource } from './tiles';
 
 const MAX_PARALLEL = 6;
-/** Tiles the server said it does not have (or that failed): not asked for again until the app restarts. */
-const missing = new Set<string>();
+// Avoid repeating failed requests while panning. A manual download bypasses this delay.
+const RETRY_DELAY = 30_000;
+const missing = new Map<string, number>();
 const inflight = new Map<string, Promise<string | null>>();
 const queue: (() => void)[] = [];
 let running = 0;
@@ -39,15 +40,21 @@ function fileFor(src: TileSource, t: TileRef): { dir: Directory; file: File } {
 }
 
 export function isKnownMissing(src: TileSource, t: TileRef): boolean {
-  return missing.has(tileKey(src, t));
+  const key = tileKey(src, t);
+  const retryAt = missing.get(key);
+  if (retryAt === undefined) return false;
+  if (Date.now() < retryAt) return true;
+  missing.delete(key);
+  return false;
 }
 
 /** A readable image address for the tile, or null when there is none. Downloads (and keeps) it when needed. */
-export function tileUri(src: TileSource, t: TileRef): Promise<string | null> {
+export function tileUri(src: TileSource, t: TileRef, options?: { retry: boolean }): Promise<string | null> {
   if (t.z < src.minZoom || t.z > src.maxZoom) return Promise.resolve(null);
   if (Platform.OS === 'web') return Promise.resolve(tileUrl(src, t));
   const key = tileKey(src, t);
-  if (missing.has(key)) return Promise.resolve(null);
+  if (options?.retry) missing.delete(key);
+  else if (isKnownMissing(src, t)) return Promise.resolve(null);
   const have = inflight.get(key);
   if (have) return have;
   const job = (async (): Promise<string | null> => {
@@ -69,12 +76,12 @@ export function tileUri(src: TileSource, t: TileRef): Promise<string | null> {
           } catch {
             // nothing to clean
           }
-          missing.add(key);
+          missing.set(key, Date.now() + RETRY_DELAY);
           return null;
         }
       });
     } catch {
-      missing.add(key);
+      missing.set(key, Date.now() + RETRY_DELAY);
       return null;
     }
   })().finally(() => inflight.delete(key));
