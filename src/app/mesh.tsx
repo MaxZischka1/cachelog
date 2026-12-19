@@ -163,7 +163,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
                 <Text style={styles.code} accessibilityLabel={`Code ${planterJoinView.code.split('').join(' ')}`}>{formatJoinCode(planterJoinView.code)}</Text>
                 <Muted>Your crew boss has not allowed this radio yet.</Muted>
               </>
-            ) : <Body>Asking your crew boss. They need Flagline open with their radio connected and in range.</Body>}
+            ) : <Body>Asking your crew boss. They need Blockline open with their radio connected and in range.</Body>}
         </Card>
       ) : null}
       {isBoss && radioConnected ? (
@@ -194,7 +194,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
 
       {!radioConnected && !reconnecting ? <Card title={isBoss ? 'Connect your radio' : 'Pair with your crew boss'}>
         {isBoss ? (
-          <Muted>Turn your radio on and tap it below once. Flagline reads its ID and key from the radio. Planters will tap their own radios and ask to join.</Muted>
+          <Muted>Turn your radio on and tap it below once. Blockline reads its ID and key from the radio. Planters will tap their own radios and ask to join.</Muted>
         ) : bossFromFile ? (
           <Muted>Turn your radio on and tap it below once. Your crew boss will see your name and a six-digit code, and must allow it.</Muted>
         ) : (
@@ -320,7 +320,7 @@ function RadioPanel({ radio }: { radio: ReturnType<typeof useCrewRadio> }) {
               {!radioConnected ? <Muted>Reconnect your radio to confirm this assignment.</Muted> : null}
             </>
           ) : <Muted>{radioConnected
-            ? 'You can use Today, Map, and Plan while Flagline is open.'
+            ? 'You can use Today, Map, and Plan while Blockline is open.'
             : 'Connect your crew radio to receive changes from your crew boss.'}</Muted>}
         </Card>
       )}

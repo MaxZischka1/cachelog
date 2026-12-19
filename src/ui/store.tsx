@@ -69,7 +69,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={styles.title}>Flagline couldn’t open your saved work</Text>
+        <Text style={styles.title}>Blockline couldn’t open your saved work</Text>
         <Text style={styles.body}>Nothing has been deleted. If the phone is full, free some space, then try again.</Text>
         {/* The raw error is for support, not the first thing a planter reads. */}
         {showDetail ? <Text style={styles.detail} selectable>{error}</Text> : (
@@ -84,7 +84,7 @@ export function StoreProvider({ children, dbName }: { children: React.ReactNode;
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primaryInk} />
-        <Text style={styles.body}>Loading Flagline…</Text>
+        <Text style={styles.body}>Loading Blockline…</Text>
       </View>
     );
   }

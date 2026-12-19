@@ -53,7 +53,7 @@ export default function BossHome() {
         {loading && !blocks ? <ActivityIndicator color={colors.primaryInk} /> : empty ? (
           <View style={styles.welcome}>
             <PhotoHero height={200}>
-              <Text style={styles.heroEyebrow}>Welcome to Flagline</Text>
+              <Text style={styles.heroEyebrow}>Welcome to Blockline</Text>
               <Text accessibilityRole="header" style={styles.heroTitle}>Set up your first block</Text>
             </PhotoHero>
             <View style={styles.intro}>

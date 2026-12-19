@@ -1,7 +1,7 @@
 (() => {
   const form = document.getElementById("pilot-form");
   if (!form) return;
-  const email = window.FLAGLINE_PILOT_EMAIL || "";
+  const email = window.BLOCKLINE_PILOT_EMAIL || "";
   const validInbox = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const note = document.getElementById("pilot-note");
   const result = document.getElementById("pilot-result");
@@ -18,7 +18,7 @@
     if (!form.reportValidity()) return;
     const data = new FormData(form);
     const lines = [
-      "Hello Flagline,",
+      "Hello Blockline,",
       "",
       "I’m interested in the spring pilot.",
       "Company: " + data.get("company"),
@@ -37,7 +37,7 @@
         "mailto:" +
         email +
         "?subject=" +
-        encodeURIComponent("Flagline pilot inquiry") +
+        encodeURIComponent("Blockline pilot inquiry") +
         "&body=" +
         encodeURIComponent(draft.value);
     draft.focus();

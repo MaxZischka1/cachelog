@@ -9,7 +9,8 @@ const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 test('all local page assets and links exist, and pages have no dead placeholders', () => {
   for (const page of ['index.html', 'how-it-works.html', 'status.html']) {
     const html = read(page);
-    assert.match(html, /<title>[^<]+Flagline<\/title>/);
+    assert.match(html, /<title>[^<]+Blockline<\/title>/);
+    assert.match(html, /class="mark" aria-hidden="true">B<\/span>Blockline/);
     assert.doesNotMatch(html, /example\.invalid/);
     assert.match(html, /id="main"/);
     for (const match of html.matchAll(/\b(?:href|src|srcset)="([^"]+)"/g)) {
@@ -27,7 +28,7 @@ function simulate(email) {
     elements[id] = { hidden: true, disabled: true, textContent: '', value: '', focus() {}, select() {},
       reportValidity: () => true, addEventListener: (event, callback) => handlers[id + ':' + event] = callback };
   }
-  const window = { FLAGLINE_PILOT_EMAIL: email, location: { href: '' } };
+  const window = { BLOCKLINE_PILOT_EMAIL: email, location: { href: '' } };
   const data = new Map([['company', 'Demo Trees'], ['role', 'Crew boss'], ['email', 'crew@example.com'], ['workflow', 'paper maps']]);
   vm.runInNewContext(read('site.js'), {
     window, document: { getElementById: id => elements[id] },
@@ -38,6 +39,7 @@ function simulate(email) {
   assert.equal(prevented, true);
   assert.equal(elements['pilot-submit'].disabled, false);
   assert.match(elements['pilot-draft'].value, /Demo Trees/);
+  assert.match(elements['pilot-draft'].value, /Hello Blockline,/);
   return { window, elements };
 }
 

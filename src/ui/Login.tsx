@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { configured, sendCode, verifyCode, type Session } from '../core/account';
 import { makeStyles, useColors } from './appearance';
 import { Button } from './Button';
-import { FlaglineMark } from './FlaglineMark';
+import { BlocklineMark } from './BlocklineMark';
 import { PhotoHero } from './PhotoHero';
 import { Screen } from './Screen';
 import { radii, typo } from './theme';
@@ -60,12 +60,12 @@ export function Login({ onLogin, message }: {
     ? link ? 'Copy the unopened link from the email to ' + address + ' and paste it here.'
       : recover ? 'If ' + address + ' has an account, enter the latest code from your inbox.'
       : 'Enter the sign-in code sent to ' + address + '.'
-    : recover ? 'Enter the email you used for Flagline. This won’t create a new account.'
+    : recover ? 'Enter the email you used for Blockline. This won’t create a new account.'
       : 'Use your own email to join your company or open your assigned crew.';
   return <SafeAreaView edges={['top']} style={styles.page}>
     <Screen style={styles.content}>
       <PhotoHero height={short || sent ? 150 : 280}>
-        <FlaglineMark size={sent ? 24 : 30} onPhoto />
+        <BlocklineMark size={sent ? 24 : 30} onPhoto />
         {sent ? null : <Text style={styles.tagline}>Built by tree planters.</Text>}
       </PhotoHero>
       <View style={styles.form}>

@@ -94,10 +94,10 @@ export function parseLogFile(text: string): LogFile {
   }
   const o = raw as Record<string, unknown>;
   if (!o || o.format !== 'cachelog-log') {
-    throw new LogFileError("This isn't a Flagline crew update file.");
+    throw new LogFileError("This isn't a Blockline crew update file.");
   }
   if (typeof o.formatVersion !== 'number' || o.formatVersion > 1) {
-    throw new LogFileError('This file was made with a newer version of Flagline. Update the app, then try again.');
+    throw new LogFileError('This file was made with a newer version of Blockline. Update the app, then try again.');
   }
   if (typeof o.blockId !== 'string' || !Array.isArray(o.entries)) throw new LogFileError(DAMAGED);
   const blockId = o.blockId;

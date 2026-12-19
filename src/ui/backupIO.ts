@@ -111,7 +111,7 @@ export async function shareBackup(store: Store, passphrase: string | null, repor
   }
   const content = passphrase === null ? serializeBackup(file) : await encryptBackup(serializeBackup(file), passphrase);
   report?.(null);
-  const name = `Flagline-${passphrase === null ? 'unprotected' : 'encrypted'}-${today()}${BACKUP_FILE_EXTENSION}`;
+  const name = `Blockline-${passphrase === null ? 'unprotected' : 'encrypted'}-${today()}${BACKUP_FILE_EXTENSION}`;
   await shareTextFile(name, content, { mimeType: passphrase === null ? 'application/json' : 'application/octet-stream', UTI: 'com.cachelog.file', dialogTitle: 'Back up this phone' });
   return true;
 }

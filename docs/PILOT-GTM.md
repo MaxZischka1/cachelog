@@ -1,4 +1,6 @@
-# Flagline • 2027 pilot plan
+# Blockline • 2027 pilot plan
+
+Blockline is the working brand; complete trademark and domain checks before public launch.
 
 **Objective:** Secure two supervised pilot crews before investing in optional hardware. No outreach has been sent; no customers or pricing are confirmed.
 
@@ -29,7 +31,7 @@ Subject: Question about how your crews plan and reconcile blocks
 
 Hi [name],
 
-I'm Max, a McGill electrical engineering student working on Flagline, an offline-first tool for tree-planting crews. I'm trying to understand how crew bosses distribute piece and cache assignments and reconcile daily tallies when there is limited service.
+I'm Max, a McGill electrical engineering student working on Blockline, an offline-first tool for tree-planting crews. I'm trying to understand how crew bosses distribute piece and cache assignments and reconcile daily tallies when there is limited service.
 
 Would you or a crew boss have 15 minutes to walk me through how your crew currently does this? I'm not asking you to switch systems. I'd like to learn where the real friction is and, if relevant, show a pre-release demo for feedback.
 
@@ -61,7 +63,7 @@ One crew for an initial supervised period with Friday check-ins, onboarding befo
 
 Track: activation rate, percentage of shifts with complete submissions, minutes per evening planning/reconciliation, missing or duplicate records, battery at end of shift, map issues, number of support requests and whether boss/planters voluntarily want to continue. Define pre/post baseline first. Agree pricing only once buyer value and support burden are understood.
 
-Pricing hypothesis for interviews: free for planters, CAD $49–99 per active crew/month or seasonal company agreement; no public pricing promise yet. Planter Pro currently lists a $29/month crew boss tier ([source](https://planterpro.app/)). Avenza provides offline forestry maps ([source](https://store.avenza.com/pages/forestry)). Flagline's differentiation hypothesis is the combined versioned map, cache assignment and reconciliation workflow, not counting alone.
+Pricing hypothesis for interviews: free for planters, CAD $49–99 per active crew/month or seasonal company agreement; no public pricing promise yet. Planter Pro currently lists a $29/month crew boss tier ([source](https://planterpro.app/)). Avenza provides offline forestry maps ([source](https://store.avenza.com/pages/forestry)). Blockline's differentiation hypothesis is the combined versioned map, cache assignment and reconciliation workflow, not counting alone.
 
 ## Funnel
 Track contacted → reply → discovery completed → demo requested → qualified pilot → signed pilot → active crew. Start with ten tailored introductions, not bulk email. Enter notes only in a private operator-owned tracker; never put actual prospect responses, personal data or crew records into this public code repository.

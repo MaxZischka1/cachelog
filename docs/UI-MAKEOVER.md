@@ -40,7 +40,7 @@ Written 2026-12-06 from a research pass. **Update 2026-12-11:** a first slice of
 
 ### A. Native, plainly (recommended)
 
-Cachelog as a first-party iPhone app, with the glare and glove rules kept.
+Blockline as a first-party iPhone app, with the glare and glove rules kept.
 
 - **Type:** SF Pro text styles with Dynamic Type. The count uses SF Pro Rounded with tabular figures.
 - **Colour:** grouped system greys and fills instead of strokes. Orange appears only on the one primary action and on the selected state.

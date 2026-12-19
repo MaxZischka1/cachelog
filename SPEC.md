@@ -1,6 +1,6 @@
 # Crew planning app: feature checklist
 
-iPhone first (Expo / React Native, TypeScript). Offline-first. Product name: **Flagline**. Internal identifiers and `.cachelog` files retain their existing names for compatibility.
+iPhone first (Expo / React Native, TypeScript). Offline-first. Product name: **Blockline**. Internal identifiers and `.cachelog` files retain their existing names for compatibility.
 
 Legend: **[v1]** spring pilot with one crew · **[v2]** after the pilot · **[later]** needs the radio tags or a backend.
 
