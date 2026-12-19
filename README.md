@@ -18,7 +18,7 @@ Open the plan from your boss, tap **Start planting → Add trees** and enter a p
 
 On the sign-in screen, select **Recover account** and use your original email. Recovery requires access to that inbox and will never register a new email. Allow a minute before requesting another code. Check your crew and published plans after signing in. Back up unsent work on the old phone before you retire it.
 
-If a phone was lost, open **Organization → Sign out other devices** on the replacement. This revokes other refresh tokens. Existing access tokens and offline grants can last until expiry, and saved files remain on the lost phone. Use the phone’s remote lock feature and tell your company about a lost device.
+If a phone was lost, open **Organization → Sign out other devices** on the replacement. This revokes other refresh tokens. Existing access tokens can last until expiry. On native devices, previously authorized local records may remain accessible until the phone receives an updated membership decision; revoking sessions does not erase saved files. Use the phone’s remote lock feature and tell your company about a lost device.
 
 ### Backups, location and deletion
 
@@ -40,7 +40,7 @@ The cloud limit is 12 MiB per encoded plan. Use files for larger maps or when bo
 
 ### Before leaving coverage
 
-Open Settings and refresh access. The native app remembers approved access for up to seven days for planters and 24 hours for bosses after verification. The web client rechecks access on reload. Server permissions apply immediately. Offline phones learn about access changes on refresh or at expiry. Signing out retains local files.
+Open Settings and refresh access. The native app warns when the last approved access check is older than seven days for planters or 24 hours for bosses. These are reminder thresholds, not offline access expiration: a previously authorized workspace remains available locally until a server membership decision changes it. Online permissions are checked by the server. The web client rechecks on reload. Sign out retains local files; revocation cannot erase offline copies. The exact local-access policy is a release gate.
 
 The field database is separate for each account, company, crew and role. Changing any of these opens a different workspace. Signing in can retrieve eligible published plans. Keep a compatible backup for drafts, personal log history and unsent work. Pilot guest databases remain on disk and cannot be claimed by the first person who signs in. Legacy files without account IDs require a verified reissue. See the [launch review](docs/LAUNCH-REVIEW.md) before upgrading a device with unsent work.
 

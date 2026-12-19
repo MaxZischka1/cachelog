@@ -1,4 +1,4 @@
-# Cachelog launch review
+# Flagline launch review
 
 **Decision • Hold public release.** Use synthetic plans and test identities until the privacy, identity, isolation and recovery checks below pass. This review started at pilot revision `b77eb1c`. Release still requires real email, signed-device and offline recovery evidence.
 
@@ -14,7 +14,7 @@ The intended product requires an account, company approval and a crew assignment
 
 - Recovery requests an existing email identity only. Browser tests with simulated auth covered invalid codes, re-entry, approval and assignment, and cancelling or confirming revocation of other sessions. Revocation leaves the current session active. Previously issued access tokens and cached offline access can survive until expiry.
 - The [operator procedure](../supabase/README.md) requires a confirmed email matching the first administrator’s UUID. Isolated PostgreSQL tests verified wrong identities, duplicate companies and rollback if crew creation fails.
-- [ ] Verify the deployed sender and both email templates with real inboxes. Test a replacement phone, including failed delivery, restoring a compatible backup and revoking the old phone. Confirm the old device loses online access after token expiry and offline access after its grant expires.
+- [ ] Verify the deployed sender and both email templates with real inboxes. Test a replacement phone, including failed delivery, restoring a compatible backup and revoking the old phone. Confirm the old device loses online access after token expiry. Native cached workspaces can remain available without an updated membership decision; test and approve that behavior separately.
 
 ## Field sync pilot
 
@@ -27,7 +27,7 @@ The intended product requires an account, company approval and a crew assignment
 
 - Browser tests with simulated authentication covered pending and unassigned accounts, direct boss and planter links, no settings role control, a verified plan, 278 trees logged, role change, sign-out, withdrawal of access on refresh and rejection of a same-name legacy plan. Tests did not use real email.
 - PostgreSQL tests with isolated accounts covered wrong-company requests, promotion, demotion, assignment by exact email, refusal to move existing assignments, roster visibility and withdrawal. The live pilot has both access migrations. Its public functions run as the caller and deny anonymous access.
-- Native offline grants last up to seven days for planters and one day for bosses. The app checks on foreground and every five minutes while active. Test those windows against real shift lengths before rollout.
+- Native freshness warnings occur after seven days for planters and one day for bosses. They do not expire previously authorized local field workspaces. The app checks on foreground and every five minutes while active. Determine whether local read/write permissions should differ when verification is stale; test these policies against real shift lengths before rollout.
 - Payroll export now asks for confirmation and escapes formula-like text. The source of a plain file remains unverified. The account and workspace checks detect accidental mix-ups but do not give cryptographic proof of origin.
 - The in-app data notice covers accounts and field sharing. A published policy, named operator and working support path remain open.
 
@@ -46,7 +46,7 @@ The intended product requires an account, company approval and a crew assignment
 
 **Evidence.** [AccountGate](../src/ui/Account.tsx) stores native credentials in SecureStore. The reviewed workspace key depends on the account, company, crew and field role. [Raster imports](../src/ui/planFileImages.ts) use a common Documents/maps directory. [App configuration](../app.json) disables iOS file sharing. [Exports](../src/ui/files.ts) write named temporary files. A separate SQLite filename alone cannot protect every path.
 
-- [ ] **Product and engineering** define how long an offline authorization remains valid and what happens after it expires. Display when assignment was last checked. Require a fresh server decision for administrative actions. Test revoked access, boss demotion and same-company crew transfer online, after airplane mode and after force quit. Restrict old crew records while preserving recoverable unsent work. Communicate that an offline phone cannot receive an immediate revocation.
+- [ ] **Product and engineering** approve the policy for stale native workspace access (currently no automatic expiry), including whether local records, new writes and sensitive payroll should have different rules. Display when assignment was last checked. Require a fresh server decision for administrative actions. Test revoked access, boss demotion and same-company crew transfer online, after airplane mode and after force quit. Restrict old crew records while preserving recoverable unsent work. Communicate that an offline phone cannot receive an immediate revocation.
 - [ ] **Mobile engineering** checks SQLite, backups, imported maps, cached PDFs, downloads, radio bindings, shared queues, exports and recently opened links for account and crew isolation. Disable unnecessary Files access or move sensitive files into protected private storage. Test A → sign out → B → sign out → A with identically named blocks. Repeat with an export or file import already in progress. Verify iOS backup, reinstall and Keychain behavior on a physical phone.
 - [ ] **Release owner** upgrades a phone containing the original pilot database. Prove the owner can recover old plans and unsent entries without automatically giving the first new login access to them. Document secure migration, backup restoration, loss of device and what a second device can actually recover. A membership lookup does not restore local plans.
 
@@ -60,7 +60,7 @@ The intended product requires an account, company approval and a crew assignment
 
 ## P0 • Before App Store submission
 
-- [ ] **Account deletion.** Validate the Organization flow on signed devices for pending, rejected and assigned users. Test sole-admin handoff and the second device’s offline window. Define required retention, redaction and local file removal for remaining data before release.
+- [ ] **Account deletion.** Validate the Organization flow on signed devices for pending, rejected and assigned users. Test sole-admin handoff and the second device’s continued cached access. Define required retention, redaction and local file removal for remaining data before release.
 - [ ] **Privacy and support.** Publish an accessible policy linked in the app and App Store Connect. Document who controls company data, support requests, subprocessors, retention, deletion and transfers. Reconcile App Privacy answers against observed production network traffic, including email, identifiers, memberships, diagnostics, map tile requests and any location or earnings transmitted. Distinguish data processed on-device from data collected by the developer or partners. Provide a verified support destination in the app and [website](../website/) and test the actual link.
 - [ ] **Reviewer access.** Provide a working review identity in a synthetic crew and a reproducible way for Apple to complete email authentication without staff intervention. Include instructions for boss and planter paths, a sample plan, offline steps and any hardware requirements. Keep the review backend available. Never ship a universal override code. Explain why company account access is integral to the workflow.
 - [ ] **Signed binary.** Validate bundle ownership, distribution signing, version/build numbers, export compliance and aggregated SDK privacy manifests in the submitted archive. [EAS profiles](../eas.json) distinguish development, internal preview and production. Record the exact build tested. [app.json](../app.json) advertises tablet support, so verify iPad layouts and screenshots or revise the supported-device decision before release.

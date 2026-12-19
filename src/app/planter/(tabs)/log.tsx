@@ -114,6 +114,9 @@ function TodayContent() {
   const last = my.data?.last ?? null;
   const recentSpecies = last?.blockId === d.blockId ? last?.trees[0]?.species : undefined;
   const species = current?.species ?? speciesForCache(cache, speciesOptions, recentSpecies);
+  // A custom load becomes a repeat option only in the same block, cache and species.
+  const recentAmount = last && last.blockId === d.blockId && last.cacheId === cacheId &&
+    last.trees.length === 1 && last.trees[0].species === species ? last.trees[0].count : undefined;
   const onSpecies = useCallback((species: string) => setSelection((prev) => ({
     ...(prev?.publication === publication ? prev : undefined), publication, species,
   })), [publication]);
@@ -179,7 +182,8 @@ function TodayContent() {
     if (!customCount || submitted.current || entry?.publication !== publication || !cache || !species) return;
     submitted.current = true;
     setEntry(undefined);
-    setSelection({ ...current, publication, amount: undefined });
+    // Keep the deliberately entered amount ready for a repeated load.
+    setSelection({ ...current, publication, amount: customCount });
     onLog(customCount);
   };
 
@@ -267,6 +271,7 @@ function TodayContent() {
     <View style={styles.screen}>
       <TopBar title="Planting" subtitle={subtitle} blockId={d.blockId} />
       <DayStrip trees={trees} summary={summary} compact={compact} item={undo} held={held} onDone={() => setUndo(null)} />
+      <Text style={styles.delivery} numberOfLines={compact ? 2 : undefined}>{deliveryText(delivery) || 'Checking delivery status…'}</Text>
       <View style={styles.flex}>
         <ScrollView contentContainerStyle={[styles.content, compact && styles.contentCompact]}>
           {/* A short phone keeps the assignment and its hazard line first. */}
@@ -344,6 +349,7 @@ function TodayContent() {
           cacheName={cache?.name}
           compact={compact}
           amount={current?.amount}
+          recentAmount={current?.amount ?? recentAmount}
           loggedToday={!!my.data?.bagups.length}
           onAmount={onAmount}
           onSpecies={onSpecies}
@@ -454,6 +460,7 @@ const useStyles = makeStyles((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.md },
   contentCompact: { gap: spacing.sm },
+  delivery: { ...typo.caption, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   flex: { flex: 1 },
   intro: { backgroundColor: colors.surface, borderRadius: radii.card, overflow: 'hidden' },
   introBody: { padding: spacing.lg, gap: spacing.md },

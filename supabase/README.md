@@ -1,11 +1,11 @@
 # Enable company accounts
 
-The bundled public configuration targets the Cachelog pilot in Canada Central. Check the migration history before rollout. Crew roles require [the third migration](migrations/20261215000300_crew_roles.sql). For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. The fifth migration enables cloud delivery of published plans, including map attachments and notes, and the return of bag-ups, corrections and confirmations. A second device can retrieve authorized plans. It cannot restore all private field data from the service.
+The bundled public configuration targets the Flagline pilot in Canada Central. Check the migration history before rollout. Crew roles require [the third migration](migrations/20261215000300_crew_roles.sql). For a separate environment, follow the steps below. The service stores email identities, companies, crew assignments and application names. The fifth migration enables cloud delivery of published plans, including map attachments and notes, and the return of bag-ups, corrections and confirmations. A second device can retrieve authorized plans. It cannot restore all private field data from the service.
 
 ## Configure Supabase
 
 1. Run [all migrations](migrations/) once in filename order as the project database owner in the SQL editor. Enable the Data API for `public`. Keep `cachelog_private` outside its exposed schemas. Only the public RPC wrappers need client access.
-2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use the [email code template](templates/email-code.html) for both bodies with subject **Your Cachelog sign-in code**. The same template covers first enrollment, returning users and recovery. Leave the token placeholder intact. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
+2. For code-based sign-in, enable email signups and **Confirm email** under Authentication. Disable anonymous sign-ins. In **Confirm signup** and **Magic Link**, use the [email code template](templates/email-code.html) for both bodies with subject **Your Flagline sign-in code**. The same template covers first enrollment, returning users and recovery. Leave the token placeholder intact. Configure custom SMTP with a verified sender before inviting a crew. Supabase's default mailer limits recipients and throughput. Review code expiry and rate limits.
 3. Set these values in the Expo project's local `.env.local` or corresponding build environment, then restart Expo or rebuild. Use the project URL without a path.
 
 ```dotenv
@@ -34,7 +34,7 @@ A crew boss can list names and account IDs of approved planters on their own cre
 
 Removing a crew assignment also removes boss privileges. The person remains approved by the company and can receive a new assignment, including by email. This action cannot erase previously delivered field data.
 
-For offboarding, use **Withdraw approval**. The [fourth migration](migrations/20261215000400_withdraw_approval.sql) clears the crew and resets the field role. A crew boss cannot add the person again without a new application and company approval. Revoke any separate company administrator grant as well. Offline phones can retain field access until verification expires. Previously exported copies cannot be withdrawn.
+For offboarding, use **Withdraw approval**. The [fourth migration](migrations/20261215000400_withdraw_approval.sql) clears the crew and resets the field role. A crew boss cannot add the person again without a new application and company approval. Revoke any separate company administrator grant as well. Native phones can retain local field access after verification becomes stale, until they receive an updated membership decision. The freshness warning is not a revocation mechanism. Previously exported copies cannot be withdrawn.
 
 ## Field sync
 
@@ -57,7 +57,7 @@ Apply [migration six](migrations/20261215000600_account_deletion.sql) after fiel
 
 A sole administrator must arrange a handoff for each company. Verify the replacement’s authority independently. As the operator, match their confirmed email and UUID in Authentication and check the existing company UUID. Add that pair to `cachelog_private.admins` and have the replacement refresh and confirm roster access before the outgoing administrator retries deletion. Never use company provisioning to take over an existing organization.
 
-Use disposable staging accounts to test deletion and verify that a second device loses access after its cached grant expires. If a response is interrupted, use **Recover account** to check the original identity before starting a new signup.
+Use disposable staging accounts to test deletion and verify loss of online access and document continuing native cached access when the second device cannot contact the server. If a response is interrupted, use **Recover account** to check the original identity before starting a new signup.
 
 ## Local regression test
 
