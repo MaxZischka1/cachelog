@@ -33,7 +33,7 @@ export function Sidebar({ children }: React.PropsWithChildren) {
           <SafeAreaView style={styles.pane}>
             <ScrollView contentContainerStyle={{ padding: 20, gap: 6 }}>
               <View style={styles.head}>
-                <Text style={styles.name}>{settings?.userName ?? 'Flagline'}</Text>
+                <Text style={styles.name}>{settings?.userName ?? 'Blockline'}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={close} style={styles.close}>
                   <Ionicons name="close" size={26} color={c.text} />
                 </Pressable>

@@ -4,7 +4,8 @@ import { router, Stack, useCanGoBack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { today } from '../../../core/plan';
-import { dayProgress } from '../../../core/tally';
+import { dayProgress, daySummary } from '../../../core/tally';
+import { crewAttention } from '../../../ui/plan/crewAttention';
 import { blockHomeAction, canPlanTomorrow } from '../../../ui/blockHome';
 import { Button } from '../../../ui/Button';
 import { List, ListRow } from '../../../ui/List';
@@ -41,6 +42,9 @@ export default function BlockHome() {
     () => (versions && !pins.loading ? dayProgress(versions, pins.log, blockId, now, settings?.deviceId) : null),
     [versions, pins.loading, pins.log, blockId, now, settings?.deviceId],
   );
+
+  const attention = useMemo(() => block && progress?.exact ? crewAttention(daySummary(progress.source.content, block, pins.log)) : undefined,
+    [block, progress, pins.log]);
 
   if (loading) return <Screen>{null}</Screen>;
   if (!block) return <Screen><EmptyState title="Block not found"><Button title="All blocks" onPress={() => router.dismissTo('/boss')} /></EmptyState></Screen>;
@@ -104,7 +108,7 @@ export default function BlockHome() {
       {latest && <SyncStatus blockId={blockId} />}
       {draftingAnotherDay ? <Button variant="secondary" title={`Change the plan already sent (version ${latest.version})`} onPress={() => router.push(`${base}/quick`)} /> : null}
 
-      {progress ? <TodayCard day={now} progress={progress} online={online} lastSync={sync.last} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
+      {progress ? <TodayCard day={now} progress={progress} attention={attention} online={online} lastSync={sync.last} onPins={showPins} onPieces={() => router.push(`${base}/tallies`)} /> : null}
 
       {/* The other daytime jobs, smaller than the main button. */}
       {latest ? (

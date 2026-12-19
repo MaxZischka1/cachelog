@@ -59,7 +59,7 @@ function FieldNavigator() {
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
-        <Stack.Screen name="index" options={{ title: 'Flagline', headerShown: false }} />
+        <Stack.Screen name="index" options={{ title: 'Blockline', headerShown: false }} />
         <Stack.Protected guard={role === 'planter'}>
           <Stack.Screen name="planter/plan" options={{ headerShown: false }} />
           <Stack.Screen name="planter/(tabs)" options={{ headerShown: false, title: 'Today' }} />

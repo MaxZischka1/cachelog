@@ -1,4 +1,4 @@
-# Cachelog • Accounts, crews and the planting day
+# Blockline • Accounts, crews and the planting day
 
 **Historical pilot plan.** The production access model supersedes guest entry, local role selection and company-only database keys in this document. Follow the [current access rules](README.md#accounts-and-field-work) and [release gates](docs/LAUNCH-REVIEW.md).
 
@@ -13,7 +13,7 @@ The first release connects identity and membership. The phone remains the source
 - Keep the SQLite store, immutable plan versions, append-only log, radio, AirDrop and file import. Use existing tally calculations to avoid counting corrections twice.
 - Keep the original database for local use. Allow independent planting through a clearly labeled offline path. This also gives existing pilots access to their old plans after upgrade.
 - Choose Supabase Auth and PostgreSQL for the shared directory and approval workflow. A phone-only directory cannot enforce a decision made on another device. A server supporting verified identity and transactions avoids shipping an administrator credential to the phone.
-- Use an emailed one-time code. Typing it works across devices and avoids conflicts between email deep links and Cachelog’s existing file links. New and returning users share a single form.
+- Use an emailed one-time code. Typing it works across devices and avoids conflicts between email deep links and Blockline’s existing file links. New and returning users share a single form.
 - Treat “sidebar of starts” as a menu with quick starts and account destinations. Put the frequently used screens on the bottom bar so they remain reachable one-handed.
 - Keep orange for starting and recording, forest green for context, red for emergencies and destructive actions. Respect system appearance, explicit day/night preferences, safe areas and native iOS tabs.
 

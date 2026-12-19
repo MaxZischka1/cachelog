@@ -47,7 +47,7 @@ export function DeleteAccount({ onCancel }: { onCancel: () => void }) {
         <Body bold>{email}</Body>
         <Body>Deleting your account removes your sign-in, sessions, company access and crew membership. You cannot undo this or restore this account’s backups afterward.</Body>
         <Muted>Save any work records you need before continuing. Company plans and counts, including names and assignments, stay in crew history. Local files and shared copies remain. Other phones may work offline until access expires.</Muted>
-        {!sent && <Muted>If you’re the only administrator, arrange a replacement with your Flagline operator first.</Muted>}
+        {!sent && <Muted>If you’re the only administrator, arrange a replacement with your Blockline operator first.</Muted>}
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {confirm ? <>
           <Body bold>Verify this email and permanently delete this account?</Body>

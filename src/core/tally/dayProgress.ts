@@ -74,7 +74,8 @@ export function dayProgress(
 
   const pins = openPins(log, blockId);
 
-  const statuses = pieceStatuses(content, log);
+  // For a fallback plan, use its geometry but never future status entries or yesterday's cutoff.
+  const statuses = pieceStatuses({ ...content, day }, log);
   const pieceIds = new Set(content.pieces.map((p) => p.id));
   const marks = activeEntries(log)
     .filter((e): e is PieceStatusEntry => e.type === 'piece-status' && e.blockId === blockId && e.day <= day && pieceIds.has(e.pieceId))

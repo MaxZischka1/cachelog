@@ -116,6 +116,14 @@ describe('dayProgress', () => {
     expect(p.pieces.total).toBe(2);
   });
 
+  test('fallback plan reports piece marks as of the viewed day, not the publication day', () => {
+    const yesterday = sampleVersion(1, { ...samplePlan(), day: '2026-05-11' });
+    const p = run([other('today', 'piece-status', { pieceId: 'pc1', status: 'complete' }),
+      other('future', 'piece-status', { pieceId: 'pc2', status: 'complete', day: '2026-05-13' })], [yesterday]);
+    expect(p.exact).toBe(false);
+    expect(p.pieces.done).toBe(1);
+  });
+
   test('says when another day’s plan is standing in', () => {
     const p = run([], [sampleVersion()], '2026-05-14');
     expect(p.exact).toBe(false);

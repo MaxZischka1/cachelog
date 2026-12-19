@@ -2,7 +2,7 @@
 
 Nothing here has been run. The boards had not arrived when this was written (2026-12-05). Mark each line Pass or Fail with the date and what you saw. A fail is useful: write what happened.
 
-Needs: two iPhones with a development build of Cachelog, two flashed nodes (same LoRa region, same primary channel and key), one published plan, a third node for the relay item, a stopwatch, and a USB power meter for the battery item.
+Needs: two iPhones with a development build of Blockline, two flashed nodes (same LoRa region, same primary channel and key), one published plan, a third node for the relay item, a stopwatch, and a USB power meter for the battery item.
 
 Before starting, per node: erase, flash `cachelog_planter`, check it advertises over Bluetooth, and make sure a LoRa region is set (no region means no identity key). Forget the node in iPhone Bluetooth settings if it was bonded before an erase.
 
@@ -59,7 +59,7 @@ Result key: Pass [ ]  Fail [ ]  Notes ______
 
 ## 5. Store and forward
 
-Not implemented. A node does not keep Cachelog messages while the other end is away. What exists is the phone's own outbox for bag-ups (retries when the radio is back) and a 16-slot RAM queue on the node that is lost on power loss.
+Not implemented. A node does not keep Blockline messages while the other end is away. What exists is the phone's own outbox for bag-ups (retries when the radio is back) and a 16-slot RAM queue on the node that is lost on power loss.
 
 | # | Step | Expect | Pass | Fail | Notes |
 | --- | --- | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Flagline",
+    "name": "Blockline",
     "slug": "cachelog",
     "scheme": "cachelog",
     "version": "0.3.0",
@@ -16,7 +16,7 @@
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [
           {
-            "CFBundleTypeName": "Flagline file",
+            "CFBundleTypeName": "Blockline file",
             "LSHandlerRank": "Owner",
             "LSItemContentTypes": [
               "com.cachelog.file"
@@ -34,7 +34,7 @@
         "UTExportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "com.cachelog.file",
-            "UTTypeDescription": "Flagline file",
+            "UTTypeDescription": "Blockline file",
             "UTTypeConformsTo": [
               "public.json",
               "public.data"
@@ -71,7 +71,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Flagline shows your position on the block map so you can find your piece and caches."
+          "locationWhenInUsePermission": "Blockline shows your position on the block map so you can find your piece and caches."
         }
       ],
       "@maplibre/maplibre-react-native",
@@ -133,7 +133,7 @@
       [
         "react-native-ble-plx",
         {
-          "bluetoothAlwaysPermission": "Flagline uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
+          "bluetoothAlwaysPermission": "Blockline uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
         }
       ],
       "expo-secure-store"

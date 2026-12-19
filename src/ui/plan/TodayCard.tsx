@@ -6,13 +6,14 @@ import type { DayString } from '../../core/types';
 import { makeStyles, useColors } from '../appearance';
 import { fmtDateTime, fmtDay, fmtInt, fmtTime } from '../format';
 import { pinText } from '../pins';
+import type { CrewAttention } from './crewAttention';
 import { font, radii, spacing, tabular, touch, typo } from '../theme';
 
 const n = (count: number, word: string) => `${fmtInt(count)} ${word}${count === 1 ? '' : 's'}`;
 
 /** The boss's daytime glance. Every figure carries where it came from; online figures are as of the last sync. */
-export function TodayCard({ day, progress, online = false, lastSync = '', onPins, onPieces }: {
-  day: DayString; progress: DayProgress; online?: boolean; lastSync?: string; onPins: () => void; onPieces: () => void;
+export function TodayCard({ day, progress, attention, online = false, lastSync = '', onPins, onPieces }: {
+  day: DayString; progress: DayProgress; attention?: CrewAttention; online?: boolean; lastSync?: string; onPins: () => void; onPieces: () => void;
 }) {
   const colors = useColors();
   const styles = useStyles();
@@ -37,6 +38,20 @@ export function TodayCard({ day, progress, online = false, lastSync = '', onPins
         </View>
         <Text style={styles.source}>{treesFrom}</Text>
       </View>
+
+      {attention && (attention.caches > 0 || attention.tallyDiscrepancies > 0) ? (
+        <Row
+          label="Needs review"
+          source={[attention.caches ? n(attention.caches, 'cache') + ' with discrepancies' : '',
+            attention.tallyDiscrepancies ? n(attention.tallyDiscrepancies, 'planter') + ' with tally or rate flags' : ''].filter(Boolean).join(' · ')}
+          icon="alert-circle-outline" iconColor={colors.warning} onPress={onPieces}
+        />
+      ) : null}
+      {attention && attention.missingTallies > 0 ? (
+        <Row label={n(attention.missingTallies, 'planter') + ' not tallied yet'}
+          source="Expected during the shift; complete before payroll."
+          icon="clipboard-outline" iconColor={colors.textMuted} onPress={onPieces} />
+      ) : null}
 
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)}
         style={({ pressed }) => [styles.row, styles.divided, pressed && styles.pressed]}>

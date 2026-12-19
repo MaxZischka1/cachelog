@@ -1,10 +1,10 @@
 # Crew radio pilot
 
-Pair each iPhone with its own configured Meshtastic radio and verify the other node’s ID and public key out of band. The boss binds planter radios by name on the Crew radio screen. Both phones need the same block, crew IDs and map from the full plan file. Keep Cachelog open in the foreground during the pilot.
+Pair each iPhone with its own configured Meshtastic radio and verify the other node’s ID and public key out of band. The boss binds planter radios by name on the Crew radio screen. Both phones need the same block, crew IDs and map from the full plan file. Keep Blockline open in the foreground during the pilot.
 
 ## Transport
 
-Cachelog exchanges Meshtastic ToRadio and FromRadio protobufs through BLE. It requests direct PKI-encrypted packets on PRIVATE_APP (256) to a pinned node and asks the radio for reliable delivery. The two application protocols share that port. CL1 carries assignments against a known baseline and separates phone delivery from the planter’s confirmation. CB1 carries bag-ups, bag-up corrections, planter pins, pin resolutions and piece status to the boss. The boss replies after saving the original entry.
+Blockline exchanges Meshtastic ToRadio and FromRadio protobufs through BLE. It requests direct PKI-encrypted packets on PRIVATE_APP (256) to a pinned node and asks the radio for reliable delivery. The two application protocols share that port. CL1 carries assignments against a known baseline and separates phone delivery from the planter’s confirmation. CB1 carries bag-ups, bag-up corrections, planter pins, pin resolutions and piece status to the boss. The boss replies after saving the original entry.
 
 CB1 uses canonical compact JSON arrays in UTF-8, at most 200 bytes each. The scope is the first eight bytes of SHA-256 of the compact JSON array ["CB1",blockId,planterId], lowercase hex. IDs and planting days are strings. Bag-up and undo timestamps are strings. Pin, resolution and piece-status frames encode canonical UTC timestamps as Unix milliseconds and preserve other accepted timestamp strings verbatim. Species counts are positive integers.
 
@@ -23,7 +23,7 @@ The digest is the first eight SHA-256 bytes of the exact entry frame, lowercase 
 
 1. Start with one published plan on two updated iPhones and a paired radio for each. Disable Wi-Fi and cellular, leaving Bluetooth on. Record the boss’s starting tree count.
 2. Send a changed assignment between known pieces and caches. Observe phone delivery, deliberately wait, then confirm as the planter. Check both states on the boss.
-3. Turn off the planter radio. Log 100 trees and restart Cachelog. Open the same block and check the pending upload count. Restore the radio with the boss in range and both apps open.
+3. Turn off the planter radio. Log 100 trees and restart Blockline. Open the same block and check the pending upload count. Restore the radio with the boss in range and both apps open.
 4. Check that the boss’s count increased by exactly 100 and the planter shows a saved receipt. Import the same crew update file on the boss phone. The count should stay unchanged.
 5. Undo that bag-up. Repeat with the boss radio out of range and then back. The boss’s total should return to its starting value. Record time to receipt and battery usage during the outage.
 6. Repeat steps 3–5 with the boss using another screen in the same active block. Use a third radio to test a relay. Record whether a phone, an endpoint radio or the relay retained the message.

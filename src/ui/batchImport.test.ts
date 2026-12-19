@@ -56,11 +56,11 @@ describe('importUpdateBatch names and versions', () => {
     expect(r).toMatchObject({ added: 1, authors: ['Jess'], skipped: [] });
   });
 
-  test('a file from a newer Flagline says so', async () => {
+  test('a file from a newer Blockline says so', async () => {
     const s = await store();
     const text = JSON.stringify({ format: 'cachelog-log', formatVersion: 9, blockId: block.id, entries: [] });
     const r = await importUpdateBatch(s, [{ name: 'new.cachelog', read: async () => text }]);
-    expect(r.skipped).toEqual(['new.cachelog: This file was made with a newer version of Flagline. Update the app, then try again.']);
+    expect(r.skipped).toEqual(['new.cachelog: This file was made with a newer version of Blockline. Update the app, then try again.']);
   });
 
   test('photos and maps are not read', async () => {

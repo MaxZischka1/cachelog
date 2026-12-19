@@ -10,11 +10,11 @@ ios
 
 - **Planters (primary, ~18 per crew).** Paid piece rate (roughly 12–25¢ a tree, 1,500–5,000 trees a day). They work all day in cutblocks with the phone in a bag or ziplock, hands dirty, wet or gloved, often using one hand. They pull the phone out at the cache to log a bag-up, to find their piece or cache, and to check what the boss wants today. Each glance has to answer its question in about 3 seconds.
 - **Crew boss (one per crew).** Plans the next day at night in camp: pieces, caches, assignments, spec, notes. During the day they have almost no time and need a fast overview. They collect tallies at end of day.
-- **Company / camp management (buyer).** Reforestation companies or camps pay for Cachelog. Planters use it free.
+- **Company / camp management (buyer).** Reforestation companies or camps pay for Blockline. Planters use it free.
 
 ## Product Purpose
 
-Organization for a planting crew. Today the plan lives in the crew boss's head and on a paper map, while 18 people each need to know their part of it. Cachelog gives everyone the same picture: block perimeters, pieces, caches, the boss's written plan for the day, and each planter's own tree count. Success means planters want to open it, and the boss stops repeating the plan at the truck.
+Organization for a planting crew. Today the plan lives in the crew boss's head and on a paper map, while 18 people each need to know their part of it. Blockline gives everyone the same picture: block perimeters, pieces, caches, the boss's written plan for the day, and each planter's own tree count. Success means planters want to open it, and the boss stops repeating the plan at the truck.
 
 ## Positioning
 

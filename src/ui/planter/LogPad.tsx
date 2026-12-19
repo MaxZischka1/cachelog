@@ -5,8 +5,9 @@ import { formatCount } from '../../core/tally';
 import { makeStyles, useColors } from '../appearance';
 import { font, radii, spacing, tabular, touch } from '../theme';
 
+import { loadPresets } from './loadPresets';
+
 /** Presets select the load. The keyboard opens direct entry. */
-export const AMOUNTS = [100, 200, 300, 400];
 /** Brings the 48 pt chips on a short phone up to a gloved target without moving the pad. */
 const CHIP_SLOP = { top: 4, bottom: 4 };
 
@@ -16,6 +17,7 @@ export interface LogPadProps {
   cacheName: string | undefined;
   compact: boolean;
   amount?: number;
+  recentAmount?: number;
   /** After the first bag-up the big button says "Add another 200", so a second tap reads as intended. */
   loggedToday?: boolean;
   onAmount: (amount: number) => void;
@@ -65,7 +67,7 @@ export const LogPad = memo(function LogPad(p: LogPadProps) {
         </Pressable>
       </View>
       <View style={styles.amounts}>
-        {AMOUNTS.map((n) => (
+        {loadPresets(p.recentAmount).map((n) => (
           <Pressable
             key={n}
             accessibilityRole="button"

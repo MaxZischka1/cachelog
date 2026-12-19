@@ -99,12 +99,12 @@ describe('parsePlanFile: malformed input', () => {
     expectPlanFileError(t.slice(0, t.length / 2), /partly received/);
   });
   it('JSON that is not a plan', () => {
-    expectPlanFileError('[]', /isn't a Flagline plan/);
-    expectPlanFileError('42', /isn't a Flagline plan/);
-    expectPlanFileError('{"type":"FeatureCollection","features":[]}', /isn't a Flagline plan/);
+    expectPlanFileError('[]', /isn't a Blockline plan/);
+    expectPlanFileError('42', /isn't a Blockline plan/);
+    expectPlanFileError('{"type":"FeatureCollection","features":[]}', /isn't a Blockline plan/);
   });
   it('newer format version', () => {
-    expectPlanFileError(mutated((r) => (r.formatVersion = 2)), /newer version of Flagline/);
+    expectPlanFileError(mutated((r) => (r.formatVersion = 2)), /newer version of Blockline/);
   });
   it('unknown format version', () => {
     expectPlanFileError(mutated((r) => (r.formatVersion = 'one')), /damaged/);
