@@ -4,7 +4,7 @@ Date: 2026-12-05. Status: proposal, decisions below answered. No mesh code has b
 
 ## 1. Intent
 
-Planters and crew bosses should prefer Cachelog to paper and radio. The pilot target: flash two
+Planters and crew bosses should prefer CrewOps to paper and radio. The pilot target: flash two
 nodes, open the app on two iPhones, and within a few minutes exchange plan changes and bag-ups over
 the mesh with almost no manual steps. Every delivery claim on screen must be true.
 
@@ -34,7 +34,7 @@ unverified. This machine shows no serial port for a node.
 
 ## 3. Gaps against the pilot target
 
-1. **A freshly flashed node is not usable by Cachelog.** With LoRa region unset the firmware
+1. **A freshly flashed node is not usable by CrewOps.** With LoRa region unset the firmware
    generates no identity key (`NodeDB.cpp`, `regionBlocksKeygen`). `cachelog_planter` sets no region,
    so today the Meshtastic app is needed first.
 2. **Mesh sends are blocked until a file comes back.** The boss cannot send a change until the planter's
@@ -79,7 +79,7 @@ Clean install, confirm 314 tests, build `pio run -e cachelog_planter` unmodified
   only on first boot or factory reset, so a board with saved settings needs the factory-erase UF2
   from `bin/` first. An iPhone bonded to an erased radio may need "Forget This Device" before it
   reconnects; both are test steps.
-- Done when: erase, flash, connect from Cachelog, node reports a node ID and public key.
+- Done when: erase, flash, connect from CrewOps, node reports a node ID and public key.
 
 ### Phase 2: pairing without typing
 - App reads its node's ID and public key from the connection handshake.
@@ -102,7 +102,7 @@ that passes, so they are not built on untested hardware.
 - iOS `bluetooth-central` background mode and BLE state restoration.
 - Outbox driven by BLE notifications instead of JavaScript timers.
 - Local notification for a new assignment or hazard (adds `expo-notifications`).
-- Limits to state in the app: swiping Cachelog away stops sync; iOS may delay background work.
+- Limits to state in the app: swiping CrewOps away stops sync; iOS may delay background work.
   Behaviour has to be measured on real phones.
 
 ### Phase 4: mid-day plan changes (`CP1`)
@@ -125,7 +125,7 @@ that passes, so they are not built on untested hardware.
 - Boss hazard pins relay to planters.
 
 ### Phase 6: node storage (after a two-node bench run)
-- Small firmware module that keeps undelivered Cachelog packets in internal flash and resends when the
+- Small firmware module that keeps undelivered CrewOps packets in internal flash and resends when the
   destination is heard. Capacity and flash wear need measuring first; PlanterBoard builds without
   external flash.
 - Until then the UI says the phone is holding the update.

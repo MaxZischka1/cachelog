@@ -1,6 +1,6 @@
 # Crew planning app: feature checklist
 
-iPhone first (Expo / React Native, TypeScript). Offline-first. Working name: **Cachelog**.
+iPhone first (Expo / React Native, TypeScript). Offline-first. Product name: **CrewOps**. Internal identifiers (slug, URL scheme, bundle ID `com.cachelog.app`, UTI `com.cachelog.file`, storage keys, file `format` fields) and `.cachelog` files keep their existing names for compatibility.
 
 Legend: **[v1]** spring pilot with one crew · **[v2]** after the pilot · **[later]** needs the radio tags or a backend.
 

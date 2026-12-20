@@ -1,4 +1,4 @@
-# Cachelog launch review
+# CrewOps launch review
 
 **Decision • Hold public release.** Use synthetic plans and test identities until the privacy, identity, isolation and recovery checks below pass. This review started at pilot revision `b77eb1c`. Release still requires real email, signed-device and offline recovery evidence.
 

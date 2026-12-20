@@ -54,7 +54,7 @@ describe('backup file', () => {
 
   test('is refused when it is not a backup, damaged, or from a newer app', () => {
     expect(() => parseBackup('{')).toThrow(BackupFileError);
-    expect(() => parseBackup('{"format":"cachelog-plan"}')).toThrow("isn't a Flagline backup");
+    expect(() => parseBackup('{"format":"cachelog-plan"}')).toThrow("isn't a CrewOps backup");
     expect(() => parseBackup('{"format":"cachelog-backup","formatVersion":2}')).toThrow('newer version');
     expect(() => parseBackup('{"format":"cachelog-backup","formatVersion":1}')).toThrow('damaged');
   });

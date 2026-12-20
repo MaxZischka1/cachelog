@@ -117,7 +117,7 @@ function Body({ blockId, onClose, onSaved, online }: { blockId: ID; onClose: () 
       <>
         <View style={styles.waiting}>
           {denied ? null : <ActivityIndicator color={colors.primaryInk} />}
-          <Text style={styles.status}>{denied ? 'Location is off for Flagline.' : rough}</Text>
+          <Text style={styles.status}>{denied ? 'Location is off for CrewOps.' : rough}</Text>
         </View>
         <Text style={styles.help}>Nothing is saved yet.{denied ? '' : ' It saves by itself when GPS is good.'}</Text>
         {loc.position && !denied ? <Button title="Save here anyway" size="big" variant="secondary" onPress={() => setAnyway(true)} /> : null}

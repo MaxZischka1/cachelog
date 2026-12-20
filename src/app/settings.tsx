@@ -76,14 +76,14 @@ export default function SettingsScreen() {
                 catch {
                   showError('Could not save location preference', new Error(next
                     ? 'Location stays off. Check available storage and try again.'
-                    : 'Location is off for this session. For lasting protection, turn off location for Flagline in device settings.'));
+                    : 'Location is off for this session. For lasting protection, turn off location for CrewOps in device settings.'));
                 }
               }} />} />
         </List>
-        <Muted>{allowGPS ? 'Used for maps, pins and your emergency position while Flagline is open.' : 'Off everywhere, including the emergency screen.'}</Muted>
+        <Muted>{allowGPS ? 'Used for maps, pins and your emergency position while CrewOps is open.' : 'Off everywhere, including the emergency screen.'}</Muted>
         <LearnMore>
           <Muted>{allowGPS
-            ? 'Flagline needs the phone’s location permission too. It uses GPS and the compass only while the app is open.'
+            ? 'CrewOps needs the phone’s location permission too. It uses GPS and the compass only while the app is open.'
             : 'You can still view maps, place pins by hand and read saved emergency details.'} Turning this off keeps saved pins. Online maps still request tiles for the area you view.</Muted>
         </LearnMore>
       </Section>

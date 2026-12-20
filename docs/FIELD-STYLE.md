@@ -1,4 +1,4 @@
-# Cachelog field style
+# CrewOps field style
 
 The visual rules every screen follows. Tokens live in `src/ui/theme.ts`; shared pieces in `src/ui/`.
 Written 2026-12-11 on branch `ui-field-polish`. This is the first slice of `docs/UI-MAKEOVER.md`

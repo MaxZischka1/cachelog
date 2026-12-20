@@ -16,9 +16,9 @@ Looked at the editors crews already use on phones and tablets:
 - **ArcGIS Field Maps / geometry editor samples**: vertex editing with selectable vertices,
   midpoint insert, delete-vertex, undo and redo, and snapping.
 
-What they share, and what the Flagline editor now does:
+What they share, and what the CrewOps editor now does:
 
-| Pattern | Flagline |
+| Pattern | CrewOps |
 | --- | --- |
 | Undo and Redo for every change | Undo and Redo buttons under the tools, plus a "Deleted Piece 3 · Undo" line after each change |
 | No "Are you sure?" before a delete | Delete is immediate and can be undone (planters' assignments come back too) |

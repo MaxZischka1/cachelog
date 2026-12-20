@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Flagline",
+    "name": "CrewOps",
     "slug": "cachelog",
     "scheme": "cachelog",
     "version": "0.3.0",
@@ -16,7 +16,7 @@
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [
           {
-            "CFBundleTypeName": "Flagline file",
+            "CFBundleTypeName": "CrewOps file",
             "LSHandlerRank": "Owner",
             "LSItemContentTypes": [
               "com.cachelog.file"
@@ -34,7 +34,7 @@
         "UTExportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "com.cachelog.file",
-            "UTTypeDescription": "Flagline file",
+            "UTTypeDescription": "CrewOps file",
             "UTTypeConformsTo": [
               "public.json",
               "public.data"
@@ -103,7 +103,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Flagline shows your position on the block map so you can find your piece and caches.",
+          "locationWhenInUsePermission": "CrewOps shows your position on the block map so you can find your piece and caches.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "motionUsagePermission": false,
@@ -172,7 +172,7 @@
       [
         "react-native-ble-plx",
         {
-          "bluetoothAlwaysPermission": "Flagline uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
+          "bluetoothAlwaysPermission": "CrewOps uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
         }
       ],
       [

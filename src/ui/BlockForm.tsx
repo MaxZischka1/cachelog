@@ -92,7 +92,7 @@ export function BlockForm({ initial, onSubmit, submitLabel }: { initial: Block |
 
   const setPoint = (key: 'musterPoint' | 'helipad') => {
     if (!loc.position) {
-      showError('No GPS position yet', loc.permission === 'denied' ? 'Allow location for Flagline in Settings.' : 'Wait a moment for a GPS fix and try again.');
+      showError('No GPS position yet', loc.permission === 'denied' ? 'Allow location for CrewOps in Settings.' : 'Wait a moment for a GPS fix and try again.');
       return;
     }
     const p: LngLat = [loc.position[0], loc.position[1]];

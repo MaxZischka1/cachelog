@@ -107,7 +107,7 @@ export default function ShareScreen() {
       <Card title={headline} tone={uploaded && !staleCrew ? 'ok' : 'normal'}>
         <Muted>{fmtDay(latest.content.day)} · version {latest.version} · {latest.content.pieces.length} pieces, {latest.content.caches.length} caches · published {fmtDateTime(latest.publishedAt)}</Muted>
         {!staleCrew && n > 0 && !uploaded && !queued ? <Button title={`Send to ${planters}`} busy={sending} onPress={send} /> : null}
-        {!staleCrew && n > 0 ? <Muted>{deliveryNotice(latest.content)} Planters get it the next time they open Flagline with signal.</Muted> : null}
+        {!staleCrew && n > 0 ? <Muted>{deliveryNotice(latest.content)} Planters get it the next time they open CrewOps with signal.</Muted> : null}
       </Card>
       {draft ? <Card tone="warning"><Body>You have changes that aren’t sent yet. Only version {latest.version} goes out.</Body></Card> : null}
       <SyncStatus blockId={blockId} />

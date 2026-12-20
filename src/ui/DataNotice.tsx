@@ -9,7 +9,7 @@ export function DataNotice() {
   const styles = useStyles();
   return <View style={styles.group}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={styles.toggle}>
-      <Text style={styles.label}>{expanded ? 'Hide data details' : 'How Flagline uses your data'}</Text>
+      <Text style={styles.label}>{expanded ? 'Hide data details' : 'How CrewOps uses your data'}</Text>
     </Pressable>
     {expanded && <>
       <Text style={styles.title}>Your company account</Text>
@@ -19,7 +19,7 @@ export function DataNotice() {
       <Text style={styles.title}>Sharing and sign-out</Text>
       <Text style={styles.body}>Plan files, radio updates, exports and backups can disclose assignments, locations and earnings. Check recipients carefully. Signing out leaves local records for your next sign-in. It cannot recall files already shared. Use a device passcode and contact your company administrator about access changes.</Text>
       <Text style={styles.title}>Backup and deletion</Text>
-      <Text style={styles.body}>Backups use a passphrase unless you choose an unprotected export. Flagline cannot recover that passphrase. To permanently remove your sign-in and membership, open Organization and choose Delete account. You’ll need your email. Company plans and counts retain names, assignments and work history. Saved files and offline copies remain, and you cannot restore a deleted account’s backup.</Text>
+      <Text style={styles.body}>Backups use a passphrase unless you choose an unprotected export. CrewOps cannot recover that passphrase. To permanently remove your sign-in and membership, open Organization and choose Delete account. You’ll need your email. Company plans and counts retain names, assignments and work history. Saved files and offline copies remain, and you cannot restore a deleted account’s backup.</Text>
     </>}
   </View>;
 }
