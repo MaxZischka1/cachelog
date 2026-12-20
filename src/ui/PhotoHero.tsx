@@ -13,24 +13,25 @@ import { useColors } from './appearance';
  */
 export function PhotoHero({ height, source, children }: { height: number; source?: ImageSourcePropType; children?: React.ReactNode }) {
   const colors = useColors();
+  const art = colors.illustration;
   return (
     <View style={[styles.wrap, { height, backgroundColor: colors.band }]}>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox="0 0 400 280" preserveAspectRatio="xMidYMax slice" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Defs>
           <LinearGradient id="heroSky" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#3C5F55" />
-            <Stop offset="1" stopColor="#1E3B33" />
+            <Stop offset="0" stopColor={art.heroSkyTop} />
+            <Stop offset="1" stopColor={art.heroSkyBottom} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="400" height="280" fill="url(#heroSky)" />
         {/* Far ridges */}
-        <Path d="M0 120 L40 104 L78 112 L120 92 L168 108 L214 88 L262 104 L306 90 L352 106 L400 96 L400 280 L0 280 Z" fill="#2B4A41" />
-        <Path d="M0 146 L52 132 L96 140 L150 124 L204 138 L250 126 L300 140 L354 128 L400 136 L400 280 L0 280 Z" fill="#22403A" />
+        <Path d="M0 120 L40 104 L78 112 L120 92 L168 108 L214 88 L262 104 L306 90 L352 106 L400 96 L400 280 L0 280 Z" fill={art.heroRidgeFar} />
+        <Path d="M0 146 L52 132 L96 140 L150 124 L204 138 L250 126 L300 140 L354 128 L400 136 L400 280 L0 280 Z" fill={art.heroRidgeNear} />
         {/* Treeline left standing at the block edge */}
-        <Path d={treeline(0, 400, 168, 14)} fill="#16302A" />
+        <Path d={treeline(0, 400, 168, 14)} fill={art.heroTreeline} />
         {/* The cutblock: open ground with a few lines of slash */}
-        <Path d="M0 182 L400 176 L400 280 L0 280 Z" fill="#5E6B4E" />
-        <G stroke="#3E4934" strokeWidth={2} strokeLinecap="round" opacity={0.8}>
+        <Path d="M0 182 L400 176 L400 280 L0 280 Z" fill={art.heroGround} />
+        <G stroke={art.heroSlash} strokeWidth={2} strokeLinecap="round" opacity={0.8}>
           <Path d="M30 214 L92 206" />
           <Path d="M140 232 L196 238" />
           <Path d="M250 204 L318 212" />
@@ -38,7 +39,7 @@ export function PhotoHero({ height, source, children }: { height: number; source
           <Path d="M300 248 L372 240" />
         </G>
         {/* Stake with flagging tape */}
-        <Path d="M318 238 L322 170" stroke="#C9B48A" strokeWidth={3} strokeLinecap="round" />
+        <Path d="M318 238 L322 170" stroke={art.heroStake} strokeWidth={3} strokeLinecap="round" />
         <Polygon points="322,172 352,166 346,175 354,183 323,186" fill={colors.tape} />
       </Svg>
       {source ? <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors accessible={false} /> : null}
