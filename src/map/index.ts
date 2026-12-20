@@ -18,9 +18,10 @@ export const BlockMap: (props: BlockMapProps) => ReturnType<typeof BlockMapImpl>
 /**
  * Save the basemap around the block for use without signal. Full builds keep a MapLibre offline
  * pack; the picture map (Expo Go) fills its own tile cache. Resolves with how many tiles the
- * basemap had no picture for (the picture map only), so the screen can say detail is limited.
+ * basemap had no picture for (the picture map only), so the screen can say detail is limited, and
+ * (full builds) `notes` saying what was given up to stay within OpenFreeMap's download limits.
  */
-export const downloadOfflineRegion: (...args: Parameters<typeof DownloadImpl>) => Promise<{ skipped: number } | void> = nativeLibre
+export const downloadOfflineRegion: (...args: Parameters<typeof DownloadImpl>) => Promise<{ skipped: number; notes?: string[] } | void> = nativeLibre
   ? require('./offline').downloadOfflineRegion
   : Platform.OS === 'web'
     ? async () => {

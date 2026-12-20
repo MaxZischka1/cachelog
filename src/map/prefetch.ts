@@ -23,6 +23,18 @@ function tileY(lat: number, z: number): number {
   return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
 }
 
+/** How many Web Mercator tiles cover the box from minZ to maxZ, without listing them. Pure. */
+export function countTilesForBounds([[w, s], [e, n]]: Bounds, minZ: number, maxZ: number): number {
+  let total = 0;
+  for (let z = minZ; z <= maxZ; z++) {
+    const last = 2 ** z - 1;
+    const x0 = Math.max(0, tileX(w, z)), x1 = Math.min(last, tileX(e, z));
+    const y0 = Math.max(0, tileY(n, z)), y1 = Math.min(last, tileY(s, z));
+    if (x1 >= x0 && y1 >= y0) total += (x1 - x0 + 1) * (y1 - y0 + 1);
+  }
+  return total;
+}
+
 /** Every Web Mercator tile covering the box, from minZ to maxZ, coarse levels first. Pure. */
 export function tilesForBounds([[w, s], [e, n]]: Bounds, minZ: number, maxZ: number): TileRef[] {
   const out: TileRef[] = [];
