@@ -3,6 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { ActivityIndicator, AppState, Pressable, Text, View } from 'react-native';
 import { readProgress, syncField, type Progress } from '../core/fieldSync';
 import { today } from '../core/plan';
+import { syncRetryDelay } from '../core/syncBackoff';
 import { useAccount } from './accountContext';
 import { makeStyles, useColors } from './appearance';
 import { attachImages, extractImages } from './planFileImages';
@@ -27,11 +28,11 @@ export function CloudSync({ children }: React.PropsWithChildren) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [last, setLast] = useState('');
-  const request = useRef<() => void>(() => {});
-  const retry = useCallback(() => request.current(), []);
+  const request = useRef<(manual: boolean) => void>(() => {});
+  const retry = useCallback(() => request.current(true), []);
 
   useEffect(() => {
-    let closed = false, running = false, rerun = false;
+    let closed = false, running = false, rerun = false, failures = 0;
     let day = today();
     let timer: ReturnType<typeof setTimeout>;
     const call = async <T,>(name: string, args: Record<string, unknown>) => {
@@ -52,30 +53,35 @@ export function CloudSync({ children }: React.PropsWithChildren) {
         if (closed) return;
         setProgress(result);
         setError(result.errors[0] ?? '');
+        failures = result.errors.length ? failures + 1 : 0;
         if (!result.errors.length) setLast(fmtTime(new Date().toISOString()));
       } catch (e) {
+        failures++;
         if (!closed) setError(e instanceof Error ? e.message : 'Sync interrupted.');
       } finally {
         running = false;
         if (!closed) {
           setBusy(false);
           clearTimeout(timer);
-          timer = setTimeout(run, rerun ? 1000 : 45000);
+          timer = setTimeout(run, rerun ? 1000 : syncRetryDelay(failures));
           rerun = false;
         }
       }
     }
-    request.current = () => void run();
-    const sub = AppState.addEventListener('change', s => { if (s === 'active') void run(); });
+    // Back in the app or a tap on Sync now: try at the normal pace again.
+    const fresh = () => { failures = 0; void run(); };
+    request.current = manual => manual ? fresh() : void run();
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') fresh(); });
     void run();
     return () => { closed = true; clearTimeout(timer); sub.remove(); };
   }, [store, crew, rpc, bump]);
 
   useEffect(() => {
     if (revision === 0 && logRevision === 0) return;
-    const wake = setTimeout(retry, 1200);
+    // A new save tries once without resetting the wait after failures.
+    const wake = setTimeout(() => request.current(false), 1200);
     return () => clearTimeout(wake);
-  }, [revision, logRevision, retry]);
+  }, [revision, logRevision]);
 
   return <Sync.Provider value={{ ...progress, busy, retry, error, last }}>{children}</Sync.Provider>;
 }
