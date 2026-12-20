@@ -15,6 +15,7 @@ import { Muted, Section } from '../ui/Section';
 import { LearnMore } from '../ui/LearnMore';
 import { useColors } from '../ui/appearance';
 import { useSettings } from '../ui/store';
+import { usePreviousWorkspaces } from '../ui/hooks/usePreviousWorkspaces';
 import { fmtDateTime } from '../ui/format';
 
 const APPEARANCE: { value: 'day' | 'night' | 'system'; label: string }[] = [
@@ -30,6 +31,8 @@ export default function SettingsScreen() {
   const colors = useColors();
   const { directory, email, verifiedAt, refresh, signInNeeded, accessFresh } = useAccount();
   const member = directory?.membership;
+  const previous = usePreviousWorkspaces();
+  const earlier = previous?.found.reduce((n, w) => n + w.entries, 0) ?? 0;
   return (
     <Screen>
       <Stack.Screen options={{ title: 'Settings', headerLargeTitle: true }} />
@@ -45,6 +48,13 @@ export default function SettingsScreen() {
         </List>
         <Muted>Your company manages your crew and role. Refresh before heading out of coverage.</Muted>
       </Section>}
+      {earlier > 0 || previous?.unreadable ? (
+        <List>
+          <ListRow icon="archive-outline" title="Records from a previous crew"
+            subtitle={earlier ? `${earlier} of your entries from an earlier crew or role` : 'An older records file needs a look'}
+            onPress={() => router.push('/previous-records')} />
+        </List>
+      ) : null}
       {settings ? (
         <Section title="Appearance">
           <Segmented
