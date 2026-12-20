@@ -2,6 +2,8 @@ import { Alert } from './Dialog';
 import { ActionSheetIOS, Platform } from 'react-native';
 import { errorMessage } from './store';
 import { currentScheme } from './appearance';
+import { signOutWarning, unsentWork } from '../core/signOutCheck';
+import type { Store } from '../core/store';
 
 /** `then` says what state things are in now ("It is not in your count."). */
 export function showError(title: string, e: unknown, then?: string) {
@@ -15,6 +17,14 @@ export function confirm(title: string, message: string, confirmLabel = 'OK', des
       { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ], { cancelable: true, onDismiss: () => resolve(false) });
   });
+}
+
+/** Before signing out: says what has not been sent and that signing back in needs signal. */
+export async function confirmSignOut(store: Store | undefined): Promise<boolean> {
+  // Without an open workspace the phone cannot be checked, so the message does not guess.
+  const work = store ? await unsentWork(store).catch(() => null) : null;
+  const { title, message } = signOutWarning(work);
+  return confirm(title, message, 'Sign out', true);
 }
 
 /** Ask the user to pick one option; resolves undefined on cancel. */

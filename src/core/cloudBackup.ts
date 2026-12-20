@@ -18,7 +18,8 @@ export const CLOUD_BACKUP_INTERVAL = 10 * 60 * 1000;
 export const CLOUD_BACKUP_MAX_BYTES = 10 * 1024 * 1024;
 const STATE_KEY = 'cloud-backup:state';
 
-export type CloudBackupState = { hash?: string; checkedAt?: number; savedAt?: string };
+/** `bytes` is the size of the phone's records at the last check, saved online or not. */
+export type CloudBackupState = { hash?: string; checkedAt?: number; savedAt?: string; bytes?: number };
 export type CloudBackupInfo = {
   deviceId: string; deviceName: string; savedAt: string; exportedAt: string;
   blocks: number; entries: number; bytes: number;
@@ -45,17 +46,34 @@ export async function backupToCloud(store: Store, rpc: Rpc, { now = Date.now(), 
   if (!force && state.checkedAt && now >= state.checkedAt && now - state.checkedAt < CLOUD_BACKUP_INTERVAL) return 'not-due';
   const file = await makeBackup(store);
   const hash = bytesToHex(sha256(serializeBackup({ ...file, exportedAt: '' })));
+  const bytes = utf8ToBytes(serializeBackup(file)).length;
   if (hash === state.hash) {
-    await store.syncSet(STATE_KEY, JSON.stringify({ ...state, checkedAt: now }));
+    await store.syncSet(STATE_KEY, JSON.stringify({ ...state, checkedAt: now, bytes }));
     return 'unchanged';
   }
-  if (utf8ToBytes(serializeBackup(file)).length > CLOUD_BACKUP_MAX_BYTES) {
-    throw new Error('This phone’s records are over 10 MB, too large for the online backup. Save a backup file from Settings.');
+  if (bytes > CLOUD_BACKUP_MAX_BYTES) {
+    // Keep the size so the backup screen can explain it. The check is not marked done, so sync keeps reporting it.
+    await store.syncSet(STATE_KEY, JSON.stringify({ ...state, bytes }));
+    throw new Error(backupSizeNotice(bytes)!.message);
   }
   const result = await rpc<{ ok: boolean; savedAt?: string }>('save_phone_backup', { p_file: file });
   if (result?.ok !== true) throw new Error('The server did not confirm the online backup.');
-  await store.syncSet(STATE_KEY, JSON.stringify({ hash, checkedAt: now, savedAt: result.savedAt ?? new Date(now).toISOString() }));
+  await store.syncSet(STATE_KEY, JSON.stringify({ hash, checkedAt: now, savedAt: result.savedAt ?? new Date(now).toISOString(), bytes }));
   return 'saved';
+}
+
+/** Past this share of the limit the crew boss is told before the online copy stops saving. */
+export const CLOUD_BACKUP_WARN_SHARE = 0.8;
+const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');
+
+/** What to tell the crew boss about the size of the online copy, or null while there is plenty of room. */
+export function backupSizeNotice(bytes: number | undefined, max = CLOUD_BACKUP_MAX_BYTES): { over: boolean; title: string; message: string } | null {
+  if (!bytes || !(bytes >= max * CLOUD_BACKUP_WARN_SHARE)) return null;
+  const size = `${mb(bytes)} MB of the ${mb(max)} MB limit`;
+  if (bytes > max) return { over: true, title: 'Online backup not saved',
+    message: `This phone’s records are ${mb(bytes)} MB, over the ${mb(max)} MB online limit, so the online copy could not be saved. Save an encrypted backup file from Settings instead and keep it somewhere safe.` };
+  return { over: false, title: 'Online backup almost full',
+    message: `This phone’s records use ${size}. Past the limit the online copy stops saving. Also save an encrypted backup file from Settings so a copy is kept when it does.` };
 }
 
 const isInfo = (b: unknown): b is CloudBackupInfo => {

@@ -1,5 +1,5 @@
 import { DeleteAccount } from './DeleteAccount';
-import { confirm, showError } from './alerts';
+import { confirm, confirmSignOut, showError } from './alerts';
 import { Alert } from './Dialog';
 import { DataNotice } from './DataNotice';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,6 +7,7 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from './accountContext';
+import { useOptionalStore } from './store';
 import { Button } from './Button';
 import { Card } from './Card';
 import { TextField } from './NumberField';
@@ -45,6 +46,7 @@ export function Organization({ onClose }: { onClose?: () => void }) {
   const styles = useStyles();
   const colors = useColors();
   const { email, directory, refresh, rpc, signOut, signOutOthers, verifiedAt } = useAccount();
+  const store = useOptionalStore();
   const [deleting, setDeleting] = useState(false);
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
@@ -167,7 +169,9 @@ export function Organization({ onClose }: { onClose?: () => void }) {
               showError('Could not sign out other devices', e);
             }
           })} />
-          <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(signOut)} />
+          <Button title="Sign out" variant="ghost" disabled={busy} onPress={() => run(async () => {
+            if (await confirmSignOut(store)) await signOut();
+          })} />
           <Button title="Delete account" variant="secondary" disabled={busy} onPress={() => setDeleting(true)} />
         </>}
       </ScrollView>
