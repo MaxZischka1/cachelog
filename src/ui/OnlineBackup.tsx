@@ -1,14 +1,15 @@
 import { useFocusEffect } from 'expo-router';
 import { LearnMore } from './LearnMore';
 import React, { useCallback, useState } from 'react';
-import { backupToCloud, fetchCloudBackup, listCloudBackups, readCloudBackupState } from '../core/cloudBackup';
+import { View } from 'react-native';
+import { backupSizeNotice, backupToCloud, fetchCloudBackup, listCloudBackups, readCloudBackupState, type CloudBackupState } from '../core/cloudBackup';
 import { useAccount } from './accountContext';
 import { Alert } from './Dialog';
 import { choose, showError } from './alerts';
 import { Button } from './Button';
 import { fmtDateTime } from './format';
 import { useImportFlow } from './hooks/useImportFlow';
-import { Body, Muted, Section } from './Section';
+import { Body, Flag, Muted, Section } from './Section';
 import { useSettings, useStore } from './store';
 import { showToast } from './Toast';
 
@@ -19,7 +20,9 @@ export function OnlineBackup() {
   const { rpc, directory, signInNeeded } = useAccount();
   const flow = useImportFlow();
   const crew = directory?.membership?.crewId;
-  const [saved, setSaved] = useState<string | undefined>();
+  const [state, setState] = useState<CloudBackupState>({});
+  const saved = state.savedAt;
+  const notice = backupSizeNotice(state.bytes);
   const [busy, setBusy] = useState<'save' | 'restore' | null>(null);
 
   const call = useCallback(<T,>(name: string, args: Record<string, unknown>) => {
@@ -29,7 +32,7 @@ export function OnlineBackup() {
 
   useFocusEffect(useCallback(() => {
     let live = true;
-    readCloudBackupState(store).then(s => { if (live) setSaved(s.savedAt); }).catch(() => {});
+    readCloudBackupState(store).then(s => { if (live) setState(s); }).catch(() => {});
     return () => { live = false; };
   }, [store]));
 
@@ -39,10 +42,13 @@ export function OnlineBackup() {
     setBusy('save');
     try {
       await backupToCloud(store, call, { force: true });
-      setSaved((await readCloudBackupState(store)).savedAt);
+      setState(await readCloudBackupState(store));
       showToast('Online backup saved');
     } catch (e) {
-      showError('Could not back up online', e, 'Your records stay on this phone. Try again when you have signal.');
+      const next = await readCloudBackupState(store).catch(() => state);
+      setState(next);
+      // Over the limit the message already says what to do; signal will not help.
+      showError('Could not back up online', e, backupSizeNotice(next.bytes)?.over ? undefined : 'Your records stay on this phone. Try again when you have signal.');
     } finally {
       setBusy(null);
     }
@@ -76,6 +82,10 @@ export function OnlineBackup() {
   return (
     <Section title="Online backup">
       <Body>With signal, your tallies, plans and drafts are copied online. {saved ? `Last saved ${fmtDateTime(saved)}.` : 'Not saved online yet.'}</Body>
+      {notice ? <View accessible accessibilityRole="alert" style={{ gap: 6 }}>
+        <Flag text={notice.title} />
+        <Body>{notice.message}</Body>
+      </View> : null}
       <LearnMore>
         <Muted>The copy includes corrections too. Only you can restore it, on a phone signed in as crew boss on this crew. Map pictures are not included; open the plan or map again to bring them back.</Muted>
       </LearnMore>

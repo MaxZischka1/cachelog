@@ -1,6 +1,6 @@
 import { MemoryStore } from '../db/memoryStore';
 import { restoreBackup, type BackupMaps } from './backup';
-import { backupToCloud, CLOUD_BACKUP_INTERVAL, fetchCloudBackup, listCloudBackups, readCloudBackupState } from './cloudBackup';
+import { backupSizeNotice, backupToCloud, CLOUD_BACKUP_INTERVAL, CLOUD_BACKUP_MAX_BYTES, fetchCloudBackup, listCloudBackups, readCloudBackupState } from './cloudBackup';
 import { syncField, type Media } from './fieldSync';
 import { emptyPlan } from './plan';
 import type { Block, LogEntry, PlanVersion } from './types';
@@ -123,4 +123,43 @@ test('server answers that do not match are refused', async () => {
   await expect(fetchCloudBackup(swapped, 'other')).rejects.toThrow('different phone');
   await expect(listCloudBackups(async <T,>() => ({ backups: [{ deviceId: '' }] }) as T)).rejects.toThrow('Cannot read');
   await expect(backupToCloud(await phone('x'), async <T,>() => ({ ok: false }) as T)).rejects.toThrow('did not confirm');
+});
+
+test('the boss is warned past 80% of the online limit and told what to do once over it', () => {
+  const MB = 1024 * 1024;
+  expect(CLOUD_BACKUP_MAX_BYTES).toBe(10 * MB);
+  expect(backupSizeNotice(undefined)).toBeNull();
+  expect(backupSizeNotice(0)).toBeNull();
+  expect(backupSizeNotice(7.9 * MB)).toBeNull();
+  const near = backupSizeNotice(8.5 * MB)!;
+  expect(near.over).toBe(false);
+  expect(near.message).toContain('8.5 MB of the 10 MB limit');
+  expect(near.message).toContain('encrypted backup file');
+  // The server takes a copy of exactly the limit.
+  expect(backupSizeNotice(10 * MB)!.over).toBe(false);
+  const over = backupSizeNotice(12.25 * MB)!;
+  expect(over.over).toBe(true);
+  expect(over.message).toContain('12.3 MB, over the 10 MB online limit');
+  expect(over.message).toContain('could not be saved');
+  expect(over.message).toContain('encrypted backup file');
+});
+
+test('each check keeps the size of the records, also when they are too large to save online', async () => {
+  const db = await phone('lost');
+  await db.saveBlock(block);
+  const { rpc, calls } = server();
+  await backupToCloud(db, rpc, { now: 1000 });
+  const small = (await readCloudBackupState(db)).bytes!;
+  expect(small).toBeGreaterThan(0);
+  expect(backupSizeNotice(small)).toBeNull();
+
+  await db.saveBlock({ ...block, name: 'x'.repeat(CLOUD_BACKUP_MAX_BYTES) });
+  calls.length = 0;
+  await expect(backupToCloud(db, rpc, { force: true })).rejects.toThrow('could not be saved');
+  expect(calls).toEqual([]);
+  const state = await readCloudBackupState(db);
+  expect(state.bytes).toBeGreaterThan(CLOUD_BACKUP_MAX_BYTES);
+  expect(state.savedAt).toBe('2026-12-15T20:00:00Z');
+  // Still reported on the next sync rather than waiting ten minutes.
+  expect((await syncField(db, rpc, media, () => {}, day)).errors.join(' ')).toContain('could not be saved');
 });
