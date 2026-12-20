@@ -411,7 +411,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
               setJoinTick(tick => tick + 1);
             }
           } catch {
-            if (session.current === radioSession) setMessage('A pairing message could not be sent. Flagline will retry.');
+            if (session.current === radioSession) setMessage('A pairing message could not be sent. CrewOps will retry.');
           }
         },
         onFrame: async (frame, from) => {
@@ -556,7 +556,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
             } });
           } catch {
             if (connectionAttempt.current !== attempt) return;
-            setMessage('Connected, but Flagline could not remember the radio settings.');
+            setMessage('Connected, but CrewOps could not remember the radio settings.');
             setState('ready');
             return;
           }
@@ -589,7 +589,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
         } catch {
           if (connectionAttempt.current !== attempt) return;
           setState('ready');
-          setMessage('Connected, but Flagline could not remember the radio settings.');
+          setMessage('Connected, but CrewOps could not remember the radio settings.');
           return;
         }
       }
@@ -832,7 +832,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     try {
       await radioSession.send(frame, packetId(), node);
     } catch {
-      if (session.current === radioSession) setMessage('Could not send the crew update. Flagline will retry.');
+      if (session.current === radioSession) setMessage('Could not send the crew update. CrewOps will retry.');
     } finally {
       bagSending.current = false;
     }
@@ -907,7 +907,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
     } catch {
       setMessage(savedOnPhone
         ? 'Assignment saved to Today and Map. The reply did not reach your radio. Reconnect so the crew boss can retry.'
-        : 'Flagline could not save the assignment. Try confirming again.');
+        : 'CrewOps could not save the assignment. Try confirming again.');
       if (savedOnPhone) setState('error');
     } finally {
       setConfirming(false);
@@ -998,7 +998,7 @@ export function useCrewRadio(blockId: string | undefined, { settings, update }: 
       setPairDraft(undefined);
       setSelected(null);
     } catch {
-      setMessage('Flagline could not clear the saved radio settings.');
+      setMessage('CrewOps could not clear the saved radio settings.');
     }
   };
 

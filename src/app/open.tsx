@@ -94,7 +94,7 @@ export default function OpenFile() {
         <Body>{message || 'Saving…'}</Body>
         {arrivals.saving ? <Muted>Saving {arrivals.saving} more…</Muted> : null}
       </Card>
-      <Muted>Each file is saved on this phone as soon as it arrives. This list covers files opened from AirDrop or Files since Flagline was started today.</Muted>
+      <Muted>Each file is saved on this phone as soon as it arrives. This list covers files opened from AirDrop or Files since CrewOps was started today.</Muted>
       {arrivals.items.map((a) => (
         <Text key={a.id} style={styles.line}>{line(a)}</Text>
       ))}

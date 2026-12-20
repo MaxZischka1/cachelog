@@ -1,6 +1,6 @@
-# Prompt: Cachelog — precise PDF maps and a "cut the block" tool for crew bosses
+# Prompt: CrewOps — precise PDF maps and a "cut the block" tool for crew bosses
 
-You are working on **Cachelog**, an Expo / React Native iPhone app for tree-planting crews. Repo: `MaxZischka1/cachelog` (local copy at `~/Documents/cachelog`). Read `PRODUCT.md`, `SPEC.md`, `AGENTS.md` and `CONTRACTS.md` before anything else. AGENTS.md rules apply: check versioned Expo docs, don't trust remembered APIs, read the installed packages' `.d.ts` files, and run `npx tsc --noEmit` and the tests before calling anything done.
+You are working on **CrewOps**, an Expo / React Native iPhone app for tree-planting crews. Repo: `MaxZischka1/cachelog` (local copy at `~/Documents/cachelog`). Read `PRODUCT.md`, `SPEC.md`, `AGENTS.md` and `CONTRACTS.md` before anything else. AGENTS.md rules apply: check versioned Expo docs, don't trust remembered APIs, read the installed packages' `.d.ts` files, and run `npx tsc --noEmit` and the tests before calling anything done.
 
 Your job has two parts, both in service of one person: **the crew boss planning his crew's day on a phone.**
 1. Make imported PDF block maps **precise**: in the right place on the ground, and sharp when zoomed in.
@@ -20,7 +20,7 @@ Spend more effort on UI/UX than on code. The code is not the hard part here. Mak
 - **The phone is the only device.** No laptop, no tablet. Everything has to work on an iPhone screen with a thumb.
 
 **Max's worries. Treat these as requirements:**
-- **Ease of use is the hardest part and the biggest risk.** If planning a day in Cachelog is slower or fiddlier than a paper map and a Sharpie, or than Avenza, crew bosses won't switch. This is a slow-moving industry. There's no second chance at a first impression.
+- **Ease of use is the hardest part and the biggest risk.** If planning a day in CrewOps is slower or fiddlier than a paper map and a Sharpie, or than Avenza, crew bosses won't switch. This is a slow-moving industry. There's no second chance at a first impression.
 - **The map has to be precise or nobody will trust it.** If the block outline, a piece edge or a cache lands a few metres off the licensee map, or the map goes blurry when the boss zooms in to place a cache, he'll go back to Avenza.
 - **"I want this really nice and precise way to draw maps as a crew boss, so that even on a phone I can basically plan my entire crew's blocks for the day."** That's the bar.
 - **Calm by default.** The first version should feel almost empty. Advanced tools appear only when needed. Planters and the boss share one map and one mental model; the boss just has edit tools.

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Flagline",
+    "name": "CrewOps",
     "slug": "cachelog",
     "scheme": "cachelog",
     "version": "0.3.0",
@@ -9,14 +9,14 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.cachelog.app",
       "infoPlist": {
         "UIFileSharingEnabled": false,
         "LSSupportsOpeningDocumentsInPlace": false,
         "CFBundleDocumentTypes": [
           {
-            "CFBundleTypeName": "Flagline file",
+            "CFBundleTypeName": "CrewOps file",
             "LSHandlerRank": "Owner",
             "LSItemContentTypes": [
               "com.cachelog.file"
@@ -34,7 +34,7 @@
         "UTExportedTypeDeclarations": [
           {
             "UTTypeIdentifier": "com.cachelog.file",
-            "UTTypeDescription": "Flagline file",
+            "UTTypeDescription": "CrewOps file",
             "UTTypeConformsTo": [
               "public.json",
               "public.data"
@@ -47,6 +47,38 @@
                 "application/vnd.cachelog+json"
               ]
             }
+          }
+        ]
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1",
+              "0A2A.1",
+              "3B52.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "E174.1",
+              "85F4.1"
+            ]
           }
         ]
       }
@@ -71,7 +103,14 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Flagline shows your position on the block map so you can find your piece and caches."
+          "locationWhenInUsePermission": "CrewOps shows your position on the block map so you can find your piece and caches.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationFullAccuracyPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       "@maplibre/maplibre-react-native",
@@ -133,10 +172,15 @@
       [
         "react-native-ble-plx",
         {
-          "bluetoothAlwaysPermission": "Flagline uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
+          "bluetoothAlwaysPermission": "CrewOps uses Bluetooth to connect to your crew radio for off-grid assignments and confirmations."
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ]
     ],
     "web": {
       "favicon": "./assets/favicon.png"

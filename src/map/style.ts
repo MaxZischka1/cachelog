@@ -43,7 +43,7 @@ export const OFFLINE_MAX_ZOOM = 16;
 
 export const COLORS = {
   /**
-   * Pieces, as on the Flagline website's demo map: a piece nobody has started wears its own pale
+   * Pieces, as on the CrewOps website's demo map: a piece nobody has started wears its own pale
    * tint, so neighbouring pieces read apart at a glance; in progress turns a deeper spruce; complete
    * is solid blue. Light, then mid, then dark: status reads by lightness as well as hue, and blue
    * against vermillion hazards stays readable with red-green colour blindness.

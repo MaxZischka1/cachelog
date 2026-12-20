@@ -1,5 +1,5 @@
 /**
- * Flagline theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
+ * CrewOps theme "Spruce and Bone": deep spruce green and bone white, in a night and a day palette
  * with the same keys. No neon accent: the main action is a solid spruce shape with a pale edge at
  * night and the darkest solid shape by day, never the brightest slab on a dark screen. Solid edges and high-contrast text for glare and gloves.
  *
@@ -128,7 +128,7 @@ export const font = {
 } as const;
 
 /**
- * Typefaces, the same two as the Flagline website. Big Shoulders Display is a tall condensed face
+ * Typefaces, the same two as the CrewOps website. Big Shoulders Display is a tall condensed face
  * for titles and big numbers: it fits long piece names and counts on a narrow screen and stays
  * readable at arm's length. Barlow is a plain, sturdy face for everything people read in lines.
  * Both are embedded by the expo-font config plugin (app.json) and loaded at runtime on web and in
