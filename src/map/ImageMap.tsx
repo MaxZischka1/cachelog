@@ -940,7 +940,7 @@ const useCtl = makeStyles((c) => ({
 
 const styles = StyleSheet.create({
   nightDim: { backgroundColor: 'rgba(0,0,0,0.3)' },
-  wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#E9E5D9' },
+  wrap: { flex: 1, overflow: 'hidden', backgroundColor: palettes.day.surface },
   empty: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl, backgroundColor: colors.surface },
   emptyTitle: { fontSize: font.large, fontWeight: '700', color: colors.text, textAlign: 'center' },
   emptyBody: { fontSize: font.body, color: colors.textMuted, textAlign: 'center' },

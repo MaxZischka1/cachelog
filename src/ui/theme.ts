@@ -13,6 +13,47 @@
  *   colour blindness. Red stays reserved for safety.
  * - Disabled controls go flat grey (`disabledBg`, `disabledText`) instead of a faded colour.
  */
+/**
+ * Colours for drawn scenery only: fills and strokes that never carry text or meaning, so no contrast
+ * rule applies. Kept here so the artwork stays on the palette instead of picking its own colours.
+ * - The ridgeline above Today follows the appearance: a warm bone sky by day, a spruce dusk at night.
+ * - The cutblock scene (`hero*`) always sits on the dark band, so it is the same in both.
+ */
+function illustration(scheme: 'light' | 'dark') {
+  const dark = scheme === 'dark';
+  return {
+    /** Ridgeline sky behind everything. */
+    sky: dark ? '#193239' : '#FBE9C9',
+    /** A low sun by day (muted ochre, never a bright orange) and a pale bone moon at night. */
+    sun: dark ? '#F6DCAD' : '#DE9C52',
+    /** Bare ridges, farthest to nearest: they get darker and greener as they come forward. */
+    ridgeFar: dark ? '#344E55' : '#D8B394',
+    ridgeMid: dark ? '#2C454A' : '#98A695',
+    ridgeNear: dark ? '#243D40' : '#668C7D',
+    /** Spruce stands, farthest to nearest. The nearest matches `bandPanel` by day, so the forest runs into the card. */
+    standFar: dark ? '#183237' : '#416F64',
+    standMid: dark ? '#10282D' : '#235048',
+    standNear: dark ? '#081A20' : '#10362F',
+    /** The few birds drawn in the sky. */
+    birds: dark ? '#C0D0CA' : '#36554B',
+    /** Topographic contour lines laid faintly over a `bandPanel` (drawn at low opacity). */
+    contour: '#72AF94',
+    /** Cutblock scene: sky gradient, top to horizon. */
+    heroSkyTop: '#3C5F55',
+    heroSkyBottom: '#1E3B33',
+    /** Cutblock scene: far ridges, farthest first. */
+    heroRidgeFar: '#2B4A41',
+    heroRidgeNear: '#22403A',
+    /** Cutblock scene: the treeline left standing at the block edge. */
+    heroTreeline: '#16302A',
+    /** Cutblock scene: open ground of the block, and the slash lying on it. */
+    heroGround: '#5E6B4E',
+    heroSlash: '#3E4934',
+    /** Cutblock scene: a bare wooden survey stake (the tape on it is `tape`). */
+    heroStake: '#C9B48A',
+  };
+}
+
 const night = {
   bg: '#0E1F1B',
   surface: '#17312A',
@@ -61,6 +102,16 @@ const night = {
   band: '#0E1F1B',
   bandText: '#EEE8DA',
   bandMuted: '#A9B8AE',
+  /**
+   * A spruce card laid on or beside the band (the Today hero, the day strip): dark in both
+   * appearances, so it takes `bandText` (10.8:1) and `bandMuted` (6.4:1).
+   */
+  bandPanel: '#10362F',
+  /** A strip inside a `bandPanel`: `bandText` 8.4:1. Not for `bandMuted` below large text (4.9:1). */
+  bandPanelRaised: '#17493C',
+  /** A caution line on a `bandPanel`: warm ochre, 6.5:1. The day `warning` is too dark for it. */
+  bandWarning: '#F0A65A',
+  illustration: illustration('dark'),
 };
 
 export type Colors = typeof night;
@@ -98,6 +149,10 @@ const day: Colors = {
   band: '#0E1F1B',
   bandText: '#EEE8DA',
   bandMuted: '#A9B8AE',
+  bandPanel: '#10362F',
+  bandPanelRaised: '#17493C',
+  bandWarning: '#F0A65A',
+  illustration: illustration('light'),
 };
 
 export const palettes = { night, day } as const;
