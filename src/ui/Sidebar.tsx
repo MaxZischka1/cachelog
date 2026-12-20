@@ -5,10 +5,10 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAccount } from './accountContext';
 import { makeStyles, useColors } from './appearance';
-import { showError } from './alerts';
+import { confirmSignOut, showError } from './alerts';
 import { MyCrew } from './MyCrew';
 import { Organization } from './Organization';
-import { useSettings } from './store';
+import { useSettings, useStore } from './store';
 import { touch, typo } from './theme';
 
 const Menu = createContext<() => void>(() => {});
@@ -16,6 +16,7 @@ export const useSidebar = () => useContext(Menu);
 export function Sidebar({ children }: React.PropsWithChildren) {
   const [page, setPage] = useState<'menu' | 'company' | 'crew'>();
   const { settings } = useSettings();
+  const store = useStore();
   const { email, directory, signOut } = useAccount();
   const styles = useStyles();
   const c = useColors();
@@ -50,7 +51,8 @@ export function Sidebar({ children }: React.PropsWithChildren) {
               {email ? row('people-outline', 'Organization', () => setPage('company')) : null}
               {row('settings-outline', 'Settings', () => go('/settings'))}
               <View style={[styles.rule, styles.ruleWide]} />
-              {row('log-out-outline', 'Sign out', () => {
+              {row('log-out-outline', 'Sign out', async () => {
+                if (!await confirmSignOut(store)) return;
                 close();
                 router.dismissTo('/');
                 signOut().catch(e => showError('Could not switch accounts', e));

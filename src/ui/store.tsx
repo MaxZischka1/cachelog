@@ -97,6 +97,11 @@ export function useStoreContext(): StoreContextValue {
   return ctx;
 }
 
+/** The Store when a field workspace is open, for screens that also show before one is. */
+export function useOptionalStore(): Store | undefined {
+  return useContext(StoreContext)?.store;
+}
+
 /** The Store itself. Call `useBump()` after writes so screens refresh. */
 export function useStore(): Store {
   return useStoreContext().store;
