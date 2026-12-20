@@ -23,6 +23,10 @@ import { lassoToRing, strokeToLine } from './simplify';
 import { useUserLocationInternal, type UserLocationState } from './useUserLocation';
 import { edgeMidpoints, pickHandle, ringCrossesItself, tapAction } from './ringEdit';
 import { drawHint, useRingEdit } from './useRingEdit';
+import { registerOpenFreeMapUserAgent } from './openFreeMapAgent';
+
+// Before the first map request: OpenFreeMap asks every app to identify itself.
+registerOpenFreeMapUserAgent();
 
 export type MapMode =
   | { kind: 'view' }

@@ -76,11 +76,12 @@ export default function LayersScreen() {
         report({ label: `Downloading the map for offline… ${Math.round(pct)}%`, fraction: pct / 100 });
       }));
       const limited = got && got.skipped > 0;
+      const notes = got?.notes?.length ? `\n\n${got.notes.join('\n\n')}` : '';
       Alert.alert(
         'Offline map ready',
-        limited
+        (limited
           ? 'The basemap for this block is saved on the phone. It has less detail here close up, so zoomed-in views stretch the closest level. Your imported block map is not affected.'
-          : 'The basemap for this block is saved on the phone.',
+          : 'The basemap for this block is saved on the phone.') + notes,
       );
     } catch (e) {
       showError('Offline download failed', e);
